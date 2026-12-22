@@ -779,6 +779,24 @@ class Dao {
     await b.delete('study_plans', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ------------------------------------------------------------- settings
+
+  static Future<String?> setting(String key) async {
+    final b = await _db;
+    final rows = await b.select('settings', columns: ['value'], where: 'key = ?', whereArgs: [key]);
+    return rows.isEmpty ? null : rows.first['value'] as String?;
+  }
+
+  static Future<void> setSetting(String key, String value) async {
+    final b = await _db;
+    final rows = await b.select('settings', columns: ['key'], where: 'key = ?', whereArgs: [key]);
+    if (rows.isEmpty) {
+      await b.insert('settings', {'key': key, 'value': value});
+    } else {
+      await b.update('settings', {'value': value}, where: 'key = ?', whereArgs: [key]);
+    }
+  }
+
   // ------------------------------------------------------------- exam days
 
   /// Exam and mock-exam days for the active term, nearest first.

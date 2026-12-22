@@ -12,9 +12,15 @@ import '../xlsx.dart';
 import 'save_file.dart';
 import 'widgets.dart';
 
-const _university = 'Mansoura University';
-const _faculty = 'Faculty of Medicine';
-const _department = 'Department of Obstetrics and Gynaecology';
+/// The paper header is editable and kept in the settings table, so every exam
+/// prints with the user's own university, faculty, department and doctors.
+const _defaultUniversity = 'Mansoura University';
+const _defaultFaculty = 'Faculty of Medicine';
+const _defaultDepartment = 'Department of Obstetrics and Gynaecology';
+const _keyUniversity = 'paper_university';
+const _keyFaculty = 'paper_faculty';
+const _keyDepartment = 'paper_department';
+const _keyDoctors = 'paper_doctors';
 
 /// The printable paper: an A4 page with the university header, the questions
 /// in order, and the answer key, plus Word and Excel export.
@@ -32,6 +38,10 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
   List<Question> questions = [];
   List<Map<String, Object?>> forms = [];
   int? formId;
+  String university = _defaultUniversity;
+  String faculty = _defaultFaculty;
+  String department = _defaultDepartment;
+  String doctors = '';
   bool loading = true;
   String? message;
 
@@ -41,7 +51,77 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     _load();
   }
 
+  Future<void> _loadHeader() async {
+    final u = await Dao.setting(_keyUniversity);
+    final f = await Dao.setting(_keyFaculty);
+    final d = await Dao.setting(_keyDepartment);
+    final doc = await Dao.setting(_keyDoctors);
+    if (!mounted) return;
+    setState(() {
+      university = (u ?? '').trim().isEmpty ? _defaultUniversity : u!;
+      faculty = (f ?? '').trim().isEmpty ? _defaultFaculty : f!;
+      department = (d ?? '').trim().isEmpty ? _defaultDepartment : d!;
+      doctors = doc ?? '';
+    });
+  }
+
+  Future<void> _editHeader() async {
+    final u = TextEditingController(text: university);
+    final f = TextEditingController(text: faculty);
+    final d = TextEditingController(text: department);
+    final docs = TextEditingController(text: doctors);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Paper header'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: u, decoration: const InputDecoration(labelText: 'University')),
+                const SizedBox(height: 12),
+                TextField(controller: f, decoration: const InputDecoration(labelText: 'Faculty')),
+                const SizedBox(height: 12),
+                TextField(controller: d, decoration: const InputDecoration(labelText: 'Department')),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: docs,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Doctors (printed at the end, one per line)',
+                    hintText: 'Prof. Dr. ...\nDr. ...',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              u.text = _defaultUniversity;
+              f.text = _defaultFaculty;
+              d.text = _defaultDepartment;
+            },
+            child: const Text('Use the defaults'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await Dao.setSetting(_keyUniversity, u.text.trim());
+    await Dao.setSetting(_keyFaculty, f.text.trim());
+    await Dao.setSetting(_keyDepartment, d.text.trim());
+    await Dao.setSetting(_keyDoctors, docs.text.trim());
+    await _loadHeader();
+  }
+
   Future<void> _load() async {
+    await _loadHeader();
     final e = await Dao.exam(widget.examId);
     final f = await Dao.examForms(widget.examId);
     formId ??= f.isEmpty ? null : f.first['id'] as int;
@@ -138,9 +218,9 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
 
   Future<void> _exportPdf() async {
     final doc = PdfDoc(title: exam?.title ?? 'Exam paper');
-    doc.text(_university, size: 11);
-    doc.text(_faculty, size: 11);
-    doc.text('Department of Obstetrics and Gynaecology', size: 10);
+    doc.text(university, size: 11);
+    doc.text(faculty, size: 11);
+    doc.text(department, size: 10);
     doc.space(6);
     doc.heading(exam?.title ?? 'Exam', size: 16);
     doc.text('${exam?.code ?? ''} - ${questions.length} questions - '
@@ -156,14 +236,21 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
       }
       doc.space(6);
     }
+    if (doctors.trim().isNotEmpty) {
+      doc.space(14);
+      doc.text('Examiners', size: 10);
+      for (final line in doctors.split('\n')) {
+        if (line.trim().isNotEmpty) doc.text(line.trim(), size: 10);
+      }
+    }
     final saved = await saveBytes('MedQ paper ${exam?.code ?? widget.examId}.pdf', await doc.build());
     if (mounted) setState(() => message = 'Paper saved to $saved');
   }
 
   Future<void> _exportPdfAnswers() async {
     final doc = PdfDoc(title: '${exam?.title ?? 'Exam'} - answers');
-    doc.text(_university, size: 11);
-    doc.text(_faculty, size: 11);
+    doc.text(university, size: 11);
+    doc.text(faculty, size: 11);
     doc.space(4);
     doc.heading('${exam?.title ?? 'Exam'} - answer key', size: 15);
     doc.text('${exam?.code ?? ''} - ${questions.length} questions');
@@ -187,9 +274,9 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     final e = exam;
     if (e == null) return;
     final blocks = <DocBlock>[
-      const DocBlock(_university, bold: true, size: 28, align: DocAlign.center, spaceAfter: 20),
-      const DocBlock(_faculty, bold: true, size: 26, align: DocAlign.center, spaceAfter: 20),
-      const DocBlock(_department, size: 22, align: DocAlign.center, spaceAfter: 120),
+      DocBlock(university, bold: true, size: 28, align: DocAlign.center, spaceAfter: 20),
+      DocBlock(faculty, bold: true, size: 26, align: DocAlign.center, spaceAfter: 20),
+      DocBlock(department, size: 22, align: DocAlign.center, spaceAfter: 120),
       DocBlock(e.title, bold: true, size: 28, align: DocAlign.center, spaceAfter: 60),
       DocBlock(
         '${e.code ?? ''}   ·   Form ${e.form}   ·   ${e.durationMin} minutes   ·   ${totalMarks.toStringAsFixed(0)} marks',
@@ -302,6 +389,12 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
               TextButton(onPressed: () => AppState.I.closePaper(), child: const Text('Back')),
               const SizedBox(width: 8),
               OutlinedButton.icon(
+                onPressed: _editHeader,
+                icon: const Icon(Icons.edit_note, size: 17),
+                label: const Text('Edit header'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
                 onPressed: _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
                 label: const Text('PDF paper'),
@@ -373,9 +466,9 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (pageNo == 1) ...[
-            const Text(_university, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
-            const Text(_faculty, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink)),
-            const Text(_department, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: T.muted)),
+            Text(university, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
+            Text(faculty, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink)),
+            Text(department, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: T.muted)),
             const SizedBox(height: 18),
             Text(e.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
             const SizedBox(height: 4),
