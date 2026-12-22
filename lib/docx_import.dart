@@ -61,6 +61,16 @@ List<ImportedQuestion> parseDocxQuestions(Uint8List bytes) {
   return _questionsFromParas(paras);
 }
 
+/// The same parser over plain text, for a PDF that was read page by page or a
+/// text file: one line is one paragraph, with no bold to lean on.
+List<ImportedQuestion> parsePlainTextQuestions(String text) {
+  final paras = <_Para>[
+    for (final line in text.split(RegExp(r'\r?\n')))
+      if (line.trim().isNotEmpty) _Para([_Run(line.trim(), false)]),
+  ];
+  return _questionsFromParas(paras);
+}
+
 String? _documentXml(Uint8List bytes) {
   try {
     final archive = ZipDecoder().decodeBytes(bytes);

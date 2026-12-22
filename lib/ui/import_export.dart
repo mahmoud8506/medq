@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../docx_import.dart';
+import '../pdf_import.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -254,6 +255,92 @@ class _ImportExportPageState extends State<ImportExportPage> {
     setState(() {
       rows = out;
       fileName = file.name;
+      message = null;
+    });
+  }
+
+  /// Reads a PDF into the same review rows. A scanned paper has no text layer,
+  /// and that is said plainly instead of pretending something was read.
+  Future<void> _pickPdf() async {
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']);
+    final file = picked.firstOrNull;
+    if (file == null) return;
+    setState(() {
+      busy = true;
+      message = null;
+    });
+    Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      setState(() {
+        busy = false;
+        message = 'Could not read that file.';
+      });
+      return;
+    }
+    String text;
+    try {
+      text = await pdfText(bytes);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        message = 'That PDF could not be opened: $e';
+      });
+      return;
+    }
+    if (text.trim().isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        message = 'This PDF is a picture, not text, so nothing could be read from it. '
+            'Scan it with text recognition, or export it as Word, and try again.';
+      });
+      return;
+    }
+    final parsed = parsePlainTextQuestions(text);
+    if (!mounted) return;
+    if (parsed.isEmpty) {
+      setState(() {
+        busy = false;
+        message = 'No numbered questions found in that PDF. Number each question like "1." and its options like "A)".';
+      });
+      return;
+    }
+    final existing = <String>{
+      for (final q in await Dao.questions(QuestionFilter(limit: 5000))) q.text.trim().toLowerCase(),
+    };
+    final out = <_Row>[];
+    for (final q in parsed) {
+      final row = _Row(
+        line: q.number,
+        text: q.text,
+        correctRaw: q.correct == null ? '' : '${q.correct! + 1}',
+        options: List<String>.from(q.options),
+        moduleCode: '',
+        topicName: '',
+        explanation: q.explanation ?? '',
+      );
+      if (q.text.trim().isEmpty) {
+        row.status = 'error';
+        row.note = 'No question text';
+      } else if (q.options.length >= 2 && q.correct == null) {
+        row.status = 'error';
+        row.note = 'No correct answer marked - add "Answer: B" after the options';
+      } else if (existing.contains(q.text.trim().toLowerCase())) {
+        row.status = 'warning';
+        row.note = 'Already in the bank, will be added again';
+      } else if ((q.explanation ?? '').trim().isEmpty) {
+        row.status = 'warning';
+        row.note = 'No explanation';
+      }
+      out.add(row);
+    }
+    setState(() {
+      rows = out;
+      fileName = file.name;
+      busy = false;
       message = null;
     });
   }
@@ -516,7 +603,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
           ),
           const SizedBox(height: 16),
           AppCard(
-            title: 'Word',
+            title: 'Word or PDF',
             subtitle: 'Number each question "1." and its options "A)" - the answer line or a bold option marks the correct one',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -528,10 +615,26 @@ class _ImportExportPageState extends State<ImportExportPage> {
                   style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
                 ),
                 const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: busy ? null : _pickWord,
-                  icon: const Icon(Icons.article_outlined, size: 17),
-                  label: const Text('Import a Word file'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: busy ? null : _pickWord,
+                      icon: const Icon(Icons.article_outlined, size: 17),
+                      label: const Text('Import a Word file'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : _pickPdf,
+                      icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                      label: const Text('Import a PDF'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'A PDF works when its text can be selected. A scanned paper is pictures, and MedQ says so rather than reading nothing.',
+                  style: TextStyle(fontSize: 12, color: T.muted, height: 1.5),
                 ),
               ],
             ),
