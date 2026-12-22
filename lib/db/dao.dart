@@ -1,0 +1,535 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../models.dart';
+import 'db.dart';
+
+class QuestionFilter {
+  final String query;
+  final int? moduleId;
+  final int? topicId;
+  final String? type;
+  final String? difficulty;
+  final String? bloom;
+  final bool onlyUnused;
+  final bool onlyMissingExplanation;
+  final int limit;
+
+  const QuestionFilter({
+    this.query = '',
+    this.moduleId,
+    this.topicId,
+    this.type,
+    this.difficulty,
+    this.bloom,
+    this.onlyUnused = false,
+    this.onlyMissingExplanation = false,
+    this.limit = 400,
+  });
+
+  QuestionFilter copyWith({
+    String? query,
+    int? moduleId,
+    int? topicId,
+    String? type,
+    String? difficulty,
+    String? bloom,
+    bool? onlyUnused,
+    bool? onlyMissingExplanation,
+    bool clearModule = false,
+    bool clearTopic = false,
+    bool clearType = false,
+    bool clearDifficulty = false,
+    bool clearBloom = false,
+  }) {
+    return QuestionFilter(
+      query: query ?? this.query,
+      moduleId: clearModule ? null : (moduleId ?? this.moduleId),
+      topicId: clearTopic ? null : (topicId ?? this.topicId),
+      type: clearType ? null : (type ?? this.type),
+      difficulty: clearDifficulty ? null : (difficulty ?? this.difficulty),
+      bloom: clearBloom ? null : (bloom ?? this.bloom),
+      onlyUnused: onlyUnused ?? this.onlyUnused,
+      onlyMissingExplanation: onlyMissingExplanation ?? this.onlyMissingExplanation,
+      limit: limit,
+    );
+  }
+
+  int get activeCount {
+    var n = 0;
+    if (moduleId != null) n++;
+    if (topicId != null) n++;
+    if (type != null) n++;
+    if (difficulty != null) n++;
+    if (bloom != null) n++;
+    if (onlyUnused) n++;
+    if (onlyMissingExplanation) n++;
+    return n;
+  }
+}
+
+class QuestionDraft {
+  int? id;
+  int? moduleId;
+  int? topicId;
+  String type;
+  String? code;
+  String text;
+  String? textAr;
+  String? explanation;
+  String difficulty;
+  String? bloom;
+  double marks;
+  String? caseText;
+  String? modelAnswer;
+  String? rubric;
+  List<DraftOption> options;
+  List<DraftSubpart> subparts;
+  List<int>? imageBytes;
+
+  QuestionDraft({
+    this.id,
+    this.moduleId,
+    this.topicId,
+    this.type = 'mcq',
+    this.code,
+    this.text = '',
+    this.textAr,
+    this.explanation,
+    this.difficulty = 'medium',
+    this.bloom = 'Understand',
+    this.marks = 1,
+    this.caseText,
+    this.modelAnswer,
+    this.rubric,
+    List<DraftOption>? options,
+    List<DraftSubpart>? subparts,
+    this.imageBytes,
+  })  : options = options ?? [DraftOption('A'), DraftOption('B'), DraftOption('C'), DraftOption('D')],
+        subparts = subparts ?? [];
+}
+
+class DraftOption {
+  String label;
+  String text;
+  bool correct;
+  DraftOption(this.label, {this.text = '', this.correct = false});
+}
+
+class DraftSubpart {
+  String prompt;
+  double marks;
+  String? modelAnswer;
+  DraftSubpart({this.prompt = '', this.marks = 1, this.modelAnswer});
+}
+
+class Dao {
+  static Future<Database> get _db async => Db.instance();
+
+  static Future<Stats> stats() async {
+    final db = await _db;
+    Future<int> count(String sql, [List<Object?>? args]) async {
+      final rows = await db.rawQuery(sql, args);
+      return Sqflite.firstIntValue(rows) ?? 0;
+    }
+
+    final questions = await count('SELECT COUNT(*) FROM questions');
+    final withExpl = await count("SELECT COUNT(*) FROM questions WHERE TRIM(COALESCE(explanation,'')) <> ''");
+    final modules = await count('SELECT COUNT(*) FROM modules');
+    final topics = await count('SELECT COUNT(*) FROM topics');
+    final exams = await count('SELECT COUNT(*) FROM exams');
+    final materials = await count('SELECT COUNT(*) FROM materials');
+
+    final typeRows = await db.rawQuery('SELECT type, COUNT(*) AS n FROM questions GROUP BY type');
+    final diffRows = await db.rawQuery('SELECT difficulty, COUNT(*) AS n FROM questions GROUP BY difficulty');
+    final moduleRows = await modules_();
+
+    final needsRows = await db.rawQuery('''
+      SELECT q.*, m.name AS module_name, m.code AS module_code, t.name AS topic_name
+      FROM questions q
+      LEFT JOIN modules m ON m.id = q.module_id
+      LEFT JOIN topics t ON t.id = q.topic_id
+      WHERE TRIM(COALESCE(q.explanation,'')) = '' OR q.topic_id IS NULL OR q.module_id IS NULL
+      ORDER BY q.id DESC LIMIT 8
+    ''');
+
+    return Stats(
+      questions: questions,
+      modules: modules,
+      topics: topics,
+      exams: exams,
+      materials: materials,
+      withExplanation: withExpl,
+      byType: {for (final r in typeRows) (r['type'] as String): (r['n'] as int)},
+      byDifficulty: {for (final r in diffRows) (r['difficulty'] as String): (r['n'] as int)},
+      moduleRows: moduleRows,
+      needsWork: needsRows.map(_questionFromRow).toList(),
+    );
+  }
+
+  static Future<List<Module>> modules_({String query = ''}) async {
+    final db = await _db;
+    final where = query.trim().isEmpty ? '' : "WHERE m.name LIKE ? OR m.code LIKE ?";
+    final args = query.trim().isEmpty ? const <Object?>[] : <Object?>['%${query.trim()}%', '%${query.trim()}%'];
+    final rows = await db.rawQuery('''
+      SELECT m.*,
+        (SELECT COUNT(*) FROM topics t WHERE t.module_id = m.id) AS topic_count,
+        (SELECT COUNT(*) FROM questions q WHERE q.module_id = m.id) AS question_count,
+        (SELECT COUNT(*) FROM materials mt WHERE mt.module_id = m.id) AS material_count,
+        (SELECT COUNT(*) FROM questions q WHERE q.module_id = m.id AND TRIM(COALESCE(q.explanation,'')) <> '') AS with_expl
+      FROM modules m $where
+      ORDER BY m.position ASC, m.id ASC
+    ''', args);
+    return rows.map((r) => Module(
+          id: r['id'] as int,
+          code: (r['code'] ?? '') as String,
+          name: (r['name'] ?? '') as String,
+          description: r['description'] as String?,
+          color: (r['color'] ?? '#4F46E5') as String,
+          position: (r['position'] ?? 0) as int,
+          topicCount: (r['topic_count'] ?? 0) as int,
+          questionCount: (r['question_count'] ?? 0) as int,
+          materialCount: (r['material_count'] ?? 0) as int,
+          withExplanation: (r['with_expl'] ?? 0) as int,
+        )).toList();
+  }
+
+  static Future<List<Topic>> topics(int moduleId) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT t.*, (SELECT COUNT(*) FROM questions q WHERE q.topic_id = t.id) AS question_count
+      FROM topics t WHERE t.module_id = ? ORDER BY t.position ASC, t.id ASC
+    ''', [moduleId]);
+    return rows
+        .map((r) => Topic(
+              id: r['id'] as int,
+              moduleId: r['module_id'] as int,
+              name: (r['name'] ?? '') as String,
+              position: (r['position'] ?? 0) as int,
+              questionCount: (r['question_count'] ?? 0) as int,
+            ))
+        .toList();
+  }
+
+  static Future<List<Question>> questions(QuestionFilter f) async {
+    final db = await _db;
+    final where = <String>[];
+    final args = <Object?>[];
+    if (f.query.trim().isNotEmpty) {
+      final q = '%${f.query.trim()}%';
+      where.add("(q.text LIKE ? OR q.code LIKE ? OR COALESCE(q.text_ar,'') LIKE ? OR COALESCE(q.explanation,'') LIKE ?)");
+      args.addAll([q, q, q, q]);
+    }
+    if (f.moduleId != null) {
+      where.add('q.module_id = ?');
+      args.add(f.moduleId);
+    }
+    if (f.topicId != null) {
+      where.add('q.topic_id = ?');
+      args.add(f.topicId);
+    }
+    if (f.type != null) {
+      where.add('q.type = ?');
+      args.add(f.type);
+    }
+    if (f.difficulty != null) {
+      where.add('q.difficulty = ?');
+      args.add(f.difficulty);
+    }
+    if (f.bloom != null) {
+      where.add('q.bloom = ?');
+      args.add(f.bloom);
+    }
+    if (f.onlyUnused) where.add('q.used_count = 0');
+    if (f.onlyMissingExplanation) where.add("TRIM(COALESCE(q.explanation,'')) = ''");
+    final clause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final rows = await db.rawQuery('''
+      SELECT q.*, m.name AS module_name, m.code AS module_code, t.name AS topic_name
+      FROM questions q
+      LEFT JOIN modules m ON m.id = q.module_id
+      LEFT JOIN topics t ON t.id = q.topic_id
+      $clause
+      ORDER BY q.id DESC
+      LIMIT ${f.limit}
+    ''', args);
+    return rows.map(_questionFromRow).toList();
+  }
+
+  static Future<Question?> question(int id) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT q.*, m.name AS module_name, m.code AS module_code, t.name AS topic_name
+      FROM questions q
+      LEFT JOIN modules m ON m.id = q.module_id
+      LEFT JOIN topics t ON t.id = q.topic_id
+      WHERE q.id = ?
+    ''', [id]);
+    if (rows.isEmpty) return null;
+    final q = _questionFromRow(rows.first);
+    final optionRows = await db.query('question_options', where: 'question_id = ?', whereArgs: [id], orderBy: 'position ASC');
+    final subRows = await db.query('question_subparts', where: 'question_id = ?', whereArgs: [id], orderBy: 'position ASC');
+    return Question(
+      id: q.id,
+      moduleId: q.moduleId,
+      topicId: q.topicId,
+      type: q.type,
+      code: q.code,
+      text: q.text,
+      textAr: q.textAr,
+      explanation: q.explanation,
+      difficulty: q.difficulty,
+      bloom: q.bloom,
+      marks: q.marks,
+      usedCount: q.usedCount,
+      status: q.status,
+      moduleName: q.moduleName,
+      moduleCode: q.moduleCode,
+      topicName: q.topicName,
+      caseText: q.caseText,
+      modelAnswer: q.modelAnswer,
+      rubric: q.rubric,
+      options: optionRows
+          .map((r) => QOption(
+                id: r['id'] as int,
+                label: (r['label'] ?? '') as String,
+                text: (r['text'] ?? '') as String,
+                isCorrect: (r['is_correct'] ?? 0) == 1,
+              ))
+          .toList(),
+      subparts: subRows
+          .map((r) => QSubpart(
+                id: r['id'] as int,
+                prompt: (r['prompt'] ?? '') as String,
+                modelAnswer: r['model_answer'] as String?,
+                marks: ((r['marks'] ?? 1) as num).toDouble(),
+              ))
+          .toList(),
+    );
+  }
+
+  static Question _questionFromRow(Map<String, Object?> r) {
+    return Question(
+      id: r['id'] as int,
+      moduleId: r['module_id'] as int?,
+      topicId: r['topic_id'] as int?,
+      type: (r['type'] ?? 'mcq') as String,
+      code: r['code'] as String?,
+      text: (r['text'] ?? '') as String,
+      textAr: r['text_ar'] as String?,
+      explanation: r['explanation'] as String?,
+      difficulty: (r['difficulty'] ?? 'medium') as String,
+      bloom: r['bloom'] as String?,
+      marks: ((r['marks'] ?? 1) as num).toDouble(),
+      usedCount: (r['used_count'] ?? 0) as int,
+      status: (r['status'] ?? 'published') as String,
+      moduleName: r['module_name'] as String?,
+      moduleCode: r['module_code'] as String?,
+      topicName: r['topic_name'] as String?,
+      caseText: r['case_text'] as String?,
+      modelAnswer: r['model_answer'] as String?,
+      rubric: r['rubric'] as String?,
+    );
+  }
+
+  static Future<int> saveQuestion(QuestionDraft d, {List<int>? image}) async {
+    final db = await _db;
+    final now = DateTime.now().toIso8601String();
+    final values = <String, Object?>{
+      'module_id': d.moduleId,
+      'topic_id': d.topicId,
+      'type': d.type,
+      'code': d.code,
+      'text': d.text,
+      'text_ar': d.textAr,
+      'explanation': d.explanation,
+      'difficulty': d.difficulty,
+      'bloom': d.bloom,
+      'marks': d.marks,
+      'case_text': d.caseText,
+      'model_answer': d.modelAnswer,
+      'rubric': d.rubric,
+      'updated_at': now,
+      if (image != null) 'image': image,
+    };
+    int id;
+    if (d.id == null) {
+      values['created_at'] = now;
+      id = await db.insert('questions', values);
+    } else {
+      id = d.id!;
+      await db.update('questions', values, where: 'id = ?', whereArgs: [id]);
+      await db.delete('question_options', where: 'question_id = ?', whereArgs: [id]);
+      await db.delete('question_subparts', where: 'question_id = ?', whereArgs: [id]);
+    }
+    for (var i = 0; i < d.options.length; i++) {
+      final o = d.options[i];
+      if (o.text.trim().isEmpty) continue;
+      await db.insert('question_options', {
+        'question_id': id,
+        'label': o.label,
+        'text': o.text.trim(),
+        'is_correct': o.correct ? 1 : 0,
+        'position': i,
+      });
+    }
+    for (var i = 0; i < d.subparts.length; i++) {
+      final s = d.subparts[i];
+      if (s.prompt.trim().isEmpty) continue;
+      await db.insert('question_subparts', {
+        'question_id': id,
+        'prompt': s.prompt.trim(),
+        'marks': s.marks,
+        'model_answer': s.modelAnswer,
+        'position': i,
+      });
+    }
+    return id;
+  }
+
+  static Future<void> deleteQuestions(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final db = await _db;
+    final marks = List.filled(ids.length, '?').join(',');
+    await db.delete('questions', where: 'id IN ($marks)', whereArgs: ids);
+  }
+
+  static Future<void> bulkSetModule(List<int> ids, int moduleId, {int? topicId}) async {
+    if (ids.isEmpty) return;
+    final db = await _db;
+    final marks = List.filled(ids.length, '?').join(',');
+    await db.update('questions', {'module_id': moduleId, 'topic_id': topicId},
+        where: 'id IN ($marks)', whereArgs: ids);
+  }
+
+  static Future<int> saveModule({int? id, required String code, required String name, String? description, String color = '#4F46E5'}) async {
+    final db = await _db;
+    if (id == null) {
+      final maxPos = Sqflite.firstIntValue(await db.rawQuery('SELECT COALESCE(MAX(position),0) FROM modules')) ?? 0;
+      return db.insert('modules', {
+        'code': code,
+        'name': name,
+        'description': description,
+        'color': color,
+        'position': maxPos + 1,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
+    await db.update('modules', {'code': code, 'name': name, 'description': description, 'color': color},
+        where: 'id = ?', whereArgs: [id]);
+    return id;
+  }
+
+  static Future<void> deleteModule(int id) async {
+    final db = await _db;
+    await db.delete('modules', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<int> addTopic(int moduleId, String name) async {
+    final db = await _db;
+    final maxPos = Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COALESCE(MAX(position),0) FROM topics WHERE module_id = ?', [moduleId])) ??
+        0;
+    return db.insert('topics', {'module_id': moduleId, 'name': name, 'position': maxPos + 1});
+  }
+
+  static Future<void> renameTopic(int id, String name) async {
+    final db = await _db;
+    await db.update('topics', {'name': name}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> deleteTopic(int id) async {
+    final db = await _db;
+    await db.delete('topics', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> moveTopic(int moduleId, int id, int delta) async {
+    final list = await topics(moduleId);
+    final index = list.indexWhere((t) => t.id == id);
+    final target = index + delta;
+    if (index < 0 || target < 0 || target >= list.length) return;
+    final db = await _db;
+    final a = list[index];
+    final b = list[target];
+    await db.update('topics', {'position': b.position}, where: 'id = ?', whereArgs: [a.id]);
+    await db.update('topics', {'position': a.position}, where: 'id = ?', whereArgs: [b.id]);
+  }
+
+  static Future<List<MaterialItem>> materials({int? moduleId}) async {
+    final db = await _db;
+    final where = moduleId == null ? '' : 'WHERE mt.module_id = ?';
+    final rows = await db.rawQuery('''
+      SELECT mt.*, m.name AS module_name, t.name AS topic_name
+      FROM materials mt
+      LEFT JOIN modules m ON m.id = mt.module_id
+      LEFT JOIN topics t ON t.id = mt.topic_id
+      $where
+      ORDER BY mt.id DESC
+    ''', moduleId == null ? const [] : [moduleId]);
+    return rows
+        .map((r) => MaterialItem(
+              id: r['id'] as int,
+              moduleId: r['module_id'] as int,
+              topicId: r['topic_id'] as int?,
+              title: (r['title'] ?? '') as String,
+              filename: r['filename'] as String?,
+              mimeType: r['mime_type'] as String?,
+              sizeBytes: (r['size_bytes'] ?? 0) as int,
+              moduleName: r['module_name'] as String?,
+              topicName: r['topic_name'] as String?,
+            ))
+        .toList();
+  }
+
+  static Future<List<int>?> materialBytes(int id) async {
+    final db = await _db;
+    final rows = await db.query('materials', columns: ['data'], where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return null;
+    return rows.first['data'] as List<int>?;
+  }
+
+  static Future<int> addMaterial({
+    required int moduleId,
+    int? topicId,
+    required String title,
+    String? filename,
+    String? mimeType,
+    required List<int> bytes,
+  }) async {
+    final db = await _db;
+    return db.insert('materials', {
+      'module_id': moduleId,
+      'topic_id': topicId,
+      'title': title,
+      'filename': filename,
+      'mime_type': mimeType,
+      'size_bytes': bytes.length,
+      'data': bytes,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  static Future<void> deleteMaterial(int id) async {
+    final db = await _db;
+    await db.delete('materials', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<List<ExamRow>> exams() async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT e.*, (SELECT COUNT(*) FROM exam_questions eq WHERE eq.exam_id = e.id) AS question_count
+      FROM exams e ORDER BY e.id DESC
+    ''');
+    return rows
+        .map((r) => ExamRow(
+              id: r['id'] as int,
+              title: (r['title'] ?? '') as String,
+              code: r['code'] as String?,
+              durationMin: (r['duration_min'] ?? 60) as int,
+              totalMarks: ((r['total_marks'] ?? 0) as num).toDouble(),
+              form: (r['form'] ?? 'A') as String,
+              status: (r['status'] ?? 'draft') as String,
+              questionCount: (r['question_count'] ?? 0) as int,
+              createdAt: (r['created_at'] ?? '') as String,
+            ))
+        .toList();
+  }
+}

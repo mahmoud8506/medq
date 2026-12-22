@@ -1,0 +1,520 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'widgets.dart';
+
+class QuestionBankPage extends StatefulWidget {
+  const QuestionBankPage({super.key});
+
+  @override
+  State<QuestionBankPage> createState() => _QuestionBankPageState();
+}
+
+class _QuestionBankPageState extends State<QuestionBankPage> {
+  final _search = TextEditingController();
+  List<Question>? rows;
+  List<Module> modules = [];
+  List<Topic> topics = [];
+  QuestionFilter filter = QuestionFilter(query: AppState.I.search);
+  final Set<int> selected = {};
+  int _tick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _search.text = AppState.I.search;
+    _tick = AppState.I.tick;
+    AppState.I.addListener(_onState);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    AppState.I.removeListener(_onState);
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _onState() {
+    if (AppState.I.tick != _tick) {
+      _tick = AppState.I.tick;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    modules = await Dao.modules_();
+    if (filter.moduleId != null) {
+      topics = await Dao.topics(filter.moduleId!);
+    } else {
+      topics = [];
+    }
+    final list = await Dao.questions(filter);
+    if (mounted) {
+      setState(() {
+        rows = list;
+        selected.removeWhere((id) => !list.any((q) => q.id == id));
+      });
+    }
+  }
+
+  void _setFilter(QuestionFilter f) {
+    filter = f;
+    AppState.I.search = f.query;
+    _load();
+  }
+
+  Future<void> _pickFilter(String title, List<Widget> children) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
+            const SizedBox(height: 12),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _option(String label, bool active, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        margin: const EdgeInsets.only(bottom: 6),
+        decoration: BoxDecoration(
+          color: active ? T.indigoSoft : const Color(0xFFF7F8FC),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: active ? const Color(0xFFC7CBF8) : T.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(label,
+                  style: TextStyle(fontSize: 13, color: active ? T.indigo : T.inkSoft, fontWeight: active ? FontWeight.w600 : FontWeight.w500)),
+            ),
+            if (active) const Icon(Icons.check, size: 16, color: T.indigo),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = rows;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: 'Question bank',
+            subtitle: list == null ? 'Loading...' : '${formatCount(list.length)} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
+            actions: [
+              FilledButton.icon(
+                onPressed: () => AppState.I.newQuestion(),
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('New question'),
+              ),
+            ],
+          ),
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SearchField(
+                      controller: _search,
+                      hint: 'Search question text, code or explanation',
+                      width: 320,
+                      onChanged: (v) => _setFilter(filter.copyWith(query: v)),
+                    ),
+                    FilterButton(
+                      label: filter.moduleId == null ? 'Module' : modules.firstWhere((m) => m.id == filter.moduleId, orElse: () => modules.first).code,
+                      active: filter.moduleId != null,
+                      onTap: () => _pickFilter('Filter by module', [
+                        _option('All modules', filter.moduleId == null, () {
+                          Navigator.pop(context);
+                          _setFilter(filter.copyWith(clearModule: true, clearTopic: true));
+                        }),
+                        for (final m in modules)
+                          _option(m.name, filter.moduleId == m.id, () {
+                            Navigator.pop(context);
+                            _setFilter(filter.copyWith(moduleId: m.id, clearTopic: true));
+                          }),
+                      ]),
+                    ),
+                    FilterButton(
+                      label: filter.topicId == null
+                          ? 'Topic'
+                          : topics.firstWhere((t) => t.id == filter.topicId, orElse: () => topics.first).name,
+                      active: filter.topicId != null,
+                      onTap: () {
+                        if (filter.moduleId == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pick a module first to filter by topic.')));
+                          return;
+                        }
+                        _pickFilter('Filter by topic', [
+                          _option('All topics', filter.topicId == null, () {
+                            Navigator.pop(context);
+                            _setFilter(filter.copyWith(clearTopic: true));
+                          }),
+                          for (final t in topics)
+                            _option(t.name, filter.topicId == t.id, () {
+                              Navigator.pop(context);
+                              _setFilter(filter.copyWith(topicId: t.id));
+                            }),
+                        ]);
+                      },
+                    ),
+                    FilterButton(
+                      label: filter.type == null ? 'Type' : Pill.type(filter.type!).text,
+                      active: filter.type != null,
+                      onTap: () => _pickFilter('Filter by question type', [
+                        _option('All types', filter.type == null, () {
+                          Navigator.pop(context);
+                          _setFilter(filter.copyWith(clearType: true));
+                        }),
+                        for (final t in ['mcq', 'tf', 'essay', 'case'])
+                          _option(Pill.type(t).text, filter.type == t, () {
+                            Navigator.pop(context);
+                            _setFilter(filter.copyWith(type: t));
+                          }),
+                      ]),
+                    ),
+                    FilterButton(
+                      label: filter.difficulty == null ? 'Difficulty' : filter.difficulty!,
+                      active: filter.difficulty != null,
+                      onTap: () => _pickFilter('Filter by difficulty', [
+                        _option('All levels', filter.difficulty == null, () {
+                          Navigator.pop(context);
+                          _setFilter(filter.copyWith(clearDifficulty: true));
+                        }),
+                        for (final d in ['easy', 'medium', 'hard'])
+                          _option(d, filter.difficulty == d, () {
+                            Navigator.pop(context);
+                            _setFilter(filter.copyWith(difficulty: d));
+                          }),
+                      ]),
+                    ),
+                    FilterButton(
+                      label: filter.bloom == null ? 'Bloom' : filter.bloom!,
+                      active: filter.bloom != null,
+                      onTap: () => _pickFilter('Filter by Bloom level', [
+                        _option('All levels', filter.bloom == null, () {
+                          Navigator.pop(context);
+                          _setFilter(filter.copyWith(clearBloom: true));
+                        }),
+                        for (final b in ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'])
+                          _option(b, filter.bloom == b, () {
+                            Navigator.pop(context);
+                            _setFilter(filter.copyWith(bloom: b));
+                          }),
+                      ]),
+                    ),
+                    FilterButton(
+                      label: 'Never used',
+                      active: filter.onlyUnused,
+                      icon: Icons.filter_alt_outlined,
+                      onTap: () => _setFilter(filter.copyWith(onlyUnused: !filter.onlyUnused)),
+                    ),
+                    FilterButton(
+                      label: 'No explanation',
+                      active: filter.onlyMissingExplanation,
+                      icon: Icons.error_outline,
+                      onTap: () => _setFilter(filter.copyWith(onlyMissingExplanation: !filter.onlyMissingExplanation)),
+                    ),
+                    if (filter.activeCount > 0)
+                      TextButton(
+                        onPressed: () => _setFilter(const QuestionFilter()),
+                        child: const Text('Clear'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (selected.isNotEmpty) _bulkBar(),
+                const Divider(height: 18),
+                if (list == null)
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator()))
+                else if (list.isEmpty)
+                  const EmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: 'No questions match',
+                    message: 'Try a different search or clear the filters.',
+                  )
+                else
+                  LayoutBuilder(builder: (context, c) {
+                    final wide = c.maxWidth >= 820;
+                    if (!wide) {
+                      return Column(children: [for (final q in list) _mobileRow(q)]);
+                    }
+                    return Column(
+                      children: [
+                        _headerRow(),
+                        for (final q in list) _desktopRow(q),
+                      ],
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bulkBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+      child: Row(
+        children: [
+          Text('${selected.length} selected', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
+          const SizedBox(width: 12),
+          TextButton(onPressed: () => _changeModule(), child: const Text('Change module')),
+          TextButton(
+            onPressed: () async {
+              await Dao.deleteQuestions(selected.toList());
+              selected.clear();
+              AppState.I.refresh();
+              await _load();
+            },
+            child: const Text('Delete', style: TextStyle(color: T.red)),
+          ),
+          const Spacer(),
+          TextButton(onPressed: () => setState(() => selected.clear()), child: const Text('Clear selection')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _changeModule() async {
+    int? moduleId;
+    int? topicId;
+    List<Topic> localTopics = [];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Move selected questions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  initialValue: moduleId,
+                  decoration: const InputDecoration(hintText: 'Module'),
+                  items: [for (final m in modules) DropdownMenuItem(value: m.id, child: Text(m.name))],
+                  onChanged: (v) async {
+                    moduleId = v;
+                    localTopics = v == null ? [] : await Dao.topics(v);
+                    topicId = null;
+                    setLocal(() {});
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: topicId,
+                  decoration: const InputDecoration(hintText: 'Topic (optional)'),
+                  items: [for (final t in localTopics) DropdownMenuItem(value: t.id, child: Text(t.name))],
+                  onChanged: (v) => setLocal(() => topicId = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                if (moduleId == null) return;
+                await Dao.bulkSetModule(selected.toList(), moduleId!, topicId: topicId);
+                if (ctx.mounted) Navigator.pop(ctx);
+                selected.clear();
+                AppState.I.refresh();
+                await _load();
+              },
+              child: const Text('Move'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _headerRow() {
+    const style = TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.muted, letterSpacing: 0.4);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 34,
+            child: Checkbox(
+              value: selected.isNotEmpty && selected.length == (rows?.length ?? 0),
+              onChanged: (v) {
+                setState(() {
+                  selected.clear();
+                  if (v == true) selected.addAll((rows ?? []).map((q) => q.id));
+                });
+              },
+            ),
+          ),
+          const SizedBox(width: 78, child: Text('CODE', style: style)),
+          const Expanded(flex: 5, child: Text('QUESTION', style: style)),
+          const Expanded(flex: 2, child: Text('MODULE', style: style)),
+          const SizedBox(width: 96, child: Text('TYPE', style: style)),
+          const SizedBox(width: 80, child: Text('LEVEL', style: style)),
+          const SizedBox(width: 54, child: Text('USED', style: style)),
+          const SizedBox(width: 34),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopRow(Question q) {
+    final sel = selected.contains(q.id);
+    return InkWell(
+      onTap: () => AppState.I.openQuestion(q.id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 34,
+              child: Checkbox(
+                value: sel,
+                onChanged: (v) => setState(() {
+                  if (v == true) {
+                    selected.add(q.id);
+                  } else {
+                    selected.remove(q.id);
+                  }
+                }),
+              ),
+            ),
+            SizedBox(
+              width: 78,
+              child: Text(q.code ?? '—', style: const TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+            ),
+            Expanded(
+              flex: 5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(questionSnippet(q), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.8, color: T.ink, height: 1.35)),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      if (!q.hasExplanation)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 6),
+                          child: Pill('No explanation', color: T.amber, bg: T.amberSoft, small: true),
+                        ),
+                      if (q.textAr != null && q.textAr!.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 6),
+                          child: Pill('AR', color: T.teal, bg: T.tealSoft, small: true),
+                        ),
+                      Text('${q.marks.toStringAsFixed(q.marks % 1 == 0 ? 0 : 1)} mark${q.marks == 1 ? '' : 's'}',
+                          style: const TextStyle(fontSize: 10.5, color: T.faint)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(q.moduleCode ?? '—', style: const TextStyle(fontSize: 11.5, color: T.muted, fontWeight: FontWeight.w600)),
+            ),
+            SizedBox(width: 96, child: Align(alignment: Alignment.centerLeft, child: Pill.type(q.type))),
+            SizedBox(width: 80, child: DiffDot(q.difficulty)),
+            SizedBox(
+              width: 54,
+              child: Text(q.usedCount == 0 ? 'New' : '${q.usedCount}x',
+                  style: TextStyle(fontSize: 11, color: q.usedCount == 0 ? T.faint : T.inkSoft, fontWeight: FontWeight.w600)),
+            ),
+            SizedBox(
+              width: 34,
+              child: IconButton(
+                onPressed: () => AppState.I.openQuestion(q.id),
+                icon: const Icon(Icons.chevron_right, size: 17, color: T.faint),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _mobileRow(Question q) {
+    final sel = selected.contains(q.id);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFCFCFE),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: sel ? const Color(0xFFC7CBF8) : T.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Pill.type(q.type),
+              const SizedBox(width: 8),
+              if (q.code != null) Text(q.code!, style: const TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+              const Spacer(),
+              Checkbox(
+                value: sel,
+                onChanged: (v) => setState(() {
+                  if (v == true) {
+                    selected.add(q.id);
+                  } else {
+                    selected.remove(q.id);
+                  }
+                }),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          InkWell(
+            onTap: () => AppState.I.openQuestion(q.id),
+            child: Text(questionSnippet(q), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              DiffDot(q.difficulty),
+              const SizedBox(width: 10),
+              Text(q.usedCount == 0 ? 'Never used' : 'Used ${q.usedCount}x', style: const TextStyle(fontSize: 11, color: T.faint)),
+              const Spacer(),
+              if (!q.hasExplanation) const Pill('No explanation', color: T.amber, bg: T.amberSoft, small: true),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

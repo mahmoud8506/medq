@@ -1,0 +1,581 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'widgets.dart';
+
+class QuestionEditorPage extends StatefulWidget {
+  final int? questionId;
+  const QuestionEditorPage({super.key, this.questionId});
+
+  @override
+  State<QuestionEditorPage> createState() => _QuestionEditorPageState();
+}
+
+class _QuestionEditorPageState extends State<QuestionEditorPage> {
+  final _text = TextEditingController();
+  final _textAr = TextEditingController();
+  final _explanation = TextEditingController();
+  final _caseText = TextEditingController();
+  final _modelAnswer = TextEditingController();
+  final _rubric = TextEditingController();
+  final _code = TextEditingController();
+  final _marks = TextEditingController(text: '1');
+
+  String type = 'mcq';
+  String difficulty = 'medium';
+  String bloom = 'Understand';
+  int? moduleId;
+  int? topicId;
+  List<Module> modules = [];
+  List<Topic> topics = [];
+  List<TextEditingController> optionTexts = [];
+  List<bool> optionCorrect = [];
+  List<TextEditingController> subPrompts = [];
+  List<TextEditingController> subMarks = [];
+  List<TextEditingController> subAnswers = [];
+  bool loading = true;
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_text, _textAr, _explanation, _caseText, _modelAnswer, _rubric, _code, _marks]) {
+      c.dispose();
+    }
+    for (final c in [...optionTexts, ...subPrompts, ...subMarks, ...subAnswers]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _ensureOptions(int count) {
+    while (optionTexts.length < count) {
+      optionTexts.add(TextEditingController());
+      optionCorrect.add(false);
+    }
+    while (optionTexts.length > count) {
+      optionTexts.removeLast().dispose();
+      optionCorrect.removeLast();
+    }
+  }
+
+  Future<void> _load() async {
+    modules = await Dao.modules_();
+    if (widget.questionId != null) {
+      final q = await Dao.question(widget.questionId!);
+      if (q != null) {
+        type = q.type;
+        _text.text = q.text;
+        _textAr.text = q.textAr ?? '';
+        _explanation.text = q.explanation ?? '';
+        _caseText.text = q.caseText ?? '';
+        _modelAnswer.text = q.modelAnswer ?? '';
+        _rubric.text = q.rubric ?? '';
+        _code.text = q.code ?? '';
+        _marks.text = q.marks.toStringAsFixed(q.marks % 1 == 0 ? 0 : 1);
+        difficulty = q.difficulty;
+        bloom = q.bloom ?? 'Understand';
+        moduleId = q.moduleId;
+        topicId = q.topicId;
+        if (q.moduleId != null) topics = await Dao.topics(q.moduleId!);
+        if (q.type == 'mcq' || q.type == 'tf') {
+          _ensureOptions(q.options.length < 2 ? 4 : q.options.length);
+          for (var i = 0; i < q.options.length && i < optionTexts.length; i++) {
+            optionTexts[i].text = q.options[i].text;
+            optionCorrect[i] = q.options[i].isCorrect;
+          }
+        } else if (q.type == 'case') {
+          for (final s in q.subparts) {
+            subPrompts.add(TextEditingController(text: s.prompt));
+            subMarks.add(TextEditingController(text: s.marks.toStringAsFixed(0)));
+            subAnswers.add(TextEditingController(text: s.modelAnswer ?? ''));
+          }
+        }
+      }
+    } else {
+      moduleId = AppState.I.presetModuleId;
+      topicId = AppState.I.presetTopicId;
+      if (moduleId != null) topics = await Dao.topics(moduleId!);
+      _ensureOptions(4);
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  void _setType(String t) {
+    setState(() {
+      type = t;
+      if (t == 'mcq') {
+        _ensureOptions(optionTexts.length >= 4 ? optionTexts.length : 4);
+        if (_marks.text == '1' || _marks.text.isEmpty) _marks.text = '1';
+      } else if (t == 'tf') {
+        _ensureOptions(2);
+        optionTexts[0].text = 'True';
+        optionTexts[1].text = 'False';
+        if (!optionCorrect[0] && !optionCorrect[1]) optionCorrect[0] = true;
+      } else if (t == 'essay') {
+        if (_marks.text == '1') _marks.text = '5';
+      } else if (t == 'case') {
+        if (_marks.text == '1') _marks.text = '10';
+        if (subPrompts.isEmpty) _addSubpart();
+      }
+    });
+  }
+
+  void _addSubpart() {
+    setState(() {
+      subPrompts.add(TextEditingController());
+      subMarks.add(TextEditingController(text: '2'));
+      subAnswers.add(TextEditingController());
+    });
+  }
+
+  Future<void> _save() async {
+    if (_text.text.trim().isEmpty && _caseText.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Write the question text first.')));
+      return;
+    }
+    setState(() => saving = true);
+    final draft = QuestionDraft(
+      id: widget.questionId,
+      moduleId: moduleId,
+      topicId: topicId,
+      type: type,
+      code: _code.text.trim().isEmpty ? null : _code.text.trim(),
+      text: type == 'case' && _text.text.trim().isEmpty ? 'Case scenario' : _text.text.trim(),
+      textAr: _textAr.text.trim().isEmpty ? null : _textAr.text.trim(),
+      explanation: _explanation.text.trim().isEmpty ? null : _explanation.text.trim(),
+      difficulty: difficulty,
+      bloom: bloom,
+      marks: double.tryParse(_marks.text.trim()) ?? 1,
+      caseText: type == 'case' ? _caseText.text.trim() : null,
+      modelAnswer: type == 'essay' ? _modelAnswer.text.trim() : null,
+      rubric: type == 'essay' ? _rubric.text.trim() : null,
+      options: [
+        for (var i = 0; i < optionTexts.length; i++)
+          DraftOption(String.fromCharCode(65 + i), text: optionTexts[i].text, correct: optionCorrect[i]),
+      ],
+      subparts: [
+        for (var i = 0; i < subPrompts.length; i++)
+          DraftSubpart(
+            prompt: subPrompts[i].text,
+            marks: double.tryParse(subMarks[i].text.trim()) ?? 1,
+            modelAnswer: subAnswers[i].text.trim().isEmpty ? null : subAnswers[i].text.trim(),
+          ),
+      ],
+    );
+    await Dao.saveQuestion(draft);
+    AppState.I.refresh();
+    AppState.I.closeEditor();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Question saved.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    final isNew = widget.questionId == null;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: isNew ? 'New question' : 'Edit question',
+            subtitle: '${Pill.type(type).text} · ${_marks.text} mark(s)',
+            actions: [
+              OutlinedButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Cancel')),
+              FilledButton.icon(
+                onPressed: saving ? null : _save,
+                icon: const Icon(Icons.check, size: 16),
+                label: Text(saving ? 'Saving...' : 'Save question'),
+              ),
+            ],
+          ),
+          LayoutBuilder(builder: (context, c) {
+            final wide = c.maxWidth >= 940;
+            final main = Column(children: [_questionCard(), const SizedBox(height: 16), _answerCard(), const SizedBox(height: 16), _explanationCard()]);
+            final side = _detailsCard();
+            if (!wide) return Column(children: [side, const SizedBox(height: 16), main]);
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 6, child: main),
+                const SizedBox(width: 16),
+                Expanded(flex: 4, child: side),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _typeSelector() {
+    final types = [
+      ('mcq', 'Multiple choice', Icons.radio_button_checked),
+      ('tf', 'True / False', Icons.toggle_on_outlined),
+      ('essay', 'Essay', Icons.subject),
+      ('case', 'Case scenario', Icons.account_tree_outlined),
+    ];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final t in types)
+          InkWell(
+            onTap: () => _setType(t.$1),
+            borderRadius: BorderRadius.circular(9),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: type == t.$1 ? T.indigoSoft : Colors.white,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: type == t.$1 ? const Color(0xFFC7CBF8) : T.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(t.$3, size: 15, color: type == t.$1 ? T.indigo : T.muted),
+                  const SizedBox(width: 6),
+                  Text(t.$2,
+                      style: TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w600, color: type == t.$1 ? T.indigo : T.inkSoft)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _questionCard() {
+    return AppCard(
+      title: 'Question',
+      subtitle: 'English text is what students see; the Arabic version is optional',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _typeSelector(),
+          const SizedBox(height: 16),
+          if (type == 'case') ...[
+            _label('Case scenario'),
+            TextField(
+              controller: _caseText,
+              maxLines: 5,
+              decoration: const InputDecoration(hintText: 'A 29-year-old G2P1 at 33 weeks presents with...'),
+            ),
+            const SizedBox(height: 14),
+            _label('Question stem'),
+            TextField(controller: _text, decoration: const InputDecoration(hintText: 'Overall question for the case')),
+          ] else ...[
+            _label('Question text'),
+            TextField(
+              controller: _text,
+              maxLines: 3,
+              decoration: const InputDecoration(hintText: 'Write the question stem here'),
+            ),
+          ],
+          const SizedBox(height: 14),
+          _label('Arabic text (optional)'),
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: TextField(
+              controller: _textAr,
+              maxLines: 2,
+              textAlign: TextAlign.right,
+              decoration: const InputDecoration(hintText: 'النص العربي للسؤال (اختياري)'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _answerCard() {
+    if (type == 'mcq') {
+      return AppCard(
+        title: 'Answer options',
+        subtitle: 'Tick the correct answer',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (optionTexts.length < 5)
+              TextButton.icon(
+                onPressed: () => setState(() => _ensureOptions(optionTexts.length + 1)),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Add option'),
+              ),
+            if (optionTexts.length > 4)
+              TextButton(
+                onPressed: () => setState(() => _ensureOptions(optionTexts.length - 1)),
+                child: const Text('Remove'),
+              ),
+          ],
+        ),
+        child: Column(
+          children: [
+            for (var i = 0; i < optionTexts.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Radio<int>(
+                      value: i,
+                      groupValue: optionCorrect.indexOf(true),
+                      onChanged: (v) => setState(() {
+                        for (var j = 0; j < optionCorrect.length; j++) {
+                          optionCorrect[j] = j == v;
+                        }
+                      }),
+                      activeColor: T.indigo,
+                    ),
+                    Container(
+                      width: 24,
+                      height: 24,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: optionCorrect[i] ? T.greenSoft : const Color(0xFFF1F2F6),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(String.fromCharCode(65 + i),
+                          style: TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w700, color: optionCorrect[i] ? T.green : T.muted)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: optionTexts[i],
+                        decoration: InputDecoration(hintText: 'Option ${String.fromCharCode(65 + i)}'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    if (type == 'tf') {
+      return AppCard(
+        title: 'Answer',
+        child: Row(
+          children: [
+            for (var i = 0; i < 2; i++)
+              Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Row(
+                  children: [
+                    Radio<int>(
+                      value: i,
+                      groupValue: optionCorrect.indexOf(true),
+                      onChanged: (v) => setState(() {
+                        optionCorrect[0] = v == 0;
+                        optionCorrect[1] = v == 1;
+                      }),
+                      activeColor: T.indigo,
+                    ),
+                    Text(i == 0 ? 'True' : 'False', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.inkSoft)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    if (type == 'essay') {
+      return AppCard(
+        title: 'Model answer',
+        subtitle: 'Used when you correct the essay',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _modelAnswer,
+              maxLines: 6,
+              decoration: const InputDecoration(hintText: 'Write the model answer'),
+            ),
+            const SizedBox(height: 14),
+            _label('Marking rubric'),
+            TextField(
+              controller: _rubric,
+              maxLines: 3,
+              decoration: const InputDecoration(hintText: 'e.g. Definition 2 marks, management 4 marks'),
+            ),
+          ],
+        ),
+      );
+    }
+    return AppCard(
+      title: 'Case sub-questions',
+      subtitle: 'Each sub-question carries its own marks',
+      trailing: TextButton.icon(
+        onPressed: _addSubpart,
+        icon: const Icon(Icons.add, size: 15),
+        label: const Text('Add sub-question'),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < subPrompts.length; i++)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFCFCFE),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: T.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text('${i + 1}.', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: subPrompts[i],
+                          decoration: const InputDecoration(hintText: 'What is the diagnosis?'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 74,
+                        child: TextField(
+                          controller: subMarks[i],
+                          decoration: const InputDecoration(hintText: 'Marks'),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => setState(() {
+                          subPrompts.removeAt(i).dispose();
+                          subMarks.removeAt(i).dispose();
+                          subAnswers.removeAt(i).dispose();
+                        }),
+                        icon: const Icon(Icons.delete_outline, size: 16, color: T.muted),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: subAnswers[i],
+                    maxLines: 2,
+                    decoration: const InputDecoration(hintText: 'Model answer for this sub-question'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _explanationCard() {
+    return AppCard(
+      title: 'Explanation',
+      subtitle: 'Shown after answering in practice mode',
+      child: TextField(
+        controller: _explanation,
+        maxLines: 4,
+        decoration: const InputDecoration(hintText: 'Why the correct answer is correct, and why the others are not'),
+      ),
+    );
+  }
+
+  Widget _detailsCard() {
+    return AppCard(
+      title: 'Question details',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label('Module'),
+          DropdownButtonFormField<int>(
+            initialValue: moduleId,
+            decoration: const InputDecoration(hintText: 'Choose a module'),
+            items: [for (final m in modules) DropdownMenuItem(value: m.id, child: Text(m.name, style: const TextStyle(fontSize: 13)))],
+            onChanged: (v) async {
+              moduleId = v;
+              topicId = null;
+              topics = v == null ? [] : await Dao.topics(v);
+              setState(() {});
+            },
+          ),
+          const SizedBox(height: 14),
+          _label('Topic'),
+          DropdownButtonFormField<int>(
+            initialValue: topicId,
+            decoration: const InputDecoration(hintText: 'Choose a topic'),
+            items: [for (final t in topics) DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontSize: 13)))],
+            onChanged: (v) => setState(() => topicId = v),
+          ),
+          const SizedBox(height: 14),
+          _label('Difficulty'),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final d in ['easy', 'medium', 'hard'])
+                ChoiceChip(
+                  label: Text(d[0].toUpperCase() + d.substring(1)),
+                  selected: difficulty == d,
+                  onSelected: (_) => setState(() => difficulty = d),
+                  selectedColor: T.indigoSoft,
+                  backgroundColor: const Color(0xFFF7F8FC),
+                  labelStyle: TextStyle(fontSize: 11.5, color: difficulty == d ? T.indigo : T.inkSoft, fontWeight: FontWeight.w600),
+                  side: BorderSide(color: difficulty == d ? const Color(0xFFC7CBF8) : T.border),
+                  showCheckmark: false,
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _label('Bloom level'),
+          DropdownButtonFormField<String>(
+            initialValue: bloom,
+            items: [
+              for (final b in ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'])
+                DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 13))),
+            ],
+            onChanged: (v) => setState(() => bloom = v ?? bloom),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label('Marks'),
+                    TextField(controller: _marks, keyboardType: TextInputType.number),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label('Code (optional)'),
+                    TextField(controller: _code, decoration: const InputDecoration(hintText: 'Q-ANC-001')),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+      );
+}

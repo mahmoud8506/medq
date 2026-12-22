@@ -1,0 +1,479 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'dashboard.dart';
+import 'module_editor.dart';
+import 'modules_page.dart';
+import 'placeholders.dart';
+import 'question_bank.dart';
+import 'question_editor.dart';
+import 'widgets.dart';
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key});
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  Stats? stats;
+
+  @override
+  void initState() {
+    super.initState();
+    AppState.I.addListener(_onState);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    AppState.I.removeListener(_onState);
+    super.dispose();
+  }
+
+  void _onState() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _load() async {
+    final s = await Dao.stats();
+    if (mounted) setState(() => stats = s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppState.I;
+    return AnimatedBuilder(
+      animation: s,
+      builder: (context, _) {
+        if (stats == null) {
+          _load();
+        }
+        return LayoutBuilder(builder: (context, c) {
+          final wide = c.maxWidth >= 980;
+          final page = _buildPage();
+          if (!wide) {
+            return Scaffold(
+              backgroundColor: T.canvas,
+              appBar: _mobileBar(context),
+              body: SafeArea(top: false, child: page),
+              bottomNavigationBar: _mobileNav(),
+            );
+          }
+          return Scaffold(
+            backgroundColor: T.canvas,
+            body: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _sidebar(),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _topBar(),
+                      Expanded(child: page),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        });
+      },
+    );
+  }
+
+  Widget _buildPage() {
+    final s = AppState.I;
+    if (s.moduleEditorId != null) {
+      return ModuleEditorPage(moduleId: s.moduleEditorId == 0 ? null : s.moduleEditorId);
+    }
+    if (s.questionEditorId != null) {
+      return QuestionEditorPage(questionId: s.questionEditorId == 0 ? null : s.questionEditorId);
+    }
+    return switch (s.nav) {
+      0 => const DashboardPage(),
+      1 => const ModulesPage(),
+      2 => const QuestionBankPage(),
+      3 => const PracticePage(),
+      4 => const ExamsPage(),
+      5 => const ImportExportPage(),
+      6 => const MaterialsPage(),
+      _ => const SettingsPage(),
+    };
+  }
+
+  // ---------------------------------------------------------------- sidebar
+
+  Widget _sidebar() {
+    final s = AppState.I;
+    final counts = {
+      'modules': stats?.modules,
+      'questions': stats?.questions,
+      'exams': stats?.exams,
+      'materials': stats?.materials,
+    };
+    return Container(
+      width: 236,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [T.sidebarTop, T.sidebarBottom]),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFF6D5BF6), Color(0xFF4F46E5)]),
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: const [BoxShadow(color: Color(0x334F46E5), blurRadius: 10, offset: Offset(0, 3))],
+                  ),
+                  child: const Icon(Icons.layers_rounded, color: Colors.white, size: 19),
+                ),
+                const SizedBox(width: 10),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('MedQ', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
+                    Text('QUESTION BANK', style: TextStyle(color: Color(0x8CFFFFFF), fontSize: 8.5, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                const _SectionLabel('WORKSPACE'),
+                _NavItem(icon: Icons.grid_view_rounded, label: 'Dashboard', index: 0),
+                _NavItem(icon: Icons.layers_outlined, label: 'Modules', index: 1, count: counts['modules']),
+                _NavItem(icon: Icons.help_outline_rounded, label: 'Question bank', index: 2, count: counts['questions']),
+                _NavItem(icon: Icons.track_changes_outlined, label: 'Practice', index: 3),
+                _NavItem(icon: Icons.description_outlined, label: 'Exams', index: 4, count: counts['exams']),
+                _NavItem(icon: Icons.swap_horiz_rounded, label: 'Import & Export', index: 5),
+                _NavItem(icon: Icons.folder_outlined, label: 'Materials', index: 6, count: counts['materials']),
+                const SizedBox(height: 14),
+                const _SectionLabel('SYSTEM'),
+                _NavItem(icon: Icons.settings_outlined, label: 'Settings', index: 7),
+                _NavItem(icon: Icons.people_outline_rounded, label: 'Users & roles', index: 7),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: const Color(0xFF221F52),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0x14FFFFFF)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text('Bank coverage', style: TextStyle(color: Color(0xB3FFFFFF), fontSize: 11, fontWeight: FontWeight.w500)),
+                      const Spacer(),
+                      Icon(Icons.auto_awesome, size: 12, color: Colors.white.withValues(alpha: 0.4)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text('${((stats?.coverage ?? 0) * 100).round()}%',
+                      style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+                  const Text('have an explanation', style: TextStyle(color: Color(0x99FFFFFF), fontSize: 10)),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: (stats?.coverage ?? 0).clamp(0, 1),
+                      minHeight: 4,
+                      backgroundColor: const Color(0x33FFFFFF),
+                      valueColor: const AlwaysStoppedAnimation(Color(0xFF8B7BFF)),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text('${formatCount(stats?.withExplanation ?? 0)} of ${formatCount(stats?.questions ?? 0)} questions',
+                      style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 9.5)),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0x14FFFFFF)))),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: Color(0xFF4F46E5), shape: BoxShape.circle),
+                  child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(width: 9),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Dr. Mahmoud M.', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                      Text('Professor of OB-GYN', style: TextStyle(color: Color(0x80FFFFFF), fontSize: 9.5)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.keyboard_arrow_down, size: 16, color: Colors.white.withValues(alpha: 0.5)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------------- top bar
+
+  Widget _topBar() {
+    final s = AppState.I;
+    final crumbs = <String>[];
+    if (s.moduleEditorId != null) {
+      crumbs.addAll(['Modules', s.moduleEditorId == 0 ? 'New module' : 'Module details']);
+    } else if (s.questionEditorId != null) {
+      crumbs.addAll(['Question bank', s.questionEditorId == 0 ? 'New question' : 'Edit question']);
+    } else {
+      crumbs.add(AppState.pages[s.nav]);
+    }
+    return Container(
+      height: 60,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: T.border))),
+      child: Row(
+        children: [
+          if (crumbs.length > 1) ...[
+            InkWell(
+              onTap: s.closeEditor,
+              child: Text(crumbs.first, style: const TextStyle(fontSize: 12.5, color: T.muted)),
+            ),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Text('/', style: TextStyle(fontSize: 12.5, color: T.faint))),
+            Text(crumbs.last, style: const TextStyle(fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
+          ] else
+            Text(crumbs.first, style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
+          const Spacer(),
+          SizedBox(
+            width: 300,
+            child: TextField(
+              onSubmitted: (v) {
+                s.search = v;
+                s.go(2);
+              },
+              style: const TextStyle(fontSize: 12.5),
+              decoration: InputDecoration(
+                hintText: 'Search modules, questions, exams...',
+                prefixIcon: const Icon(Icons.search, size: 16, color: T.faint),
+                prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                fillColor: const Color(0xFFF7F8FC),
+                suffixIcon: Container(
+                  margin: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5), border: Border.all(color: T.border)),
+                  child: const Text('⌘K', style: TextStyle(fontSize: 9.5, color: T.faint, fontWeight: FontWeight.w600)),
+                ),
+                suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 30),
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          _TopIcon(icon: Icons.notifications_none_rounded),
+          const SizedBox(width: 6),
+          _TopIcon(icon: Icons.help_outline_rounded),
+          const SizedBox(width: 12),
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: Color(0xFF0F766E), shape: BoxShape.circle),
+            child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  AppBar _mobileBar(BuildContext context) {
+    final s = AppState.I;
+    final editing = s.inEditor;
+    return AppBar(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      elevation: 0,
+      automaticallyImplyLeading: false,
+      titleSpacing: 16,
+      title: Row(
+        children: [
+          if (editing)
+            IconButton(
+              icon: const Icon(Icons.arrow_back, size: 20, color: T.ink),
+              onPressed: s.closeEditor,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+            )
+          else
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xFF6D5BF6), Color(0xFF4F46E5)]),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(Icons.layers_rounded, color: Colors.white, size: 16),
+            ),
+          const SizedBox(width: 10),
+          Text(
+            editing ? (s.moduleEditorId != null ? 'Module' : 'Question') : AppState.pages[s.nav],
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink),
+          ),
+        ],
+      ),
+      actions: [
+        IconButton(icon: const Icon(Icons.search, size: 20, color: T.muted), onPressed: () => s.go(2)),
+        Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: Color(0xFF0F766E), shape: BoxShape.circle),
+            child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+          ),
+        ),
+      ],
+      bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: T.border)),
+    );
+  }
+
+  Widget _mobileNav() {
+    final s = AppState.I;
+    final items = [
+      (Icons.grid_view_rounded, 'Home', 0),
+      (Icons.layers_outlined, 'Modules', 1),
+      (Icons.help_outline_rounded, 'Bank', 2),
+      (Icons.track_changes_outlined, 'Practice', 3),
+      (Icons.more_horiz_rounded, 'More', 4),
+    ];
+    return Container(
+      decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: T.border))),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 58,
+          child: Row(
+            children: [
+              for (final it in items)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => s.go(it.$3),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(it.$1, size: 20, color: s.nav == it.$3 && !s.inEditor ? T.indigo : T.faint),
+                        const SizedBox(height: 3),
+                        Text(it.$2,
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: s.nav == it.$3 && !s.inEditor ? T.indigo : T.faint)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  const _SectionLabel(this.text);
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: Text(text, style: const TextStyle(color: Color(0x66FFFFFF), fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int index;
+  final int? count;
+  const _NavItem({required this.icon, required this.label, required this.index, this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppState.I;
+    final active = s.nav == index && !s.inEditor;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: active ? T.sidebarItem : Colors.transparent,
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: () => s.go(index),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                Icon(icon, size: 16, color: active ? Colors.white : const Color(0x99FFFFFF)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: active ? Colors.white : const Color(0xB3FFFFFF),
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+                if (count != null)
+                  Text(formatCount(count!),
+                      style: TextStyle(fontSize: 10.5, color: active ? Colors.white : const Color(0x66FFFFFF), fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TopIcon extends StatelessWidget {
+  final IconData icon;
+  const _TopIcon({required this.icon});
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(color: const Color(0xFFF7F8FC), borderRadius: BorderRadius.circular(9), border: Border.all(color: T.border)),
+      child: Icon(icon, size: 16, color: T.muted),
+    );
+  }
+}

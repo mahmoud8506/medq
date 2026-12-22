@@ -1,0 +1,190 @@
+/// Plain data models shared by the DB layer and the UI.
+class Module {
+  final int id;
+  final String code;
+  final String name;
+  final String? description;
+  final String color;
+  final int position;
+  final int topicCount;
+  final int questionCount;
+  final int materialCount;
+  final int withExplanation;
+
+  const Module({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.description,
+    this.color = '#4F46E5',
+    this.position = 0,
+    this.topicCount = 0,
+    this.questionCount = 0,
+    this.materialCount = 0,
+    this.withExplanation = 0,
+  });
+
+  double get coverage => questionCount == 0 ? 0 : withExplanation / questionCount;
+  int get missing => questionCount - withExplanation;
+}
+
+class Topic {
+  final int id;
+  final int moduleId;
+  final String name;
+  final int position;
+  final int questionCount;
+  const Topic({required this.id, required this.moduleId, required this.name, this.position = 0, this.questionCount = 0});
+}
+
+class QOption {
+  final int id;
+  final String label;
+  final String text;
+  final bool isCorrect;
+  const QOption({required this.id, required this.label, required this.text, required this.isCorrect});
+}
+
+class QSubpart {
+  final int id;
+  final String prompt;
+  final String? modelAnswer;
+  final double marks;
+  const QSubpart({required this.id, required this.prompt, this.modelAnswer, this.marks = 1});
+}
+
+class Question {
+  final int id;
+  final int? moduleId;
+  final int? topicId;
+  final String type;
+  final String? code;
+  final String text;
+  final String? textAr;
+  final String? explanation;
+  final String difficulty;
+  final String? bloom;
+  final double marks;
+  final int usedCount;
+  final String status;
+  final String? moduleName;
+  final String? moduleCode;
+  final String? topicName;
+  final List<QOption> options;
+  final List<QSubpart> subparts;
+  final String? caseText;
+  final String? modelAnswer;
+  final String? rubric;
+
+  const Question({
+    required this.id,
+    this.moduleId,
+    this.topicId,
+    required this.type,
+    this.code,
+    required this.text,
+    this.textAr,
+    this.explanation,
+    this.difficulty = 'medium',
+    this.bloom,
+    this.marks = 1,
+    this.usedCount = 0,
+    this.status = 'published',
+    this.moduleName,
+    this.moduleCode,
+    this.topicName,
+    this.options = const [],
+    this.subparts = const [],
+    this.caseText,
+    this.modelAnswer,
+    this.rubric,
+  });
+
+  bool get hasExplanation => (explanation ?? '').trim().isNotEmpty;
+  String get typeLabel => switch (type) {
+        'mcq' => 'Multiple choice',
+        'tf' => 'True / False',
+        'essay' => 'Essay',
+        'case' => 'Case scenario',
+        _ => type,
+      };
+  String get typeShort => switch (type) {
+        'mcq' => 'MCQ',
+        'tf' => 'T/F',
+        'essay' => 'Essay',
+        'case' => 'Case',
+        _ => type.toUpperCase(),
+      };
+}
+
+class MaterialItem {
+  final int id;
+  final int moduleId;
+  final int? topicId;
+  final String title;
+  final String? filename;
+  final String? mimeType;
+  final int sizeBytes;
+  final String? moduleName;
+  final String? topicName;
+  const MaterialItem({
+    required this.id,
+    required this.moduleId,
+    this.topicId,
+    required this.title,
+    this.filename,
+    this.mimeType,
+    this.sizeBytes = 0,
+    this.moduleName,
+    this.topicName,
+  });
+}
+
+class ExamRow {
+  final int id;
+  final String title;
+  final String? code;
+  final int durationMin;
+  final double totalMarks;
+  final String form;
+  final String status;
+  final int questionCount;
+  final String createdAt;
+  const ExamRow({
+    required this.id,
+    required this.title,
+    this.code,
+    this.durationMin = 60,
+    this.totalMarks = 0,
+    this.form = 'A',
+    this.status = 'draft',
+    this.questionCount = 0,
+    this.createdAt = '',
+  });
+}
+
+class Stats {
+  final int questions;
+  final int modules;
+  final int topics;
+  final int exams;
+  final int materials;
+  final int withExplanation;
+  final Map<String, int> byType;
+  final Map<String, int> byDifficulty;
+  final List<Module> moduleRows;
+  final List<Question> needsWork;
+  const Stats({
+    this.questions = 0,
+    this.modules = 0,
+    this.topics = 0,
+    this.exams = 0,
+    this.materials = 0,
+    this.withExplanation = 0,
+    this.byType = const {},
+    this.byDifficulty = const {},
+    this.moduleRows = const [],
+    this.needsWork = const [],
+  });
+  double get coverage => questions == 0 ? 0 : withExplanation / questions;
+}

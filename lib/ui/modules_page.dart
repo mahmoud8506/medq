@@ -1,0 +1,180 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'widgets.dart';
+
+class ModulesPage extends StatefulWidget {
+  const ModulesPage({super.key});
+
+  @override
+  State<ModulesPage> createState() => _ModulesPageState();
+}
+
+class _ModulesPageState extends State<ModulesPage> {
+  List<Module>? modules;
+  final _search = TextEditingController();
+  int _tick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = AppState.I.tick;
+    AppState.I.addListener(_onState);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    AppState.I.removeListener(_onState);
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _onState() {
+    if (AppState.I.tick != _tick) {
+      _tick = AppState.I.tick;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final list = await Dao.modules_(query: _search.text);
+    if (mounted) setState(() => modules = list);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = modules;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: 'Modules',
+            subtitle: 'Courses, modules and their topics',
+            actions: [
+              SizedBox(
+                width: 240,
+                child: SearchField(
+                  controller: _search,
+                  hint: 'Search modules',
+                  width: 240,
+                  onChanged: (_) => _load(),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => AppState.I.newModule(),
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('New module'),
+              ),
+            ],
+          ),
+          if (list == null)
+            const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: CircularProgressIndicator()))
+          else if (list.isEmpty)
+            AppCard(
+              child: EmptyState(
+                icon: Icons.layers_outlined,
+                title: 'No modules yet',
+                message: 'Create your first module, then add topics and questions to it.',
+                action: FilledButton.icon(
+                  onPressed: () => AppState.I.newModule(),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('New module'),
+                ),
+              ),
+            )
+          else
+            LayoutBuilder(builder: (context, c) {
+              final wide = c.maxWidth >= 860;
+              final gap = 14.0;
+              final w = wide ? (c.maxWidth - gap) / 2 : c.maxWidth;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final m in list) SizedBox(width: w, child: _moduleCard(m)),
+                ],
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _moduleCard(Module m) {
+    final color = _hex(m.color);
+    return InkWell(
+      onTap: () => AppState.I.openModule(m.id),
+      borderRadius: T.cardRadius,
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: T.cardRadius,
+          border: Border.all(color: T.border),
+          boxShadow: T.cardShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(7)),
+                  child: Text(m.code, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color, letterSpacing: 0.3)),
+                ),
+                const Spacer(),
+                Text('${m.questionCount} questions', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                const SizedBox(width: 6),
+                const Icon(Icons.chevron_right, size: 18, color: T.faint),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(m.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.2)),
+            if ((m.description ?? '').isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(m.description!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.45)),
+            ],
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _miniStat(Icons.account_tree_outlined, '${m.topicCount} topics'),
+                const SizedBox(width: 14),
+                _miniStat(Icons.folder_outlined, '${m.materialCount} files'),
+                const Spacer(),
+                Text('${(m.coverage * 100).round()}% explained',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: m.coverage >= 0.8 ? T.green : (m.coverage >= 0.5 ? T.amber : T.red))),
+              ],
+            ),
+            const SizedBox(height: 8),
+            CoverageBar(m.coverage, color: color),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _miniStat(IconData icon, String text) {
+    return Row(
+      children: [
+        Icon(icon, size: 13, color: T.faint),
+        const SizedBox(width: 4),
+        Text(text, style: const TextStyle(fontSize: 11.5, color: T.muted)),
+      ],
+    );
+  }
+}
+
+Color _hex(String hex) {
+  final h = hex.replaceAll('#', '');
+  return Color(int.parse('FF$h', radix: 16));
+}
