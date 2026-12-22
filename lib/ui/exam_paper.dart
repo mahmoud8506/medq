@@ -12,6 +12,7 @@ import '../state.dart';
 import '../pdf.dart';
 import '../theme.dart';
 import '../xlsx.dart';
+import 'item_analysis.dart';
 import 'save_file.dart';
 import 'widgets.dart';
 
@@ -485,6 +486,15 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                     onPressed: _exportWord,
                     icon: const Icon(Icons.description_outlined, size: 17),
                     label: const Text('Export Word'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => ItemAnalysisPage(examId: widget.examId, formId: formId),
+                      ));
+                    },
+                    icon: const Icon(Icons.grading_outlined, size: 17),
+                    label: const Text('Mark students'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _exportGoogleForm,

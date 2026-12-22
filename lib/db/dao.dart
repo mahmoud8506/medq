@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:sqflite/sqflite.dart';
 
+import '../answer_sheet.dart';
 import '../models.dart';
 import 'backend.dart';
 import 'db.dart';
@@ -1476,6 +1477,48 @@ class Dao {
   }
 
   /// The questions of an exam, in the order they were placed.
+  /// Writes a marked group into the results tables, so the dashboard and the
+  /// per-question statistics see it like any other sitting.
+  static Future<int> saveGroupAttempts(
+      int examId, List<Question> questions, List<StudentAnswers> rows, Map<int, Set<String>> keys) async {
+    final db = await _db;
+    final now = DateTime.now().toIso8601String();
+    var saved = 0;
+    for (final row in rows) {
+      var score = 0.0;
+      var total = 0.0;
+      final answers = <Map<String, Object?>>[];
+      for (var i = 0; i < questions.length; i++) {
+        final q = questions[i];
+        final key = keys[i + 1] ?? const <String>{};
+        final given = row.answers[i + 1] ?? const <String>{};
+        total += q.marks;
+        final got = given.isNotEmpty && key.isNotEmpty && given.length == key.length && given.containsAll(key);
+        if (got) score += q.marks;
+        answers.add({
+          'question_id': q.id,
+          'answer': given.toList().join(','),
+          'is_correct': got ? 1 : 0,
+          'marks_awarded': got ? q.marks : 0,
+        });
+      }
+      final attemptId = await db.insert('attempts', {
+        'exam_id': examId,
+        'mode': 'exam',
+        'started_at': now,
+        'finished_at': now,
+        'score': score,
+        'total': total,
+        'question_ids': jsonEncode([for (final q in questions) q.id]),
+      });
+      for (final a in answers) {
+        await db.insert('attempt_answers', {'attempt_id': attemptId, ...a});
+      }
+      saved++;
+    }
+    return saved;
+  }
+
   static Future<List<Question>> examQuestions(int examId, {int? formId}) async {
     final db = await _db;
     final rows = formId == null
