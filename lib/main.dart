@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'db/db.dart';
 import 'theme.dart';
+import 'ui/auth_screens.dart';
 import 'ui/shell.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Db.upgrade();
+  } catch (_) {}
   runApp(const MedQApp());
 }
 
@@ -17,7 +22,7 @@ class MedQApp extends StatelessWidget {
       title: 'MedQ',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: const AppShell(),
+      home: const AuthGate(child: AppShell()),
     );
   }
 }

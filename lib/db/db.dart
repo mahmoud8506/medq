@@ -52,11 +52,11 @@ class Db {
 
   static Future<void> _ensureSchema(Backend b) async {
     final rows = await b.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='modules'");
-    if (rows.isNotEmpty) return;
+    final fresh = rows.isEmpty;
     for (final sql in schema) {
       await b.execute(sql);
     }
-    await seedDatabase(b);
+    if (fresh) await seedDatabase(b);
   }
 
   static Future<void> _configure(Database db) async {
@@ -72,8 +72,17 @@ class Db {
     await seedDatabase(SqfliteBackend(db, dbName));
   }
 
+  /// Runs the schema again on an existing database so a new version adds the
+  /// tables it needs without touching the data.
+  static Future<void> upgrade() async {
+    final b = await backend();
+    for (final sql in schema) {
+      await b.execute(sql);
+    }
+  }
+
   static const schema = <String>[
-    '''CREATE TABLE modules(
+    '''CREATE TABLE IF NOT EXISTS modules(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT NOT NULL,
       name TEXT NOT NULL,
@@ -82,13 +91,13 @@ class Db {
       position INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )''',
-    '''CREATE TABLE topics(
+    '''CREATE TABLE IF NOT EXISTS topics(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       position INTEGER NOT NULL DEFAULT 0
     )''',
-    '''CREATE TABLE materials(
+    '''CREATE TABLE IF NOT EXISTS materials(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
       topic_id INTEGER REFERENCES topics(id) ON DELETE SET NULL,
@@ -99,7 +108,7 @@ class Db {
       data BLOB,
       created_at TEXT NOT NULL
     )''',
-    '''CREATE TABLE questions(
+    '''CREATE TABLE IF NOT EXISTS questions(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       module_id INTEGER REFERENCES modules(id) ON DELETE SET NULL,
       topic_id INTEGER REFERENCES topics(id) ON DELETE SET NULL,
@@ -120,7 +129,7 @@ class Db {
       created_at TEXT NOT NULL,
       updated_at TEXT
     )''',
-    '''CREATE TABLE question_options(
+    '''CREATE TABLE IF NOT EXISTS question_options(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
       label TEXT NOT NULL,
@@ -128,7 +137,7 @@ class Db {
       is_correct INTEGER NOT NULL DEFAULT 0,
       position INTEGER NOT NULL DEFAULT 0
     )''',
-    '''CREATE TABLE question_subparts(
+    '''CREATE TABLE IF NOT EXISTS question_subparts(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
       prompt TEXT NOT NULL,
@@ -136,7 +145,7 @@ class Db {
       model_answer TEXT,
       position INTEGER NOT NULL DEFAULT 0
     )''',
-    '''CREATE TABLE exams(
+    '''CREATE TABLE IF NOT EXISTS exams(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
       code TEXT,
@@ -147,14 +156,14 @@ class Db {
       notes TEXT,
       created_at TEXT NOT NULL
     )''',
-    '''CREATE TABLE exam_questions(
+    '''CREATE TABLE IF NOT EXISTS exam_questions(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
       question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
       position INTEGER NOT NULL DEFAULT 0,
       marks REAL NOT NULL DEFAULT 1
     )''',
-    '''CREATE TABLE attempts(
+    '''CREATE TABLE IF NOT EXISTS attempts(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       exam_id INTEGER REFERENCES exams(id) ON DELETE SET NULL,
       mode TEXT NOT NULL DEFAULT 'practice',
@@ -164,7 +173,7 @@ class Db {
       total REAL,
       question_ids TEXT
     )''',
-    '''CREATE TABLE attempt_answers(
+    '''CREATE TABLE IF NOT EXISTS attempt_answers(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       attempt_id INTEGER NOT NULL REFERENCES attempts(id) ON DELETE CASCADE,
       question_id INTEGER NOT NULL,
@@ -172,10 +181,39 @@ class Db {
       is_correct INTEGER,
       marks_awarded REAL
     )''',
-    'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)',
-    'CREATE INDEX idx_questions_module ON questions(module_id)',
-    'CREATE INDEX idx_questions_topic ON questions(topic_id)',
-    'CREATE INDEX idx_topics_module ON topics(module_id)',
-    'CREATE INDEX idx_options_question ON question_options(question_id)',
+    '''CREATE TABLE IF NOT EXISTS users(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      salt TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'viewer',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    )''',
+    '''CREATE TABLE IF NOT EXISTS groups(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )''',
+    '''CREATE TABLE IF NOT EXISTS group_members(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+    )''',
+    '''CREATE TABLE IF NOT EXISTS exam_assignments(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      group_id INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+      available_from TEXT,
+      deadline TEXT,
+      attempts_allowed INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    )''',
+    'CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)',
+    'CREATE INDEX IF NOT EXISTS idx_questions_module ON questions(module_id)',
+    'CREATE INDEX IF NOT EXISTS idx_questions_topic ON questions(topic_id)',
+    'CREATE INDEX IF NOT EXISTS idx_topics_module ON topics(module_id)',
+    'CREATE INDEX IF NOT EXISTS idx_options_question ON question_options(question_id)',
   ];
 }
