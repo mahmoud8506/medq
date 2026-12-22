@@ -4,6 +4,7 @@ import '../db/dao.dart';
 import '../docx.dart';
 import '../models.dart';
 import '../state.dart';
+import '../pdf.dart';
 import '../theme.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
@@ -68,6 +69,54 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     }
     if (current.isNotEmpty) pages.add(current);
     return pages;
+  }
+
+  Future<void> _exportPdf() async {
+    final doc = PdfDoc(title: exam?.title ?? 'Exam paper');
+    doc.text(_university, size: 11);
+    doc.text(_faculty, size: 11);
+    doc.text('Department of Obstetrics and Gynaecology', size: 10);
+    doc.space(6);
+    doc.heading(exam?.title ?? 'Exam', size: 16);
+    doc.text('${exam?.code ?? ''} - ${questions.length} questions - '
+        '${questions.fold<double>(0, (s, q) => s + q.marks).toStringAsFixed(0)} marks - ${exam?.durationMin ?? 0} min');
+    doc.space(10);
+    for (var i = 0; i < questions.length; i++) {
+      final q = questions[i];
+      doc.entry('Q${i + 1}  (${q.marks.toStringAsFixed(0)} mark${q.marks == 1 ? '' : 's'})', q.typeLabel);
+      doc.text(q.text, size: 11);
+      if ((q.caseText ?? '').trim().isNotEmpty) doc.text(q.caseText!, size: 10);
+      for (final o in q.options) {
+        doc.text('   ${o.label}. ${o.text}', size: 10);
+      }
+      doc.space(6);
+    }
+    final saved = await saveBytes('MedQ paper ${exam?.code ?? widget.examId}.pdf', await doc.build());
+    if (mounted) setState(() => message = 'Paper saved to $saved');
+  }
+
+  Future<void> _exportPdfAnswers() async {
+    final doc = PdfDoc(title: '${exam?.title ?? 'Exam'} - answers');
+    doc.text(_university, size: 11);
+    doc.text(_faculty, size: 11);
+    doc.space(6);
+    doc.heading('${exam?.title ?? 'Exam'} - answers', size: 16);
+    doc.text('${exam?.code ?? ''} - answer key');
+    doc.space(10);
+    for (var i = 0; i < questions.length; i++) {
+      final q = questions[i];
+      final correct = q.options.where((o) => o.isCorrect).map((o) => o.label).join(', ');
+      doc.text('Q${i + 1}: ${correct.isEmpty ? (q.modelAnswer ?? 'See model answer') : correct}');
+      if (q.options.isNotEmpty) {
+        for (final o in q.options.where((o) => o.isCorrect)) {
+          doc.text('     ${o.text}', size: 10);
+        }
+      }
+      if ((q.explanation ?? '').trim().isNotEmpty) doc.text('     Why: ${q.explanation}', size: 10);
+      doc.space(4);
+    }
+    final saved = await saveBytes('MedQ answers ${exam?.code ?? widget.examId}.pdf', await doc.build());
+    if (mounted) setState(() => message = 'Answers saved to $saved');
   }
 
   Future<void> _exportWord() async {
@@ -168,6 +217,18 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
             subtitle: e == null ? '' : '${e.title} · Form ${e.form} · ${questions.length} questions',
             actions: [
               TextButton(onPressed: () => AppState.I.closePaper(), child: const Text('Back')),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _exportPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                label: const Text('PDF paper'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _exportPdfAnswers,
+                icon: const Icon(Icons.fact_check_outlined, size: 17),
+                label: const Text('PDF answers'),
+              ),
               const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: _exportWord,
