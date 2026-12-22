@@ -21,6 +21,9 @@ var embedded embed.FS
 const port = 7717
 
 func main() {
+	// No console window: closing it used to stop the server and take the app
+	// down with it. The server stays up while MedQ runs in its window.
+	hideConsole()
 	fmt.Println("MedQ - question bank")
 	fmt.Println("---------------------")
 
@@ -68,10 +71,11 @@ func main() {
 	fmt.Println("Address:", url)
 	fmt.Println("Your data stays on this PC, inside medq.db.")
 	fmt.Println()
-	fmt.Println("Leave this window open while you work. Close it to stop MedQ.")
 	openBrowser(url)
 
-	// Keep serving until the console window is closed.
+	// Serve for as long as this process lives. Nothing in the app stops it:
+	// minimizing or closing the browser window leaves the server running, and
+	// opening MedQ again reuses it instead of starting a second one.
 	select {}
 }
 
