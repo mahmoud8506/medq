@@ -38,7 +38,14 @@ func main() {
 		return
 	}
 
-	handler := http.FileServer(http.FS(web))
+	var bridgeHandler http.Handler = http.FileServer(http.FS(web))
+	if b, err := openBridge(); err == nil {
+		bridgeHandler = apiHandler(bridgeHandler, b)
+		fmt.Println("Database:", b.path)
+	} else {
+		fmt.Println("Note: no database bridge -", err)
+	}
+	handler := bridgeHandler
 	srv := &http.Server{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Cross-origin isolation lets the database engine use shared memory.

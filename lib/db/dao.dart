@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../models.dart';
+import 'backend.dart';
 import 'db.dart';
 
 class QuestionFilter {
@@ -123,7 +124,7 @@ class DraftSubpart {
 }
 
 class Dao {
-  static Future<Database> get _db async => Db.instance();
+  static Future<Backend> get _db async => Db.backend();
 
   static Future<Stats> stats() async {
     final db = await _db;
@@ -265,8 +266,8 @@ class Dao {
     ''', [id]);
     if (rows.isEmpty) return null;
     final q = _questionFromRow(rows.first);
-    final optionRows = await db.query('question_options', where: 'question_id = ?', whereArgs: [id], orderBy: 'position ASC');
-    final subRows = await db.query('question_subparts', where: 'question_id = ?', whereArgs: [id], orderBy: 'position ASC');
+    final optionRows = await db.select('question_options', where: 'question_id = ?', whereArgs: [id], orderBy: 'position ASC');
+    final subRows = await db.select('question_subparts', where: 'question_id = ?', whereArgs: [id], orderBy: 'position ASC');
     return Question(
       id: q.id,
       moduleId: q.moduleId,
@@ -481,7 +482,7 @@ class Dao {
 
   static Future<List<int>?> materialBytes(int id) async {
     final db = await _db;
-    final rows = await db.query('materials', columns: ['data'], where: 'id = ?', whereArgs: [id]);
+    final rows = await db.select('materials', columns: ['data'], where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) return null;
     return rows.first['data'] as List<int>?;
   }

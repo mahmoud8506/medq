@@ -3,41 +3,60 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
+import 'backend.dart';
 import 'seed_data.dart';
 
 /// One local SQLite database, `medq.db`, is the only source of truth.
-/// Android uses the platform SQLite through sqflite; the web build runs the
-/// same SQL against sqlite3 compiled to WebAssembly.
+///
+/// Three places it can live:
+///  * Android - the platform SQLite file in the app folder.
+///  * Plain browser - the same database compiled to WebAssembly, kept by the
+///    browser for this address.
+///  * Desktop launcher - a real `medq.db` file next to MedQ.exe, reached
+///    through the launcher's bridge.
 class Db {
-  static Database? _db;
+  static Backend? _backend;
   static const dbName = 'medq.db';
   static const schemaVersion = 1;
 
-  static Future<Database> instance() async {
-    final existing = _db;
+  static Future<Backend> backend() async {
+    final existing = _backend;
     if (existing != null) return existing;
+
+    final bridge = await findBridge();
+    if (bridge != null) {
+      await _ensureSchema(bridge);
+      _backend = bridge;
+      return bridge;
+    }
+
     final Database db;
+    final String label;
     if (kIsWeb) {
       databaseFactory = databaseFactoryFfiWeb;
       db = await databaseFactory.openDatabase(
         dbName,
-        options: OpenDatabaseOptions(
-          version: schemaVersion,
-          onConfigure: _configure,
-          onCreate: _create,
-        ),
+        options: OpenDatabaseOptions(version: schemaVersion, onConfigure: _configure, onCreate: _create),
       );
+      label = 'Browser storage for this address (medq.db, sqlite3 wasm)';
     } else {
       final dir = await getDatabasesPath();
-      db = await openDatabase(
-        p.join(dir, dbName),
-        version: schemaVersion,
-        onConfigure: _configure,
-        onCreate: _create,
-      );
+      final path = p.join(dir, dbName);
+      db = await openDatabase(path, version: schemaVersion, onConfigure: _configure, onCreate: _create);
+      label = path;
     }
-    _db = db;
-    return db;
+    final backend = SqfliteBackend(db, label);
+    _backend = backend;
+    return backend;
+  }
+
+  static Future<void> _ensureSchema(Backend b) async {
+    final rows = await b.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='modules'");
+    if (rows.isNotEmpty) return;
+    for (final sql in schema) {
+      await b.execute(sql);
+    }
+    await seedDatabase(b);
   }
 
   static Future<void> _configure(Database db) async {
@@ -50,7 +69,7 @@ class Db {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
-    await seedDatabase(db);
+    await seedDatabase(SqfliteBackend(db, dbName));
   }
 
   static const schema = <String>[

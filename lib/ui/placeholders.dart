@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
+import '../db/db.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -277,8 +278,24 @@ class _MaterialsPageState extends State<MaterialsPage> {
   }
 }
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  String? location;
+
+  @override
+  void initState() {
+    super.initState();
+    Db.backend().then((b) async {
+      final d = await b.describe();
+      if (mounted) setState(() => location = d);
+    }).catchError((_) {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -295,9 +312,23 @@ class SettingsPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Everything lives in a single SQLite database on this device. On Android it is the file medq.db in the app folder; '
-                  'in the browser it is the same database running in WebAssembly storage. Export and import of that file arrive with the Import & Export screen.',
+                  'Everything lives in a single SQLite database on this device.',
                   style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: const Color(0xFFF7F8FC), borderRadius: BorderRadius.circular(10), border: Border.all(color: T.border)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Database location', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.muted)),
+                      const SizedBox(height: 4),
+                      SelectableText(location ?? 'Loading...',
+                          style: const TextStyle(fontSize: 12.5, color: T.ink, fontFamily: 'monospace')),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Row(

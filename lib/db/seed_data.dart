@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:sqflite/sqflite.dart';
+import 'backend.dart';
 
 /// Demo content for a CMS 241 (Obstetrics & Gynaecology) course, so the app is
 /// usable the first time it opens. Everything here is sample data the owner can
@@ -405,7 +405,7 @@ const seedExams = <Map<String, dynamic>>[
   },
 ];
 
-Future<void> seedDatabase(Database db) async {
+Future<void> seedDatabase(Backend db) async {
   final now = DateTime.now().toIso8601String();
   final moduleIds = <String, int>{};
   final topicIds = <String, int>{};
@@ -474,7 +474,7 @@ Future<void> seedDatabase(Database db) async {
 
   for (final e in seedExams) {
     final mods = (e['modules'] as List).cast<String>();
-    final rows = await db.query('questions',
+    final rows = await db.select('questions',
         where: 'module_id IN (${List.filled(mods.length, '?').join(',')})',
         whereArgs: mods.map((m) => moduleIds[m]).toList(),
         limit: 12);
