@@ -85,9 +85,10 @@ List<List<Object?>> questionsGrid(List<Question> qs) {
 }
 
 /// Save a question list as the standard Excel sheet. Returns the saved path.
-Future<String> saveQuestionsXlsx(List<Question> qs, {String filename = 'MedQ questions.xlsx'}) async {
+Future<String> saveQuestionsXlsx(List<Question> qs,
+    {String filename = 'MedQ questions.xlsx', List<String> folders = const []}) async {
   final bytes = buildXlsx([XlsxSheet('Questions', questionsGrid(qs))]);
-  return saveBytes(filename, bytes);
+  return saveBytes(filename, bytes, folders: folders);
 }
 
 /// Save the empty import template (header row plus three sample rows).

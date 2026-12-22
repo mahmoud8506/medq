@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../db/dao.dart';
 import '../models.dart';
 import '../pdf.dart';
+import '../state.dart';
 import '../theme.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
@@ -114,7 +115,8 @@ class _BlueprintPageState extends State<BlueprintPage> {
 
     final bytes = buildXlsx([XlsxSheet('Blueprint', rows, headerRows: headerRows, zebra: true)]);
     final name = 'MedQ blueprint ${exam?.code ?? exam?.title ?? widget.examId}.xlsx';
-    final saved = await saveBytes(name, bytes);
+    final saved = await saveBytes(name, bytes,
+        folders: [AppState.I.currentTerm?.name ?? 'Term', 'Blueprint']);
     if (mounted) setState(() => message = 'Blueprint saved to $saved');
   }
 
@@ -148,7 +150,8 @@ class _BlueprintPageState extends State<BlueprintPage> {
     section('By question type', byType);
     section('By difficulty', byDifficulty);
 
-    final saved = await saveBytes('MedQ blueprint ${exam?.code ?? widget.examId}.pdf', await doc.build());
+    final saved = await saveBytes('MedQ blueprint ${exam?.code ?? widget.examId}.pdf', await doc.build(),
+        folders: [AppState.I.currentTerm?.name ?? 'Term', 'Blueprint']);
     if (mounted) setState(() => message = 'Blueprint saved to $saved');
   }
 

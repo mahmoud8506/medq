@@ -14,6 +14,7 @@ Future<String> exportQuestionsToSlides(
   List<Question> questions, {
   required String fileName,
   List<String> header = const [],
+  List<String> folders = const [],
 }) async {
   final slides = <SlideText>[];
   if (header.isNotEmpty) {
@@ -50,7 +51,7 @@ Future<String> exportQuestionsToSlides(
     ));
   }
   final bytes = buildPptx(slides: slides);
-  return saveBytes(fileName, Uint8List.fromList(bytes));
+  return saveBytes(fileName, Uint8List.fromList(bytes), folders: folders);
 }
 
 String _answerLine(Question q) {

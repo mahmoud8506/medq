@@ -119,12 +119,18 @@ class _TopicPageState extends State<TopicPage> {
       return;
     }
     final name = '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.xlsx';
-    final saved = await saveQuestionsXlsx(questions, filename: name);
+    final saved = await saveQuestionsXlsx(questions, filename: name, folders: _exportFolders('Topics'));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported ${questions.length} questions to $saved')));
   }
 
   /// This topic as a deck: one question a slide, the answer next and in the notes.
+  /// Where this term's own files go on the phone: MedQ / <term> / <kind>.
+  List<String> _exportFolders(String kind) => [
+        AppState.I.currentTerm?.name ?? 'Term',
+        kind,
+      ];
+
   Future<void> _exportSlides() async {
     if (questions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions yet.')));
@@ -133,6 +139,7 @@ class _TopicPageState extends State<TopicPage> {
     final where = await exportQuestionsToSlides(
       questions,
       fileName: '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'} slides.pptx',
+      folders: _exportFolders('Topics'),
       header: [
         '${topic?.name ?? 'Topic'}',
         if ((module?.name ?? '').isNotEmpty) module!.name,

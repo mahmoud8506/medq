@@ -110,6 +110,11 @@ class _TermPageState extends State<TermPage> {
       if (bytes.isEmpty) continue;
       final path = await storeMaterialFile(f.name, bytes,
           moduleName: AppState.I.currentTerm?.name ?? 'Term', topicName: 'Course specification');
+      // A copy in the phone's own MedQ folder too, so the term's documents can
+      // be opened from a file manager without going through the app.
+      try {
+        await saveBytes(f.name, bytes, folders: [AppState.I.currentTerm?.name ?? 'Term', 'Course specifications']);
+      } catch (_) {}
       await Dao.addTermFile(
         termId: termId,
         title: f.name.replaceAll(RegExp(r'\.[^.]+$'), ''),

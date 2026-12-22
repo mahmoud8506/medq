@@ -10,13 +10,22 @@ import 'package:share_plus/share_plus.dart';
 /// manager hides, so the file goes to the public Download folder when the
 /// system allows it and otherwise opens the share sheet (Files, Drive,
 /// WhatsApp) so it can be kept or sent. On desktop it is written to Downloads.
-Future<String> saveBytes(String name, Uint8List bytes) async {
+/// [folders] puts the file in a subfolder chain under the MedQ folder, so the
+/// term's own files sit together: MedQ / First term / Topics.
+Future<String> saveBytes(String name, Uint8List bytes, {List<String> folders = const []}) async {
   if (Platform.isAndroid || Platform.isIOS) {
     // Public Download first: a real folder he can open from any file manager.
     try {
       final publicDir = Directory(Platform.isAndroid ? '/storage/emulated/0/Download' : '');
       if (publicDir.path.isNotEmpty && await publicDir.exists()) {
-        final target = File('${publicDir.path}${Platform.pathSeparator}$name');
+        var dir = Directory('${publicDir.path}${Platform.pathSeparator}MedQ');
+        for (final f in folders) {
+          final clean = f.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
+          if (clean.isEmpty) continue;
+          dir = Directory('${dir.path}${Platform.pathSeparator}$clean');
+        }
+        if (!await dir.exists()) await dir.create(recursive: true);
+        final target = File('${dir.path}${Platform.pathSeparator}$name');
         await target.writeAsBytes(bytes, flush: true);
         return target.path;
       }
@@ -36,7 +45,16 @@ Future<String> saveBytes(String name, Uint8List bytes) async {
   } catch (_) {
     dir = await getApplicationDocumentsDirectory();
   }
-  final file = File('${dir.path}${Platform.pathSeparator}$name');
+  var outDir = dir;
+  if (folders.isNotEmpty) {
+    for (final f in folders) {
+      final clean = f.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
+      if (clean.isEmpty) continue;
+      outDir = Directory('${outDir.path}${Platform.pathSeparator}$clean');
+    }
+    if (!await outDir.exists()) await outDir.create(recursive: true);
+  }
+  final file = File('${outDir.path}${Platform.pathSeparator}$name');
   await file.writeAsBytes(bytes, flush: true);
   // Open it straight away with whatever program handles that file type, so he
   // sees the exported paper or sheet instead of only a path.
