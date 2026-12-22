@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../models.dart';
@@ -350,7 +352,67 @@ class Dao {
         }
       }
     }
+
+    // Material: the files, links and their stored bytes come with the copy.
+    for (final entry in topicMap.entries) {
+      final oldTopic = entry.key;
+      final newTopic = entry.value;
+      final mats = await db.rawQuery('SELECT * FROM materials WHERE topic_id = ?', [oldTopic]);
+      for (final mat in mats) {
+        final copy = Map<String, Object?>.from(mat)
+          ..remove('id')
+          ..['topic_id'] = newTopic
+          ..['module_id'] = await _moduleForTopic(db, newTopic);
+        await db.insert('materials', copy);
+      }
+    }
+    for (final m in modules) {
+      final oldModuleId = m['id'] as int;
+      final newModuleId = await db.rawQuery(
+          'SELECT id FROM modules WHERE term_id = ? AND code = ? ORDER BY id DESC LIMIT 1', [newId, m['code']]);
+      if (newModuleId.isEmpty) continue;
+      final target = newModuleId.first['id'] as int;
+      final moduleLevel = await db.rawQuery('SELECT * FROM materials WHERE module_id = ? AND topic_id IS NULL', [oldModuleId]);
+      for (final mat in moduleLevel) {
+        final copy = Map<String, Object?>.from(mat)
+          ..remove('id')
+          ..['module_id'] = target;
+        await db.insert('materials', copy);
+      }
+    }
+
+    // The term's own schedule and its exam days travel with the copy.
+    final plans = await db.rawQuery('SELECT * FROM study_plans WHERE term_id = ?', [sourceId]);
+    for (final pl in plans) {
+      final newPlan = await db.insert('study_plans', {
+        'name': pl['name'],
+        'term_id': newId,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+      final rows = await db.rawQuery('SELECT * FROM study_sessions WHERE plan_id = ?', [pl['id']]);
+      for (final r in rows) {
+        final copy = Map<String, Object?>.from(r)
+          ..remove('id')
+          ..['plan_id'] = newPlan;
+        await db.insert('study_sessions', copy);
+      }
+    }
+    final days = await db.rawQuery('SELECT * FROM exam_days WHERE term_id = ?', [sourceId]);
+    for (final d in days) {
+      await db.insert('exam_days', {
+        'term_id': newId,
+        'title': d['title'],
+        'date': d['date'],
+        'kind': d['kind'],
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
     return newId;
+  }
+
+  static Future<int> _moduleForTopic(dynamic db, int topicId) async {
+    final rows = await db.rawQuery('SELECT module_id FROM topics WHERE id = ?', [topicId]);
+    return rows.isEmpty ? 0 : (rows.first['module_id'] as int);
   }
 
   static Future<Stats> stats() async {
@@ -449,6 +511,24 @@ class Dao {
               questionCount: (r['question_count'] ?? 0) as int,
             ))
         .toList();
+  }
+
+  /// One topic by id, with its question count.
+  static Future<Topic?> topic(int id) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT t.*, (SELECT COUNT(*) FROM questions q WHERE q.topic_id = t.id) AS question_count
+      FROM topics t WHERE t.id = ?
+    ''', [id]);
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    return Topic(
+      id: r['id'] as int,
+      moduleId: r['module_id'] as int,
+      name: (r['name'] ?? '') as String,
+      position: (r['position'] ?? 0) as int,
+      questionCount: (r['question_count'] ?? 0) as int,
+    );
   }
 
   /// Spaced repetition: a wrong answer brings the question back tomorrow,
@@ -669,13 +749,23 @@ class Dao {
 
   static Future<List<StudyPlan>> studyPlans() async {
     final b = await _db;
-    final rows = await b.select('study_plans', orderBy: 'id ASC');
+    // Each term has its own table, so the plan list follows the active term.
+    final rows = await b.select(
+      'study_plans',
+      where: activeTermId == null ? null : 'term_id = ?',
+      whereArgs: activeTermId == null ? null : [activeTermId],
+      orderBy: 'id ASC',
+    );
     return [for (final r in rows) StudyPlan(id: r['id'] as int, name: (r['name'] ?? '') as String)];
   }
 
   static Future<int> createStudyPlan(String name) async {
     final b = await _db;
-    return b.insert('study_plans', {'name': name, 'created_at': DateTime.now().toIso8601String()});
+    return b.insert('study_plans', {
+      'name': name,
+      'term_id': activeTermId,
+      'created_at': DateTime.now().toIso8601String(),
+    });
   }
 
   static Future<void> renameStudyPlan(int id, String name) async {
@@ -687,6 +777,44 @@ class Dao {
     final b = await _db;
     await b.delete('study_sessions', where: 'plan_id = ?', whereArgs: [id]);
     await b.delete('study_plans', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ------------------------------------------------------------- exam days
+
+  /// Exam and mock-exam days for the active term, nearest first.
+  static Future<List<ExamDay>> examDays() async {
+    final b = await _db;
+    final rows = await b.select(
+      'exam_days',
+      where: activeTermId == null ? null : 'term_id = ?',
+      whereArgs: activeTermId == null ? null : [activeTermId],
+      orderBy: 'date ASC',
+    );
+    return [
+      for (final r in rows)
+        ExamDay(
+          id: r['id'] as int,
+          title: (r['title'] ?? '') as String,
+          date: (r['date'] ?? '') as String,
+          kind: (r['kind'] ?? 'exam') as String,
+        ),
+    ];
+  }
+
+  static Future<int> addExamDay({required String title, required String date, String kind = 'exam'}) async {
+    final b = await _db;
+    return b.insert('exam_days', {
+      'term_id': activeTermId,
+      'title': title,
+      'date': date,
+      'kind': kind,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  static Future<void> deleteExamDay(int id) async {
+    final b = await _db;
+    await b.delete('exam_days', where: 'id = ?', whereArgs: [id]);
   }
 
   static Future<List<StudySession>> studySessions(int planId) async {
@@ -816,8 +944,136 @@ class Dao {
   static Future<void> deleteQuestions(List<int> ids) async {
     if (ids.isEmpty) return;
     final db = await _db;
+    // Every delete keeps a copy in the trash, so a question can come back.
+    for (final id in ids) {
+      await _moveToTrash(db, id);
+    }
     final marks = List.filled(ids.length, '?').join(',');
     await db.delete('questions', where: 'id IN ($marks)', whereArgs: ids);
+  }
+
+  static Future<void> _moveToTrash(dynamic db, int questionId) async {
+    final rows = await db.rawQuery('SELECT * FROM questions WHERE id = ?', [questionId]);
+    if (rows.isEmpty) return;
+    final q = Map<String, Object?>.from(rows.first);
+    final opts = await db.rawQuery('SELECT * FROM question_options WHERE question_id = ? ORDER BY position', [questionId]);
+    final subs = await db.rawQuery('SELECT * FROM question_subparts WHERE question_id = ? ORDER BY position', [questionId]);
+    final payload = jsonEncode({
+      'question': q,
+      'options': opts.map((e) => Map<String, Object?>.from(e)).toList(),
+      'subparts': subs.map((e) => Map<String, Object?>.from(e)).toList(),
+    });
+    final title = (q['text'] ?? '').toString();
+    await db.insert('trash', {
+      'kind': 'question',
+      'title': title.length > 160 ? title.substring(0, 160) : title,
+      'payload': payload,
+      'deleted_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  static Future<List<Map<String, Object?>>> trash() async {
+    final db = await _db;
+    return db.select('trash', orderBy: 'id DESC');
+  }
+
+  static Future<void> restoreTrash(int trashId) async {
+    final db = await _db;
+    final rows = await db.select('trash', where: 'id = ?', whereArgs: [trashId]);
+    if (rows.isEmpty) return;
+    final data = jsonDecode(rows.first['payload'] as String) as Map<String, Object?>;
+    final q = Map<String, Object?>.from(data['question'] as Map);
+    final oldId = q.remove('id');
+    final newId = await db.insert('questions', q);
+    for (final o in (data['options'] as List)) {
+      final opt = Map<String, Object?>.from(o as Map)
+        ..remove('id')
+        ..['question_id'] = newId;
+      await db.insert('question_options', opt);
+    }
+    for (final sp in (data['subparts'] as List)) {
+      final sub = Map<String, Object?>.from(sp as Map)
+        ..remove('id')
+        ..['question_id'] = newId;
+      await db.insert('question_subparts', sub);
+    }
+    await db.delete('trash', where: 'id = ?', whereArgs: [trashId]);
+    if (oldId == null) return;
+  }
+
+  static Future<void> purgeTrash(int trashId) async {
+    final db = await _db;
+    await db.delete('trash', where: 'id = ?', whereArgs: [trashId]);
+  }
+
+  /// How often each question was answered, and how often the answer was right.
+  static Future<Map<int, List<int>>> questionStats(List<int> ids) async {
+    if (ids.isEmpty) return const {};
+    final db = await _db;
+    final marks = List.filled(ids.length, '?').join(',');
+    final rows = await db.rawQuery('''
+      SELECT question_id, COUNT(*) AS n, SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) AS c
+      FROM attempt_answers WHERE question_id IN ($marks) GROUP BY question_id
+    ''', ids);
+    return {
+      for (final r in rows)
+        (r['question_id'] as int): [(r['n'] ?? 0) as int, (r['c'] ?? 0) as int],
+    };
+  }
+
+  /// Copy questions (with options and subparts) into another topic.
+  static Future<int> copyQuestions(List<int> ids, {required int moduleId, int? topicId}) async {
+    if (ids.isEmpty) return 0;
+    final db = await _db;
+    var made = 0;
+    for (final id in ids) {
+      final rows = await db.rawQuery('SELECT * FROM questions WHERE id = ?', [id]);
+      if (rows.isEmpty) continue;
+      final copy = Map<String, Object?>.from(rows.first)
+        ..remove('id')
+        ..['module_id'] = moduleId
+        ..['topic_id'] = topicId
+        ..['used_count'] = 0
+        ..['created_at'] = DateTime.now().toIso8601String()
+        ..['updated_at'] = null;
+      final newId = await db.insert('questions', copy);
+      final opts = await db.rawQuery('SELECT * FROM question_options WHERE question_id = ? ORDER BY position', [id]);
+      for (final o in opts) {
+        await db.insert('question_options', {
+          'question_id': newId,
+          'label': o['label'],
+          'text': o['text'],
+          'is_correct': o['is_correct'],
+          'position': o['position'],
+        });
+      }
+      final subs = await db.rawQuery('SELECT * FROM question_subparts WHERE question_id = ? ORDER BY position', [id]);
+      for (final sp in subs) {
+        await db.insert('question_subparts', {
+          'question_id': newId,
+          'prompt': sp['prompt'],
+          'marks': sp['marks'],
+          'model_answer': sp['model_answer'],
+          'position': sp['position'],
+        });
+      }
+      made++;
+    }
+    return made;
+  }
+
+  /// One file holding every term, for a full backup of the bank.
+  static Future<Map<String, Object?>> backupAll() async {
+    final terms = await Dao.terms();
+    final out = <Map<String, Object?>>[];
+    for (final t in terms) {
+      out.add(await exportTerm(t.id));
+    }
+    return {
+      'app': 'medq',
+      'exported_at': DateTime.now().toIso8601String(),
+      'terms': out,
+    };
   }
 
   static Future<void> bulkSetModule(List<int> ids, int moduleId, {int? topicId}) async {
@@ -1058,6 +1314,7 @@ class Dao {
   /// Random questions for practice: filters by module, type and difficulty.
   static Future<List<Question>> randomQuestions({
     List<int> moduleIds = const [],
+    int? topicId,
     int count = 20,
     String? type,
     String? difficulty,
@@ -1069,7 +1326,10 @@ class Dao {
       where.add('q.term_id = ?');
       args.add(activeTermId);
     }
-    if (moduleIds.isNotEmpty) {
+    if (topicId != null) {
+      where.add('q.topic_id = ?');
+      args.add(topicId);
+    } else if (moduleIds.isNotEmpty) {
       where.add('q.module_id IN (${List.filled(moduleIds.length, '?').join(',')})');
       args.addAll(moduleIds);
     }
@@ -1101,7 +1361,7 @@ class Dao {
     return list;
   }
 
-  static Future<int> countQuestions({List<int> moduleIds = const [], String? type, String? difficulty}) async {
+  static Future<int> countQuestions({List<int> moduleIds = const [], int? topicId, String? type, String? difficulty}) async {
     final db = await _db;
     final where = <String>[];
     final args = <Object?>[];
@@ -1109,7 +1369,10 @@ class Dao {
       where.add('term_id = ?');
       args.add(activeTermId);
     }
-    if (moduleIds.isNotEmpty) {
+    if (topicId != null) {
+      where.add('topic_id = ?');
+      args.add(topicId);
+    } else if (moduleIds.isNotEmpty) {
       where.add('module_id IN (${List.filled(moduleIds.length, '?').join(',')})');
       args.addAll(moduleIds);
     }

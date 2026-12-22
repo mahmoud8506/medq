@@ -36,7 +36,26 @@ class _PracticePageState extends State<PracticePage> {
   @override
   void initState() {
     super.initState();
+    _topicId = AppState.I.practiceTopicId;
+    AppState.I.addListener(_onAppState);
     _load();
+  }
+
+  @override
+  void dispose() {
+    AppState.I.removeListener(_onAppState);
+    super.dispose();
+  }
+
+  /// Started from a topic page: practice that topic only.
+  int? _topicId;
+
+  void _onAppState() {
+    if (AppState.I.practiceTopicId != _topicId) {
+      _topicId = AppState.I.practiceTopicId;
+      _reset();
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -48,6 +67,7 @@ class _PracticePageState extends State<PracticePage> {
   Future<void> _refreshAvailable() async {
     available = await Dao.countQuestions(
       moduleIds: picked.toList(),
+      topicId: _topicId,
       type: type == 'all' ? null : type,
       difficulty: difficulty == 'all' ? null : difficulty,
     );
@@ -57,6 +77,7 @@ class _PracticePageState extends State<PracticePage> {
   Future<void> _start() async {
     final list = await Dao.randomQuestions(
       moduleIds: picked.toList(),
+      topicId: _topicId,
       count: count,
       type: type == 'all' ? null : type,
       difficulty: difficulty == 'all' ? null : difficulty,
@@ -148,6 +169,34 @@ class _PracticePageState extends State<PracticePage> {
             title: 'Practice',
             subtitle: 'Test yourself on the bank with multiple choice and true/false questions.',
           ),
+          if (_topicId != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+              decoration: BoxDecoration(
+                color: T.indigoSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: T.border),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.account_tree_outlined, size: 16, color: T.indigo),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Practising only: ${AppState.I.practiceTopicName ?? 'this topic'}',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      AppState.I.clearPracticeTopic();
+                    },
+                    child: const Text('Practise the whole bank instead'),
+                  ),
+                ],
+              ),
+            ),
           LayoutBuilder(builder: (context, c) {
             final wide = c.maxWidth >= 900;
             final left = Column(
@@ -233,7 +282,9 @@ class _PracticePageState extends State<PracticePage> {
                   child: Column(
                     children: [
                       _row('Questions', '$count'),
-                      _row('Modules', picked.isEmpty ? 'All modules' : '${picked.length}'),
+                      _row('Modules', _topicId != null
+                          ? (AppState.I.practiceTopicName ?? 'One topic')
+                          : (picked.isEmpty ? 'All modules' : '${picked.length}')),
                       _row('Types', type == 'all' ? 'MCQ + True/False' : Pill.type(type).text),
                       _row('Difficulty', difficulty == 'all' ? 'All levels' : difficulty),
                       _row('Correction', correctNow ? 'After each question' : 'At the end'),

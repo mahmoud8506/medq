@@ -89,6 +89,7 @@ class Db {
       'ALTER TABLE questions ADD COLUMN term_id INTEGER',
       'ALTER TABLE exams ADD COLUMN term_id INTEGER',
       'ALTER TABLE questions ADD COLUMN tags TEXT',
+      'ALTER TABLE study_plans ADD COLUMN term_id INTEGER',
     ]) {
       try {
         await b.execute(ddl);
@@ -112,6 +113,7 @@ class Db {
     await b.execute('UPDATE modules SET term_id = $termId WHERE term_id IS NULL');
     await b.execute('UPDATE questions SET term_id = $termId WHERE term_id IS NULL');
     await b.execute('UPDATE exams SET term_id = $termId WHERE term_id IS NULL');
+    await b.execute('UPDATE study_plans SET term_id = $termId WHERE term_id IS NULL');
   }
 
   static const schema = <String>[
@@ -262,6 +264,7 @@ class Db {
     '''CREATE TABLE IF NOT EXISTS study_plans(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
+      term_id INTEGER,
       created_at TEXT NOT NULL
     )''',
     '''CREATE TABLE IF NOT EXISTS study_sessions(
@@ -277,7 +280,23 @@ class Db {
       done INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )''',
+    '''CREATE TABLE IF NOT EXISTS trash(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL DEFAULT 'question',
+      title TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      deleted_at TEXT NOT NULL
+    )''',
     'CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)',
+    '''CREATE TABLE IF NOT EXISTS exam_days(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term_id INTEGER,
+      title TEXT NOT NULL,
+      date TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'exam',
+      exam_id INTEGER REFERENCES exams(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL
+    )''',
     'CREATE INDEX IF NOT EXISTS idx_questions_module ON questions(module_id)',
     'CREATE INDEX IF NOT EXISTS idx_questions_topic ON questions(topic_id)',
     'CREATE INDEX IF NOT EXISTS idx_topics_module ON topics(module_id)',

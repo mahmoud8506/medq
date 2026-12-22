@@ -33,8 +33,10 @@ func main() {
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		fmt.Printf("Port %d is already in use. MedQ may already be running - open http://127.0.0.1:%d/ in Chrome.\n", port, port)
-		waitExit()
+		// Already running: just bring the window back instead of failing.
+		url := fmt.Sprintf("http://127.0.0.1:%d/", port)
+		fmt.Println("MedQ is already running - opening it.")
+		openBrowser(url)
 		return
 	}
 
@@ -92,7 +94,15 @@ func openBrowser(url string) {
 			continue
 		}
 		if _, err := os.Stat(c); err == nil {
-			cmd := exec.Command(c, "--app="+url, "--window-size=1500,950")
+			// The app window is a browser page: keep Chrome from throttling or
+			// discarding it while it is minimized, which would reload the app and
+			// lose the session.
+			cmd := exec.Command(c,
+				"--app="+url,
+				"--window-size=1500,950",
+				"--disable-backgrounding-occluded-windows",
+				"--disable-features=CalculateNativeWinOcclusion,MemorySaverModeSaveSavingOnTabs,MemorySaver",
+			)
 			cmd.Stdout = nil
 			cmd.Stderr = nil
 			if err := cmd.Start(); err == nil {

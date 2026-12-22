@@ -30,6 +30,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Forget the saved session and go back to the login screen.
+  Future<void> signOut() async {
+    await AuthService.clearSession();
+    user = null;
+    nav = 0;
+    moduleEditorId = null;
+    topicPageId = null;
+    questionEditorId = null;
+    examEditorId = null;
+    paperExamId = null;
+    notifyListeners();
+  }
+
   int nav = 0;
 
   /// null when no editor is open. 0 means "new".
@@ -44,6 +57,13 @@ class AppState extends ChangeNotifier {
   int? importModuleId;
   int? importTopicId;
   String? importTopicName;
+
+  /// The topic page currently open, if any.
+  int? topicPageId;
+
+  /// Practice started from a topic page: limits the questions to that topic.
+  int? practiceTopicId;
+  String? practiceTopicName;
 
   int tick = 0;
 
@@ -83,7 +103,9 @@ class AppState extends ChangeNotifier {
   Future<int> copyCurrentTerm(String name) async {
     final source = currentTermId;
     if (source == null) return 0;
-    final id = await Dao.copyTerm(source, name);
+    // A copy brings everything: modules, topics, material, questions, exams,
+    // the schedule and the exam days.
+    final id = await Dao.copyTerm(source, name, includeExams: true);
     await setTerm(id);
     return id;
   }
@@ -104,6 +126,7 @@ class AppState extends ChangeNotifier {
   void go(int index) {
     nav = index;
     moduleEditorId = null;
+    topicPageId = null;
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
@@ -119,6 +142,37 @@ class AppState extends ChangeNotifier {
 
   void openModule(int id) {
     moduleEditorId = id;
+    topicPageId = null;
+    notifyListeners();
+  }
+
+  /// The topic page: opened from a module's topic list.
+  void openTopic(int id) {
+    topicPageId = id;
+    notifyListeners();
+  }
+
+  void closeTopic() {
+    topicPageId = null;
+    notifyListeners();
+  }
+
+  /// Practice limited to one topic, started from the topic page.
+  void practiceTopic(int topicId, String topicName) {
+    practiceTopicId = topicId;
+    practiceTopicName = topicName;
+    nav = 3;
+    moduleEditorId = null;
+    topicPageId = null;
+    questionEditorId = null;
+    examEditorId = null;
+    paperExamId = null;
+    notifyListeners();
+  }
+
+  void clearPracticeTopic() {
+    practiceTopicId = null;
+    practiceTopicName = null;
     notifyListeners();
   }
 
@@ -163,6 +217,7 @@ class AppState extends ChangeNotifier {
 
   void closeEditor() {
     moduleEditorId = null;
+    topicPageId = null;
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
@@ -174,5 +229,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get inEditor => moduleEditorId != null || questionEditorId != null || examEditorId != null || paperExamId != null;
+  bool get inEditor =>
+      moduleEditorId != null ||
+      topicPageId != null ||
+      questionEditorId != null ||
+      examEditorId != null ||
+      paperExamId != null;
 }

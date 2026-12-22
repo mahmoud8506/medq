@@ -249,3 +249,22 @@ class StudySession {
     this.done = false,
   });
 }
+
+/// A dated exam day inside a term: a real exam or a mock exam.
+class ExamDay {
+  final int id;
+  final String title;
+  final String date; // yyyy-mm-dd
+  final String kind; // exam | mock
+  const ExamDay({required this.id, required this.title, required this.date, this.kind = 'exam'});
+
+  bool get isMock => kind == 'mock';
+  DateTime? get day => DateTime.tryParse(date);
+
+  int get daysLeft {
+    final d = day;
+    if (d == null) return 0;
+    final today = DateTime.now();
+    return DateTime(d.year, d.month, d.day).difference(DateTime(today.year, today.month, today.day)).inDays;
+  }
+}

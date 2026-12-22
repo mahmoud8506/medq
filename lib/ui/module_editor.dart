@@ -1,17 +1,13 @@
 import 'dart:io' show Platform;
-import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../db/dao.dart';
-import '../material_fetch.dart';
 import '../material_store.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
-import 'material_viewer.dart';
+import 'material_actions.dart';
 import 'widgets.dart';
 
 const moduleColors = <String>['#8C5A2B', '#4B6B4A', '#B45309', '#6E4520', '#B4552F', '#9C6644', '#5C6B3F', '#A33A2A'];
@@ -32,7 +28,6 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
   String _color = moduleColors.first;
   List<Topic> topics = [];
   List<MaterialItem> materials = [];
-  final Set<int> expandedTopics = {};
   bool loading = true;
 
   @override
@@ -137,149 +132,36 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
   Future<void> _uploadMaterial({int? topicId}) async {
     final id = widget.moduleId;
     if (id == null) return;
-    final files = await FilePicker.pickFiles(type: FileType.any);
-    for (final f in files) {
-      final Uint8List bytes = await f.readAsBytes();
-      if (bytes.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not read ${f.name}. Pick the file again from storage.')),
-          );
-        }
-        continue;
-      }
-      final path = await storeMaterialFile(f.name, bytes,
-          moduleName: _folderName, topicName: _topicName(topicId));
-      await Dao.addMaterial(
-        moduleId: id,
-        topicId: topicId,
-        title: f.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
-        filename: f.name,
-        mimeType: _mimeFor(f.name),
-        bytes: bytes,
-        filePath: path,
-      );
-    }
+    final added = await addMaterialFiles(
+      context,
+      moduleId: id,
+      topicId: topicId,
+      folderName: _folderName,
+      topicName: _topicName(topicId),
+    );
+    if (!added) return;
     materials = await Dao.materials(moduleId: id);
     AppState.I.refresh();
     if (mounted) setState(() {});
-  }
-
-  String _mimeFor(String name) {
-    final ext = name.toLowerCase().split('.').last;
-    return switch (ext) {
-      'pdf' => 'application/pdf',
-      'png' => 'image/png',
-      'jpg' || 'jpeg' => 'image/jpeg',
-      'ppt' => 'application/vnd.ms-powerpoint',
-      'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      'doc' => 'application/msword',
-      'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'txt' => 'text/plain',
-      _ => 'application/octet-stream',
-    };
   }
 
   Future<void> _addLink({int? topicId}) async {
     final id = widget.moduleId;
     if (id == null) return;
-    final ctrl = TextEditingController();
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add a link'),
-        content: SizedBox(
-          width: 470,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Paste a link to a file (PDF, slides, an image) and MedQ downloads it into the module, or keep the link as a reference for the topic.',
-                style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                decoration: const InputDecoration(hintText: 'https://drive.google.com/... or any link'),
-                onSubmitted: (_) => Navigator.pop(ctx, 'download'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, 'link'), child: const Text('Save link only')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, 'download'), child: const Text('Download file')),
-        ],
-      ),
+    final added = await addMaterialLink(
+      context,
+      moduleId: id,
+      topicId: topicId,
+      folderName: _folderName,
+      topicName: _topicName(topicId),
     );
-    final raw = ctrl.text.trim();
-    if (choice == null || raw.isEmpty) return;
-
-    if (choice == 'link') {
-      final uri = Uri.tryParse(directLink(raw));
-      final label = (uri != null && uri.host.isNotEmpty) ? uri.host : raw;
-      await Dao.addMaterial(moduleId: id, topicId: topicId, title: label, link: directLink(raw), mimeType: 'text/uri-list');
-    } else {
-      try {
-        final fetched = await fetchLink(raw);
-        final path = await storeMaterialFile(fetched.filename, fetched.bytes,
-            moduleName: _folderName, topicName: _topicName(topicId));
-        await Dao.addMaterial(
-          moduleId: id,
-          topicId: topicId,
-          title: fetched.filename.replaceAll(RegExp(r'\.[^.]+$'), ''),
-          filename: fetched.filename,
-          mimeType: fetched.mimeType,
-          bytes: fetched.bytes,
-          link: directLink(raw),
-          filePath: path,
-        );
-      } on FetchError catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-        }
-        return;
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That link could not be downloaded.')));
-        }
-        return;
-      }
-    }
+    if (!added) return;
     materials = await Dao.materials(moduleId: id);
     AppState.I.refresh();
     if (mounted) setState(() {});
   }
 
-  Future<void> _openMaterial(MaterialItem m) async {
-    final bytes = await Dao.materialBytes(m.id);
-    if (!mounted) return;
-    if (bytes != null && bytes.isNotEmpty) {
-      await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => MaterialViewerPage(
-          title: m.title,
-          filename: m.filename,
-          mimeType: m.mimeType,
-          bytes: Uint8List.fromList(bytes),
-        ),
-      ));
-      return;
-    }
-    if (m.link != null && m.link!.isNotEmpty) {
-      final uri = Uri.tryParse(m.link!);
-      if (uri != null) {
-        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-        if (!ok && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open that link.')));
-        }
-      }
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This material has no file or link.')));
-  }
+  Future<void> _openMaterial(MaterialItem m) => openMaterialItem(context, m);
 
   @override
   Widget build(BuildContext context) {
@@ -393,60 +275,34 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
 
   Widget _topicRow(int i) {
     final t = topics[i];
-    final open = expandedTopics.contains(t.id);
     final topicMaterials = materials.where((m) => m.topicId == t.id).toList();
     return Container(
       decoration: BoxDecoration(
         border: i == topics.length - 1 ? null : const Border(bottom: BorderSide(color: T.borderSoft)),
       ),
-      child: Column(
-        children: [
-          Row(
+      child: InkWell(
+        onTap: () => AppState.I.openTopic(t.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
             children: [
-              InkWell(
-                onTap: () => setState(() {
-                  if (open) {
-                    expandedTopics.remove(t.id);
-                  } else {
-                    expandedTopics.add(t.id);
-                  }
-                }),
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                  child: Row(
-                    children: [
-                      Icon(open ? Icons.expand_more : Icons.chevron_right, size: 17, color: T.muted),
-                      const SizedBox(width: 2),
-                      Container(
-                        width: 22,
-                        height: 22,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(6)),
-                        child: Text('${i + 1}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.indigo)),
-                      ),
-                    ],
-                  ),
-                ),
+              Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(6)),
+                child: Text('${i + 1}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.indigo)),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
-                child: InkWell(
-                  onTap: () => setState(() {
-                    if (open) {
-                      expandedTopics.remove(t.id);
-                    } else {
-                      expandedTopics.add(t.id);
-                    }
-                  }),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(t.name, style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
-                  ),
-                ),
+                child: Text(t.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
               ),
-              Text('${t.questionCount} q', style: const TextStyle(fontSize: 11.5, color: T.muted)),
               const SizedBox(width: 8),
+              Text('${t.questionCount} q', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+              const SizedBox(width: 10),
               Text('${topicMaterials.length} files', style: const TextStyle(fontSize: 11.5, color: T.muted)),
               IconButton(
                 tooltip: 'Move up',
@@ -489,91 +345,10 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                 icon: const Icon(Icons.delete_outline, size: 16, color: T.muted),
                 visualDensity: VisualDensity.compact,
               ),
+              const Icon(Icons.chevron_right, size: 17, color: T.faint),
             ],
           ),
-          if (open)
-            Container(
-              margin: const EdgeInsets.only(left: 34, bottom: 10),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF7F8FC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: T.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text('Material in ${t.name}',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.muted)),
-                      const Spacer(),
-                      TextButton.icon(
-                        onPressed: () => _uploadMaterial(topicId: t.id),
-                        icon: const Icon(Icons.upload_file, size: 14),
-                        label: const Text('Add file', style: TextStyle(fontSize: 12)),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => _addLink(topicId: t.id),
-                        icon: const Icon(Icons.link, size: 14),
-                        label: const Text('Add link', style: TextStyle(fontSize: 12)),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => _addQuestionToTopic(t),
-                        icon: const Icon(Icons.add_circle_outline, size: 14),
-                        label: const Text('Add question', style: TextStyle(fontSize: 12)),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => _importIntoTopic(t),
-                        icon: const Icon(Icons.upload, size: 14),
-                        label: const Text('Import', style: TextStyle(fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                  if (topicMaterials.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 6),
-                      child: Text('No files or links in this topic yet.',
-                          style: TextStyle(fontSize: 12, color: T.muted)),
-                    )
-                  else
-                    for (final m in topicMaterials)
-                      InkWell(
-                        onTap: () => _openMaterial(m),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
-                            children: [
-                              Icon(m.link != null && m.sizeBytes == 0 ? Icons.link : Icons.insert_drive_file_outlined,
-                                  size: 15, color: T.indigo),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  m.filename ?? m.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5, color: T.ink),
-                                ),
-                              ),
-                              Text(_sizeLabel(m), style: const TextStyle(fontSize: 11, color: T.muted)),
-                              IconButton(
-                                tooltip: 'Remove',
-                                onPressed: () async {
-                                  await Dao.deleteMaterial(m.id);
-                                  materials = await Dao.materials(moduleId: widget.moduleId);
-                                  setState(() {});
-                                },
-                                icon: const Icon(Icons.close, size: 14, color: T.muted),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                ],
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -588,12 +363,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
     return null;
   }
 
-  String _sizeLabel(MaterialItem m) {
-    if (m.sizeBytes <= 0) return m.link != null ? 'link' : 'no file';
-    if (m.sizeBytes < 1024) return '${m.sizeBytes} B';
-    if (m.sizeBytes < 1024 * 1024) return '${(m.sizeBytes / 1024).toStringAsFixed(1)} KB';
-    return '${(m.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
+  String _sizeLabel(MaterialItem m) => materialSizeLabel(m);
 
   void _addQuestionToTopic(Topic t) {
     AppState.I.newQuestion(moduleId: widget.moduleId, topicId: t.id);

@@ -15,7 +15,6 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   bool? hasUsers;
-  User? user;
 
   @override
   void initState() {
@@ -25,24 +24,33 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _check() async {
     final n = await AuthService.userCount();
+    // A session saved on this device: sign straight back in, so reloading the
+    // page or reopening the app does not ask for the password again.
+    final saved = await AuthService.currentSession();
+    if (saved != null) AppState.I.setUser(saved);
     if (mounted) setState(() => hasUsers = n > 0);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (hasUsers == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (user != null) return widget.child;
-    return hasUsers!
-        ? LoginScreen(onSignedIn: (u) {
-            AppState.I.setUser(u);
-            setState(() => user = u);
-          })
-        : AdminSetupScreen(onCreated: (u) {
-            AppState.I.setUser(u);
-            setState(() => user = u);
-          });
+    return AnimatedBuilder(
+      animation: AppState.I,
+      builder: (context, _) {
+        if (hasUsers == null) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (AppState.I.user != null) return widget.child;
+        return hasUsers!
+            ? LoginScreen(onSignedIn: (u) async {
+                await AuthService.saveSession(u.id);
+                AppState.I.setUser(u);
+              })
+            : AdminSetupScreen(onCreated: (u) async {
+                await AuthService.saveSession(u.id);
+                AppState.I.setUser(u);
+              });
+      },
+    );
   }
 }
 

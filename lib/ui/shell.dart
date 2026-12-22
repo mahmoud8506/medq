@@ -20,6 +20,7 @@ import 'study_plan.dart';
 import 'question_bank.dart';
 import 'question_editor.dart';
 import 'groups.dart';
+import 'topic_page.dart';
 import 'users_page.dart';
 import 'widgets.dart';
 
@@ -112,6 +113,9 @@ class _AppShellState extends State<AppShell> {
 
   Widget _buildPage() {
     final s = AppState.I;
+    if (s.topicPageId != null) {
+      return TopicPage(topicId: s.topicPageId!);
+    }
     if (s.moduleEditorId != null) {
       return ModuleEditorPage(moduleId: s.moduleEditorId == 0 ? null : s.moduleEditorId);
     }
@@ -239,27 +243,50 @@ class _AppShellState extends State<AppShell> {
           Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
             decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0x14FFFFFF)))),
-            child: Row(
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(color: Color(0xFF8C5A2B), shape: BoxShape.circle),
-                  child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-                ),
-                const SizedBox(width: 9),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: PopupMenuButton<String>(
+              tooltip: 'Account',
+              onSelected: (v) async {
+                if (v == 'out') await AppState.I.signOut();
+              },
+              itemBuilder: (ctx) => const [
+                PopupMenuItem(
+                  value: 'out',
+                  child: Row(
                     children: [
-                      Text('Dr. Mahmoud M.', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-                      Text('Professor of OB-GYN', style: TextStyle(color: Color(0x80FFFFFF), fontSize: 9.5)),
+                      Icon(Icons.logout, size: 16, color: T.muted),
+                      SizedBox(width: 8),
+                      Text('Sign out', style: TextStyle(fontSize: 13)),
                     ],
                   ),
                 ),
-                Icon(Icons.keyboard_arrow_down, size: 16, color: Colors.white.withValues(alpha: 0.5)),
               ],
+              child: Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(color: Color(0xFF8C5A2B), shape: BoxShape.circle),
+                    child: Text(
+                      (AppState.I.user?.username ?? 'MA').substring(0, 1).toUpperCase(),
+                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(AppState.I.user?.username ?? 'Sign in',
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                        Text(AppState.I.user?.roleLabel ?? '',
+                            style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 9.5)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.keyboard_arrow_down, size: 16, color: Colors.white.withValues(alpha: 0.5)),
+                ],
+              ),
             ),
           ),
         ],
@@ -269,7 +296,7 @@ class _AppShellState extends State<AppShell> {
 
   // ----------------------------------------------------------------- top bar
 
-  Widget _termSwitcher(AppState s) {
+  Widget _termSwitcher(AppState s, {bool compact = false}) {
     final current = s.currentTerm;
     return PopupMenuButton<String>(
       tooltip: 'Term',
@@ -341,7 +368,8 @@ class _AppShellState extends State<AppShell> {
         const PopupMenuItem(value: 'import', child: Text('Import a term file…', style: TextStyle(fontSize: 13))),
       ],
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 5 : 7),
+        constraints: BoxConstraints(maxWidth: compact ? 118 : double.infinity),
         decoration: BoxDecoration(
           color: const Color(0xFFF7F1E6),
           borderRadius: BorderRadius.circular(8),
@@ -352,8 +380,12 @@ class _AppShellState extends State<AppShell> {
           children: [
             const Icon(Icons.calendar_month_outlined, size: 15, color: T.indigoDeep),
             const SizedBox(width: 6),
-            Text(current?.name ?? 'All terms',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.inkSoft)),
+            Flexible(
+              child: Text(current?.name ?? 'All terms',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: compact ? 11.5 : 12, fontWeight: FontWeight.w600, color: T.inkSoft)),
+            ),
             const Icon(Icons.expand_more, size: 15, color: T.faint),
           ],
         ),
@@ -409,7 +441,16 @@ class _AppShellState extends State<AppShell> {
             Text(crumbs.first, style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
           const Spacer(),
           _termSwitcher(s),
-          const SizedBox(width: 12),
+          IconButton(
+            tooltip: 'New term',
+            onPressed: () async {
+              final name = await _askName('New term', 'e.g. Fall 2026');
+              if (name != null && name.trim().isNotEmpty) await s.newTerm(name.trim());
+            },
+            icon: const Icon(Icons.add, size: 18, color: T.indigo),
+            visualDensity: VisualDensity.compact,
+          ),
+          const SizedBox(width: 8),
           SizedBox(
             width: 300,
             child: TextField(
@@ -481,22 +522,42 @@ class _AppShellState extends State<AppShell> {
               child: const Icon(Icons.layers_rounded, color: Colors.white, size: 16),
             ),
           const SizedBox(width: 10),
-          Text(
-            editing ? (s.moduleEditorId != null ? 'Module' : 'Question') : AppState.pages[s.nav],
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink),
+          Flexible(
+            child: Text(
+              editing ? (s.topicPageId != null ? 'Topic' : (s.moduleEditorId != null ? 'Module' : 'Question')) : AppState.pages[s.nav],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink),
+            ),
           ),
         ],
       ),
       actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: _termSwitcher(s, compact: true),
+        ),
         IconButton(icon: const Icon(Icons.search, size: 20, color: T.muted), onPressed: () => s.go(2)),
         Padding(
           padding: const EdgeInsets.only(right: 12),
-          child: Container(
-            width: 28,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(color: Color(0xFF5F7A6A), shape: BoxShape.circle),
-            child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+          child: PopupMenuButton<String>(
+            tooltip: 'Account',
+            onSelected: (v) async {
+              if (v == 'out') await AppState.I.signOut();
+            },
+            itemBuilder: (ctx) => const [
+              PopupMenuItem(value: 'out', child: Text('Sign out')),
+            ],
+            child: Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: Color(0xFF5F7A6A), shape: BoxShape.circle),
+              child: Text(
+                (AppState.I.user?.username ?? 'MA').substring(0, 1).toUpperCase(),
+                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
         ),
       ],

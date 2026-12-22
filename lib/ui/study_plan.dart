@@ -2,6 +2,8 @@
 /// (day, time, topic, place, university).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
@@ -23,13 +25,62 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
   List<StudyPlan> plans = const [];
   int? planId;
   List<StudySession> sessions = const [];
+  List<ExamDay> examDays = const [];
   bool loading = true;
   String? message;
+  Timer? _reminder;
+  final Set<int> _notified = {};
+  int? _termSeen;
 
   @override
   void initState() {
     super.initState();
+    _termSeen = AppState.I.currentTermId;
+    AppState.I.addListener(_onState);
     _load();
+    // A session that starts while the app is open announces itself once.
+    _reminder = Timer.periodic(const Duration(seconds: 30), (_) => _checkDue());
+  }
+
+  @override
+  void dispose() {
+    _reminder?.cancel();
+    AppState.I.removeListener(_onState);
+    super.dispose();
+  }
+
+  void _onState() {
+    // Switching term switches to that term's own table.
+    if (AppState.I.currentTermId != _termSeen) {
+      _termSeen = AppState.I.currentTermId;
+      planId = null;
+      sessions = const [];
+      _load();
+    }
+  }
+
+  void _checkDue() {
+    if (!mounted || loading) return;
+    final now = DateTime.now();
+    for (final s in sessions) {
+      if (s.done) continue;
+      if (s.weekday != now.weekday) continue;
+      if (_minutes(s.start) != now.hour * 60 + now.minute) continue;
+      if (_notified.contains(s.id)) continue;
+      _notified.add(s.id);
+      final where = [s.place, s.university].where((e) => e != null && e.isNotEmpty).join(' · ');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 20),
+        content: Text('Now: ${s.topic} · ${s.start}–${s.end}${where.isEmpty ? '' : ' · $where'}'),
+        action: SnackBarAction(
+          label: 'Mark done',
+          onPressed: () async {
+            await Dao.setSessionDone(s.id, true);
+            await _reload();
+          },
+        ),
+      ));
+    }
   }
 
   Future<void> _load() async {
@@ -42,18 +93,172 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
     current ??= list.first.id;
     if (!list.any((p) => p.id == current)) current = list.first.id;
     final rows = await Dao.studySessions(current!);
+    final days = await Dao.examDays();
     if (!mounted) return;
     setState(() {
       plans = list;
       planId = current;
       sessions = rows;
+      examDays = days;
       loading = false;
     });
   }
 
   Future<void> _reload() async {
     final rows = await Dao.studySessions(planId!);
-    if (mounted) setState(() => sessions = rows);
+    final days = await Dao.examDays();
+    if (mounted) {
+      setState(() {
+        sessions = rows;
+        examDays = days;
+      });
+    }
+  }
+
+  Future<void> _addExamDay() async {
+    final title = TextEditingController();
+    var date = DateTime.now().add(const Duration(days: 7));
+    var kind = 'exam';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Exam day'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: title,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'What is it', hintText: 'e.g. Final OB-GYN exam'),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: date,
+                          firstDate: DateTime(2024),
+                          lastDate: DateTime(2035),
+                        );
+                        if (picked != null) setLocal(() => date = picked);
+                      },
+                      icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                      label: Text('${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}'),
+                    ),
+                    const SizedBox(width: 12),
+                    ChoiceChip(
+                      label: const Text('Exam'),
+                      selected: kind == 'exam',
+                      onSelected: (_) => setLocal(() => kind = 'exam'),
+                    ),
+                    const SizedBox(width: 6),
+                    ChoiceChip(
+                      label: const Text('Mock exam'),
+                      selected: kind == 'mock',
+                      onSelected: (_) => setLocal(() => kind = 'mock'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final name = title.text.trim();
+    if (name.isEmpty) return;
+    final iso = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    await Dao.addExamDay(title: name, date: iso, kind: kind);
+    await _reload();
+  }
+
+  Widget _examDaysCard() {
+    return AppCard(
+      title: 'Exam days',
+      subtitle: 'Exams and mock exams in this term',
+      trailing: TextButton.icon(
+        onPressed: _addExamDay,
+        icon: const Icon(Icons.add, size: 15),
+        label: const Text('Add exam day'),
+      ),
+      child: Column(
+        children: [
+          for (final d in examDays)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: d.isMock ? T.amberSoft : T.indigoSoft,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Column(
+                      children: [
+                        Text('${d.day?.day ?? ''}',
+                            style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: d.isMock ? T.amber : T.indigo)),
+                        Text(_monthShort(d.day),
+                            style: TextStyle(fontSize: 9.5, color: d.isMock ? T.amber : T.indigo)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(d.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                        Text(
+                          '${d.isMock ? 'Mock exam' : 'Exam'} · ${_daysLeftLabel(d.daysLeft)}',
+                          style: const TextStyle(fontSize: 11.5, color: T.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove',
+                    onPressed: () async {
+                      await Dao.deleteExamDay(d.id);
+                      await _reload();
+                    },
+                    icon: const Icon(Icons.close, size: 16, color: T.muted),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _monthShort(DateTime? d) {
+    if (d == null) return '';
+    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return names[d.month - 1];
+  }
+
+  static String _daysLeftLabel(int days) {
+    if (days == 0) return 'today';
+    if (days == 1) return 'tomorrow';
+    if (days > 1) return 'in $days days';
+    return '${-days} days ago';
   }
 
   StudySession? get _next {
@@ -156,7 +361,8 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
         children: [
           PageHeader(
             title: 'Study plan',
-            subtitle: 'Your weekly teaching and revision timetable, with the next session always on top',
+            subtitle:
+                '${AppState.I.currentTerm?.name ?? 'All terms'} · your weekly teaching and revision table for this term, with the next session always on top',
             actions: [
               FilledButton.icon(
                 onPressed: () => _addSession(),
@@ -193,6 +399,10 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
             ],
           ),
           const SizedBox(height: 16),
+          if (examDays.isNotEmpty) ...[
+            _examDaysCard(),
+            const SizedBox(height: 16),
+          ],
           if (next != null) _nextCard(next),
           const SizedBox(height: 16),
           for (var day = 1; day <= 7; day++) _dayCard(day),

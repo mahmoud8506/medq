@@ -406,6 +406,12 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 16),
           const AppCard(
+            title: 'Trash',
+            subtitle: 'Deleted questions wait here until you clear them',
+            child: TrashList(),
+          ),
+          const SizedBox(height: 16),
+          const AppCard(
             title: 'Backup',
             subtitle: 'One file with everything inside it',
             child: BackupButtons(),
@@ -425,6 +431,84 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// Deleted questions, kept so a wrong delete can be undone.
+class TrashList extends StatefulWidget {
+  const TrashList({super.key});
+
+  @override
+  State<TrashList> createState() => _TrashListState();
+}
+
+class _TrashListState extends State<TrashList> {
+  List<Map<String, Object?>> items = const [];
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final rows = await Dao.trash();
+    if (mounted) {
+      setState(() {
+        items = rows;
+        loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator());
+    if (items.isEmpty) {
+      return const Text('Nothing in the trash.', style: TextStyle(fontSize: 12.5, color: T.muted));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final row in items)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.delete_outline, size: 16, color: T.muted),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    (row['title'] ?? '') as String,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, color: T.ink),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    await Dao.restoreTrash(row['id'] as int);
+                    AppState.I.refresh();
+                    await _load();
+                  },
+                  child: const Text('Restore'),
+                ),
+                IconButton(
+                  tooltip: 'Delete for good',
+                  onPressed: () async {
+                    await Dao.purgeTrash(row['id'] as int);
+                    await _load();
+                  },
+                  icon: const Icon(Icons.close, size: 16, color: T.muted),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

@@ -340,6 +340,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
           Text('${selected.length} selected', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
           const SizedBox(width: 12),
           TextButton(onPressed: () => _changeModule(), child: const Text('Change module')),
+          TextButton(onPressed: () => _changeModule(copy: true), child: const Text('Copy to topic')),
           TextButton(
             onPressed: () => _confirmDelete(selected.length, () async {
               await Dao.deleteQuestions(selected.toList());
@@ -380,7 +381,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
         await _load();
       });
 
-  Future<void> _changeModule() async {
+  Future<void> _changeModule({bool copy = false}) async {
     int? moduleId;
     int? topicId;
     List<Topic> localTopics = [];
@@ -388,7 +389,8 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Move selected questions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          title: Text(copy ? 'Copy selected questions' : 'Move selected questions',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           content: SizedBox(
             width: 380,
             child: Column(
@@ -420,13 +422,17 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             FilledButton(
               onPressed: () async {
                 if (moduleId == null) return;
-                await Dao.bulkSetModule(selected.toList(), moduleId!, topicId: topicId);
+                if (copy) {
+                  await Dao.copyQuestions(selected.toList(), moduleId: moduleId!, topicId: topicId);
+                } else {
+                  await Dao.bulkSetModule(selected.toList(), moduleId!, topicId: topicId);
+                }
                 if (ctx.mounted) Navigator.pop(ctx);
                 selected.clear();
                 AppState.I.refresh();
                 await _load();
               },
-              child: const Text('Move'),
+              child: Text(copy ? 'Copy' : 'Move'),
             ),
           ],
         ),

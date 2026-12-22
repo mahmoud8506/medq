@@ -39,6 +39,104 @@ class _Row {
   });
 }
 
+/// The column layout of the question sheet, shared by the Import & Export page
+/// and the topic page so a topic export opens in the same shape.
+const questionSheetHeaders = <String>[
+  'Question',
+  'Correct answer number',
+  'Option A',
+  'Option B',
+  'Option C',
+  'Option D',
+  'Option E',
+  'Module code',
+  'Topic',
+  'Explanation',
+  'Type',
+];
+
+List<List<Object?>> questionsGrid(List<Question> qs) {
+  final grid = <List<Object?>>[questionSheetHeaders];
+  for (final q in qs) {
+    final opts = <String>['', '', '', '', ''];
+    for (var i = 0; i < q.options.length && i < 5; i++) {
+      opts[i] = q.options[i].text;
+    }
+    var correct = '';
+    for (var i = 0; i < q.options.length; i++) {
+      if (q.options[i].isCorrect) correct = '${i + 1}';
+    }
+    grid.add([
+      q.text,
+      correct,
+      opts[0],
+      opts[1],
+      opts[2],
+      opts[3],
+      opts[4],
+      q.moduleCode ?? '',
+      q.topicName ?? '',
+      q.explanation ?? '',
+      q.type,
+    ]);
+  }
+  return grid;
+}
+
+/// Save a question list as the standard Excel sheet. Returns the saved path.
+Future<String> saveQuestionsXlsx(List<Question> qs, {String filename = 'MedQ questions.xlsx'}) async {
+  final bytes = buildXlsx([XlsxSheet('Questions', questionsGrid(qs))]);
+  return saveBytes(filename, bytes);
+}
+
+/// Save the empty import template (header row plus three sample rows).
+Future<String> saveQuestionTemplate() async {
+  final grid = <List<Object?>>[
+    questionSheetHeaders,
+    [
+      'A 24 year old woman at 36 weeks presents with a blood pressure of 150/100 mmHg and 2+ proteinuria. What is the most likely diagnosis?',
+      2,
+      'Gestational hypertension',
+      'Pre-eclampsia',
+      'Chronic hypertension',
+      'Eclampsia',
+      '',
+      '',
+      '',
+      '',
+      'mcq',
+    ],
+    [
+      'Magnesium sulphate is the drug of choice for preventing eclampsia.',
+      1,
+      'True',
+      'False',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'tf',
+    ],
+    [
+      'Describe the management of postpartum haemorrhage.',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'OBG 301',
+      'Postpartum care',
+      'Rubric: steps in order.',
+      'essay',
+    ],
+  ];
+  final bytes = buildXlsx([XlsxSheet('Questions', grid)]);
+  return saveBytes('MedQ import template.xlsx', bytes);
+}
+
 class ImportExportPage extends StatefulWidget {
   const ImportExportPage({super.key});
 
@@ -52,37 +150,12 @@ class _ImportExportPageState extends State<ImportExportPage> {
   bool busy = false;
   String? message;
   int imported = 0;
-
-  static const headers = ['Question', 'Correct answer number', 'Option A', 'Option B', 'Option C', 'Option D', 'Option E', 'Module code', 'Topic', 'Explanation', 'Type'];
+  bool allowDuplicates = false;
 
   Future<void> _exportAll() async {
     setState(() => busy = true);
     final qs = await Dao.questions(QuestionFilter(limit: 5000));
-    final grid = <List<Object?>>[headers];
-    for (final q in qs) {
-      final opts = <String>['', '', '', '', ''];
-      for (var i = 0; i < q.options.length && i < 5; i++) {
-        opts[i] = q.options[i].text;
-      }
-      var correct = '';
-      for (var i = 0; i < q.options.length; i++) {
-        if (q.options[i].isCorrect) correct = '${i + 1}';
-      }
-      grid.add([
-        q.text,
-        correct,
-        opts[0],
-        opts[1],
-        opts[2],
-        opts[3],
-        opts[4],
-        q.moduleCode ?? '',
-        q.topicName ?? '',
-        q.explanation ?? '',
-      ]);
-    }
-    final bytes = buildXlsx([XlsxSheet('Questions', grid)]);
-    final saved = await saveBytes('MedQ questions.xlsx', bytes);
+    final saved = await saveQuestionsXlsx(qs);
     if (mounted) {
       setState(() {
         busy = false;
@@ -92,14 +165,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
   }
 
   Future<void> _exportTemplate() async {
-    final grid = <List<Object?>>[
-      headers,
-      ['A 24 year old woman at 36 weeks presents with a blood pressure of 150/100 mmHg and 2+ proteinuria. What is the most likely diagnosis?', 2, 'Gestational hypertension', 'Pre-eclampsia', 'Chronic hypertension', 'Eclampsia', ''],
-      ['Magnesium sulphate is the drug of choice for preventing eclampsia.', 1, 'True', 'False', '', '', ''],
-      ['Describe the management of postpartum haemorrhage.', '', '', '', '', '', 'OBG 301', 'Postpartum care', 'Rubric: steps in order.'],
-    ];
-    final bytes = buildXlsx([XlsxSheet('Questions', grid)]);
-    final saved = await saveBytes('MedQ import template.xlsx', bytes);
+    final saved = await saveQuestionTemplate();
     if (mounted) setState(() => message = 'Template saved to $saved');
   }
 
@@ -244,8 +310,8 @@ class _ImportExportPageState extends State<ImportExportPage> {
           row.status = 'error';
           row.note = 'Only one option - a question needs at least two';
         } else if (existing.contains(row.text.toLowerCase())) {
-          row.status = 'warning';
-          row.note = 'Already in the bank, will be added again';
+          row.status = 'duplicate';
+          row.note = 'Already in this term - skipped unless you allow duplicates';
         } else if (row.explanation.isEmpty) {
           row.status = 'warning';
           row.note = 'No explanation (column J)';
@@ -272,7 +338,9 @@ class _ImportExportPageState extends State<ImportExportPage> {
   Future<void> _import() async {
     final list = rows;
     if (list == null) return;
-    final ready = list.where((r) => r.status != 'error').toList();
+    final ready = list
+        .where((r) => r.status != 'error' && (r.status != 'duplicate' || allowDuplicates))
+        .toList();
     final modules = await Dao.modules_();
     final byCode = <String, Module>{for (final m in modules) m.code.trim().toUpperCase(): m};
     setState(() => busy = true);
@@ -342,12 +410,14 @@ class _ImportExportPageState extends State<ImportExportPage> {
   Color _color(String s) => switch (s) {
         'ready' => T.green,
         'warning' => T.amber,
+        'duplicate' => T.muted,
         _ => T.red,
       };
 
   Color _bg(String s) => switch (s) {
         'ready' => T.greenSoft,
         'warning' => T.amberSoft,
+        'duplicate' => const Color(0xFFF1F2F6),
         _ => T.redSoft,
       };
 
@@ -357,6 +427,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
     final ready = list?.where((r) => r.status == 'ready').length ?? 0;
     final warn = list?.where((r) => r.status == 'warning').length ?? 0;
     final bad = list?.where((r) => r.status == 'error').length ?? 0;
+    final dups = list?.where((r) => r.status == 'duplicate').length ?? 0;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -470,7 +541,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
             const SizedBox(height: 16),
             AppCard(
               title: 'Preview: $fileName',
-              subtitle: '$ready ready · $warn with a warning · $bad with an error',
+              subtitle: '$ready ready · $warn with a warning · ${dups > 0 ? '$dups already in the term · ' : ''}$bad with an error',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -503,8 +574,12 @@ class _ImportExportPageState extends State<ImportExportPage> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          Pill(r.status == 'ready' ? 'Ready' : (r.status == 'warning' ? 'Warning' : 'Error'),
-                              color: _color(r.status), bg: _bg(r.status)),
+                          Pill(
+                              r.status == 'ready'
+                                  ? 'Ready'
+                                  : (r.status == 'warning' ? 'Warning' : (r.status == 'duplicate' ? 'Duplicate' : 'Error')),
+                              color: _color(r.status),
+                              bg: _bg(r.status)),
                         ],
                       ),
                     ),
@@ -519,12 +594,25 @@ class _ImportExportPageState extends State<ImportExportPage> {
                           style: const TextStyle(fontSize: 12.5, color: T.muted),
                         ),
                       ),
+                      if (dups > 0) ...[
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              value: allowDuplicates,
+                              onChanged: (v) => setState(() => allowDuplicates = v == true),
+                            ),
+                            const Text('Add the duplicates too', style: TextStyle(fontSize: 12)),
+                          ],
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       TextButton(onPressed: () => setState(() { rows = null; fileName = null; }), child: const Text('Cancel')),
                       const SizedBox(width: 8),
                       FilledButton.icon(
-                        onPressed: (ready + warn) == 0 ? null : _import,
+                        onPressed: (ready + warn + (allowDuplicates ? dups : 0)) == 0 ? null : _import,
                         icon: const Icon(Icons.check, size: 17),
-                        label: Text('Import ${ready + warn} questions'),
+                        label: Text('Import ${ready + warn + (allowDuplicates ? dups : 0)} questions'),
                       ),
                     ],
                   ),

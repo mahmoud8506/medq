@@ -1,0 +1,480 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../models.dart';
+import '../pdf.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'import_export.dart';
+import 'material_actions.dart';
+import 'save_file.dart';
+import 'widgets.dart';
+
+/// One topic on its own page: the material for it first, then its questions.
+/// Opened by tapping a topic in the module page.
+class TopicPage extends StatefulWidget {
+  final int topicId;
+  const TopicPage({super.key, required this.topicId});
+
+  @override
+  State<TopicPage> createState() => _TopicPageState();
+}
+
+class _TopicPageState extends State<TopicPage> {
+  Topic? topic;
+  Module? module;
+  int topicIndex = 0;
+  int topicCount = 0;
+  List<Question> questions = [];
+  List<MaterialItem> materials = [];
+  Map<int, List<int>> stats = const {};
+  String? typeFilter;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final t = await Dao.topic(widget.topicId);
+    if (t == null) {
+      if (mounted) setState(() => loading = false);
+      return;
+    }
+    final mods = await Dao.modules_();
+    final m = mods.where((e) => e.id == t.moduleId).firstOrNull;
+    final topics = await Dao.topics(t.moduleId);
+    final qs = await Dao.questions(QuestionFilter(topicId: t.id, limit: 5000));
+    final qStats = await Dao.questionStats(qs.map((q) => q.id).toList());
+    final mats = m == null
+        ? <MaterialItem>[]
+        : (await Dao.materials(moduleId: m.id)).where((e) => e.topicId == t.id).toList();
+    if (!mounted) return;
+    setState(() {
+      topic = t;
+      module = m;
+      topicCount = topics.length;
+      topicIndex = topics.indexWhere((e) => e.id == t.id);
+      questions = qs;
+      stats = qStats;
+      materials = mats;
+      loading = false;
+    });
+  }
+
+  String get _folderName {
+    final m = module;
+    if (m == null) return 'MedQ Files';
+    return (m.folderName ?? m.name);
+  }
+
+  int get _fileCount => materials.where((m) => !materialIsLink(m)).length;
+  int get _linkCount => materials.where(materialIsLink).length;
+
+  List<Question> get _shown {
+    if (typeFilter == null) return questions;
+    return questions.where((q) => q.type == typeFilter).toList();
+  }
+
+  int _countOf(String type) => questions.where((q) => q.type == type).length;
+
+  int get _explained => questions.where((q) => q.hasExplanation).length;
+
+  Future<void> _addFiles() async {
+    final m = module;
+    if (m == null) return;
+    final added = await addMaterialFiles(
+      context,
+      moduleId: m.id,
+      topicId: widget.topicId,
+      folderName: _folderName,
+      topicName: topic?.name,
+    );
+    if (!added) return;
+    await _load();
+    AppState.I.refresh();
+  }
+
+  Future<void> _addLink() async {
+    final m = module;
+    if (m == null) return;
+    final added = await addMaterialLink(
+      context,
+      moduleId: m.id,
+      topicId: widget.topicId,
+      folderName: _folderName,
+      topicName: topic?.name,
+    );
+    if (!added) return;
+    await _load();
+    AppState.I.refresh();
+  }
+
+  Future<void> _export() async {
+    if (questions.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions to export yet.')));
+      return;
+    }
+    final name = '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.xlsx';
+    final saved = await saveQuestionsXlsx(questions, filename: name);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported ${questions.length} questions to $saved')));
+  }
+
+  Future<void> _template() async {
+    final saved = await saveQuestionTemplate();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Template saved to $saved')));
+  }
+
+  /// The topic as a printable PDF: every question with its options, the right
+  /// answer marked, and the explanation underneath.
+  Future<void> _exportPdf() async {
+    if (questions.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions to print yet.')));
+      return;
+    }
+    final doc = PdfDoc(title: '${module?.code ?? ''} ${topic?.name ?? ''}'.trim());
+    doc.heading(topic?.name ?? 'Topic', size: 16);
+    doc.text('${module?.code ?? ''} · ${module?.name ?? ''} · ${questions.length} questions', size: 9);
+    doc.space(10);
+    for (var i = 0; i < questions.length; i++) {
+      final q = questions[i];
+      doc.heading('${i + 1}. ${q.text}', size: 11);
+      if ((q.caseText ?? '').isNotEmpty) doc.text(q.caseText!, size: 9);
+      for (final o in q.options) {
+        doc.text('${o.label}. ${o.text}${o.isCorrect ? '   ✓' : ''}', size: 10);
+      }
+      for (final sp in q.subparts) {
+        doc.text('• ${sp.prompt}', size: 10);
+        if ((sp.modelAnswer ?? '').isNotEmpty) doc.text('   Answer: ${sp.modelAnswer}', size: 9);
+      }
+      if ((q.modelAnswer ?? '').isNotEmpty) doc.text('Answer: ${q.modelAnswer}', size: 9);
+      if ((q.explanation ?? '').isNotEmpty) doc.text('Explanation: ${q.explanation}', size: 9);
+      doc.space(8);
+    }
+    final bytes = await doc.build();
+    final saved = await saveBytes('${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.pdf', bytes);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved $saved')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    final t = topic;
+    final m = module;
+    if (t == null || m == null) {
+      return Center(
+        child: EmptyState(
+          icon: Icons.account_tree_outlined,
+          title: 'Topic not found',
+          message: 'It may have been deleted. Open the module to see its topics.',
+          action: OutlinedButton(onPressed: () => AppState.I.closeTopic(), child: const Text('Back to modules')),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => AppState.I.openModule(m.id),
+              icon: const Icon(Icons.arrow_back, size: 16),
+              label: Text('${m.code} · ${m.name}'),
+            ),
+          ),
+          PageHeader(
+            title: t.name,
+            subtitle: [
+              'Topic ${topicIndex + 1} of $topicCount',
+              '${questions.length} questions',
+              '$_fileCount files',
+              '$_linkCount links',
+            ].join(' · '),
+            actions: [
+              OutlinedButton.icon(
+                onPressed: questions.isEmpty ? null : () => AppState.I.practiceTopic(t.id, t.name),
+                icon: const Icon(Icons.track_changes_outlined, size: 17),
+                label: const Text('Practice this topic'),
+              ),
+              OutlinedButton(onPressed: _template, child: const Text('Template')),
+              OutlinedButton(
+                onPressed: () => AppState.I.openImport(moduleId: m.id, topicId: t.id, topicName: t.name),
+                child: const Text('Import Excel'),
+              ),
+              OutlinedButton(onPressed: _export, child: const Text('Export')),
+              OutlinedButton.icon(
+                onPressed: _exportPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                label: const Text('PDF'),
+              ),
+              if (AppState.I.canEdit)
+                FilledButton.icon(
+                  onPressed: () => AppState.I.newQuestion(moduleId: m.id, topicId: t.id),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('New question'),
+                ),
+            ],
+          ),
+          AppCard(
+            title: 'Material',
+            subtitle: 'Slides, files and links for this topic',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton.icon(
+                  onPressed: _addFiles,
+                  icon: const Icon(Icons.upload_file, size: 15),
+                  label: const Text('Add file'),
+                ),
+                const SizedBox(width: 4),
+                TextButton.icon(
+                  onPressed: _addLink,
+                  icon: const Icon(Icons.link, size: 15),
+                  label: const Text('Add link'),
+                ),
+              ],
+            ),
+            child: materials.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      'No files or links in this topic yet. Add the lecture slides, a PDF or a reference link.',
+                      style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+                    ),
+                  )
+                : LayoutBuilder(builder: (context, c) {
+                    final wide = c.maxWidth >= 700;
+                    final rows = [for (final mat in materials) _materialRow(mat)];
+                    if (!wide) {
+                      return Column(children: rows);
+                    }
+                    final half = (rows.length / 2).ceil();
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: Column(children: rows.take(half).toList())),
+                        const SizedBox(width: 26),
+                        Expanded(child: Column(children: rows.skip(half).toList())),
+                      ],
+                    );
+                  }),
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(builder: (context, c) {
+            final wide = c.maxWidth >= 900;
+            final questionsCard = _questionsCard();
+            final glance = _glanceCard();
+            if (!wide) {
+              return Column(children: [questionsCard, const SizedBox(height: 16), glance]);
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: questionsCard),
+                const SizedBox(width: 16),
+                Expanded(flex: 2, child: glance),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _materialRow(MaterialItem mat) {
+    final isLink = materialIsLink(mat);
+    return InkWell(
+      onTap: () => openMaterialItem(context, mat),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Row(
+          children: [
+            Icon(isLink ? Icons.link : Icons.insert_drive_file_outlined, size: 16, color: T.indigo),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                mat.filename ?? mat.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, color: T.ink),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(materialSizeLabel(mat), style: const TextStyle(fontSize: 11, color: T.muted)),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right, size: 16, color: T.faint),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _questionsCard() {
+    final shown = _shown;
+    return AppCard(
+      title: 'Questions',
+      subtitle: 'Every question filed under this topic',
+      trailing: Text('${questions.length}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.muted)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              _typeChip('All ${questions.length}', null, questions.length),
+              for (final type in const ['mcq', 'tf', 'essay', 'case'])
+                _typeChip('${Pill.type(type).text} ${_countOf(type)}', type, _countOf(type)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (shown.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Text('No questions in this topic yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+            )
+          else
+            for (final q in shown) _questionRow(q),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: () => AppState.I.newQuestion(moduleId: module!.id, topicId: topic!.id),
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFCF7EF),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFDCCDB4)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.add, size: 15, color: T.indigo),
+                  SizedBox(width: 7),
+                  Text('Add a question to this topic',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.indigo)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _typeChip(String label, String? type, int count) {
+    final on = typeFilter == type;
+    final enabled = type == null || count > 0;
+    return InkWell(
+      onTap: !enabled
+          ? null
+          : () => setState(() {
+                typeFilter = type;
+              }),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(
+          color: on ? T.indigo : const Color(0xFFF4EFE6),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+            color: on ? Colors.white : T.muted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _questionRow(Question q) {
+    final marks = q.marks.toStringAsFixed(q.marks % 1 == 0 ? 0 : 1);
+    return InkWell(
+      onTap: () => AppState.I.openQuestion(q.id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(padding: const EdgeInsets.only(top: 1), child: Pill.type(q.type)),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(questionSnippet(q),
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      if (!q.hasExplanation)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 6),
+                          child: Pill('No explanation', color: T.amber, bg: T.amberSoft, small: true),
+                        ),
+                      Text(
+                        [
+                          '$marks ${q.marks == 1 ? 'mark' : 'marks'}',
+                          if (q.options.isNotEmpty) '${q.options.length} options',
+                          q.usedCount == 0 ? 'new' : 'used ${q.usedCount}x',
+                          if ((stats[q.id]?.first ?? 0) > 0)
+                            'answered ${stats[q.id]!.first} · ${((stats[q.id]!.last / stats[q.id]!.first) * 100).round()}% correct',
+                        ].join(' · '),
+                        style: const TextStyle(fontSize: 10.5, color: T.faint),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, size: 16, color: T.faint),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _glanceCard() {
+    final used = questions.fold<int>(0, (sum, q) => sum + q.usedCount);
+    final coverage = questions.isEmpty ? 0.0 : _explained / questions.length;
+    return AppCard(
+      title: 'At a glance',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _glanceRow('Questions', '${questions.length}'),
+          _glanceRow('With explanation', '$_explained of ${questions.length}'),
+          const SizedBox(height: 10),
+          CoverageBar(coverage),
+          const SizedBox(height: 10),
+          _glanceRow('Used in exams', '$used ${used == 1 ? 'time' : 'times'}'),
+          _glanceRow('Material', '$_fileCount files · $_linkCount links'),
+          _glanceRow('Module', '${module?.code ?? ''} · ${module?.name ?? ''}'),
+        ],
+      ),
+    );
+  }
+
+  Widget _glanceRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5, color: T.muted))),
+          Text(value, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
+        ],
+      ),
+    );
+  }
+}
