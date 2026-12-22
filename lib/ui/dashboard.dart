@@ -99,8 +99,8 @@ class _DashboardPageState extends State<DashboardPage> {
                   value: '${s.exams}',
                   sub: 'draft and published',
                   icon: Icons.description_outlined,
-                  accent: const Color(0xFFDB2777),
-                  accentBg: const Color(0xFFFCE8F3),
+                  accent: T.red,
+                  accentBg: T.redSoft,
                 ),
                 StatCard(
                   label: 'With explanation',
@@ -200,7 +200,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final total = s.questions == 0 ? 1 : s.questions;
     final order = ['mcq', 'tf', 'essay', 'case'];
     final labels = {'mcq': 'Multiple choice', 'tf': 'True / False', 'essay': 'Essay', 'case': 'Case scenario'};
-    final colors = {'mcq': T.indigo, 'tf': T.teal, 'essay': T.amber, 'case': const Color(0xFFDB2777)};
+    final colors = {'mcq': T.indigo, 'tf': T.teal, 'essay': T.amber, 'case': T.red};
     return AppCard(
       title: 'Question types',
       subtitle: 'Distribution across the whole bank',
@@ -318,7 +318,19 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 }
 
+// Legacy module colours from the first theme, mapped onto the warm academic
+// palette so older modules keep a stable identity instead of bright bars.
+const _legacyWarm = <String, String>{
+  '#4F46E5': '#8C5A2B',
+  '#0D9488': '#4B6B4A',
+  '#7C3AED': '#6E4520',
+  '#DB2777': '#B4552F',
+  '#2563EB': '#9C6644',
+  '#16A34A': '#5C6B3F',
+  '#DC2626': '#A33A2A',
+};
+
 Color _hex(String hex) {
-  final h = hex.replaceAll('#', '');
+  final h = (_legacyWarm[hex.toUpperCase()] ?? hex).replaceAll('#', '');
   return Color(int.parse('FF$h', radix: 16));
 }

@@ -38,6 +38,11 @@ class AppState extends ChangeNotifier {
   int? presetModuleId;
   int? presetTopicId;
 
+  /// Set when Import is opened from inside a topic, so every row lands there.
+  int? importModuleId;
+  int? importTopicId;
+  String? importTopicName;
+
   int tick = 0;
   String search = '';
 
@@ -48,6 +53,13 @@ class AppState extends ChangeNotifier {
     examEditorId = null;
     paperExamId = null;
     notifyListeners();
+  }
+
+  void openImport({int? moduleId, int? topicId, String? topicName}) {
+    importModuleId = moduleId;
+    importTopicId = topicId;
+    importTopicName = topicName;
+    go(5);
   }
 
   void openModule(int id) {

@@ -153,6 +153,10 @@ func apiHandler(static http.Handler, b *bridge) http.Handler {
 			b.handleInfo(w, r)
 		case r.URL.Path == "/api/sql":
 			b.handleSQL(w, r)
+		case r.URL.Path == "/api/fetch":
+			fetchFile(w, r)
+		case r.URL.Path == "/api/open-folder":
+			openFolder(w, r)
 		default:
 			static.ServeHTTP(w, r)
 		}

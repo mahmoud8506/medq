@@ -79,6 +79,17 @@ class Db {
     for (final sql in schema) {
       await b.execute(sql);
     }
+    // Columns added after the first release; the ALTER fails harmlessly when
+    // the database already has them.
+    for (final ddl in const [
+      'ALTER TABLE materials ADD COLUMN link TEXT',
+      'ALTER TABLE materials ADD COLUMN file_path TEXT',
+      'ALTER TABLE modules ADD COLUMN folder_name TEXT',
+    ]) {
+      try {
+        await b.execute(ddl);
+      } catch (_) {}
+    }
   }
 
   static const schema = <String>[
@@ -89,6 +100,7 @@ class Db {
       description TEXT,
       color TEXT NOT NULL DEFAULT '#4F46E5',
       position INTEGER NOT NULL DEFAULT 0,
+      folder_name TEXT,
       created_at TEXT NOT NULL
     )''',
     '''CREATE TABLE IF NOT EXISTS topics(
@@ -106,6 +118,8 @@ class Db {
       mime_type TEXT,
       size_bytes INTEGER NOT NULL DEFAULT 0,
       data BLOB,
+      link TEXT,
+      file_path TEXT,
       created_at TEXT NOT NULL
     )''',
     '''CREATE TABLE IF NOT EXISTS questions(

@@ -155,15 +155,9 @@ class _AppShellState extends State<AppShell> {
             padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
             child: Row(
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [Color(0xFF6D5BF6), Color(0xFF4F46E5)]),
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: const [BoxShadow(color: Color(0x334F46E5), blurRadius: 10, offset: Offset(0, 3))],
-                  ),
-                  child: const Icon(Icons.layers_rounded, color: Colors.white, size: 19),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset('assets/icon/medq.png', width: 34, height: 34, fit: BoxFit.cover),
                 ),
                 const SizedBox(width: 10),
                 const Column(
@@ -201,7 +195,7 @@ class _AppShellState extends State<AppShell> {
             child: Container(
               padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(
-                color: const Color(0xFF221F52),
+                color: const Color(0xFF4B3620),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0x14FFFFFF)),
               ),
@@ -226,7 +220,7 @@ class _AppShellState extends State<AppShell> {
                       value: (stats?.coverage ?? 0).clamp(0, 1),
                       minHeight: 4,
                       backgroundColor: const Color(0x33FFFFFF),
-                      valueColor: const AlwaysStoppedAnimation(Color(0xFF8B7BFF)),
+                      valueColor: const AlwaysStoppedAnimation(Color(0xFFD9A566)),
                     ),
                   ),
                   const SizedBox(height: 7),
@@ -245,7 +239,7 @@ class _AppShellState extends State<AppShell> {
                   width: 30,
                   height: 30,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(color: Color(0xFF4F46E5), shape: BoxShape.circle),
+                  decoration: const BoxDecoration(color: Color(0xFF8C5A2B), shape: BoxShape.circle),
                   child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
                 ),
                 const SizedBox(width: 9),
@@ -308,7 +302,7 @@ class _AppShellState extends State<AppShell> {
                 prefixIcon: const Icon(Icons.search, size: 16, color: T.faint),
                 prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                 contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                fillColor: const Color(0xFFF7F8FC),
+                fillColor: const Color(0xFFF7F1E6),
                 suffixIcon: Container(
                   margin: const EdgeInsets.all(6),
                   padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -329,7 +323,7 @@ class _AppShellState extends State<AppShell> {
             width: 30,
             height: 30,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(color: Color(0xFF0F766E), shape: BoxShape.circle),
+            decoration: const BoxDecoration(color: Color(0xFF5F7A6A), shape: BoxShape.circle),
             child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
           ),
         ],
@@ -360,7 +354,7 @@ class _AppShellState extends State<AppShell> {
               width: 28,
               height: 28,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFF6D5BF6), Color(0xFF4F46E5)]),
+                gradient: const LinearGradient(colors: [Color(0xFFA97A45), Color(0xFF8C5A2B)]),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(Icons.layers_rounded, color: Colors.white, size: 16),
@@ -380,7 +374,7 @@ class _AppShellState extends State<AppShell> {
             width: 28,
             height: 28,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(color: Color(0xFF0F766E), shape: BoxShape.circle),
+            decoration: const BoxDecoration(color: Color(0xFF5F7A6A), shape: BoxShape.circle),
             child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
           ),
         ),
@@ -499,7 +493,7 @@ class _TopIcon extends StatelessWidget {
     return Container(
       width: 32,
       height: 32,
-      decoration: BoxDecoration(color: const Color(0xFFF7F8FC), borderRadius: BorderRadius.circular(9), border: Border.all(color: T.border)),
+      decoration: BoxDecoration(color: const Color(0xFFF7F1E6), borderRadius: BorderRadius.circular(9), border: Border.all(color: T.border)),
       child: Icon(icon, size: 16, color: T.muted),
     );
   }

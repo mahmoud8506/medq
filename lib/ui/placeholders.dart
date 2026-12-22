@@ -1,14 +1,19 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../backup.dart';
 import '../db/dao.dart';
+import '../material_store.dart';
 import '../db/db.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'groups.dart';
+import 'material_viewer.dart';
 import 'widgets.dart';
 
 class ExamsPage extends StatefulWidget {
@@ -191,26 +196,29 @@ class _MaterialsPageState extends State<MaterialsPage> {
   Future<void> _open(MaterialItem m) async {
     final bytes = await Dao.materialBytes(m.id);
     if (!mounted) return;
-    final isText = (m.mimeType ?? '').startsWith('text/');
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(m.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        content: SizedBox(
-          width: 520,
-          child: isText && bytes != null
-              ? SingleChildScrollView(
-                  child: Text(utf8.decode(bytes, allowMalformed: true),
-                      style: const TextStyle(fontSize: 12.5, height: 1.6, fontFamily: 'monospace')),
-                )
-              : const Text(
-                  'This file is stored in the database. The in-app viewer for PDF, slides and images comes with the Materials screen in the next build.',
-                  style: TextStyle(fontSize: 13, height: 1.5),
-                ),
+    if (bytes != null && bytes.isNotEmpty) {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => MaterialViewerPage(
+          title: m.title,
+          filename: m.filename,
+          mimeType: m.mimeType,
+          bytes: Uint8List.fromList(bytes),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
-      ),
-    );
+      ));
+      return;
+    }
+    final link = m.link;
+    if (link != null && link.isNotEmpty) {
+      final uri = Uri.tryParse(link);
+      if (uri != null) {
+        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!ok && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open that link.')));
+        }
+      }
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This material has no file or link.')));
   }
 
   @override
@@ -249,7 +257,8 @@ class _MaterialsPageState extends State<MaterialsPage> {
                                       width: 30,
                                       height: 30,
                                       decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(8)),
-                                      child: const Icon(Icons.insert_drive_file_outlined, size: 15, color: T.indigo),
+                                      child: Icon(m.link != null && m.sizeBytes == 0 ? Icons.link : Icons.insert_drive_file_outlined,
+                                          size: 15, color: T.indigo),
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
@@ -257,7 +266,7 @@ class _MaterialsPageState extends State<MaterialsPage> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(m.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
-                                          Text('${m.moduleName ?? ''} · ${m.topicName ?? 'No topic'} · ${(m.sizeBytes / 1024).toStringAsFixed(0)} KB',
+                                          Text('${m.moduleName ?? ''} · ${m.topicName ?? 'Module level'} · ${_materialSize(m)}',
                                               style: const TextStyle(fontSize: 10.5, color: T.muted)),
                                         ],
                                       ),
@@ -276,6 +285,13 @@ class _MaterialsPageState extends State<MaterialsPage> {
   }
 }
 
+String _materialSize(MaterialItem m) {
+  if (m.sizeBytes <= 0) return m.link != null ? 'link' : 'no file';
+  if (m.sizeBytes < 1024) return '${m.sizeBytes} B';
+  if (m.sizeBytes < 1024 * 1024) return '${(m.sizeBytes / 1024).toStringAsFixed(1)} KB';
+  return '${(m.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -285,6 +301,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   String? location;
+  String? filesDir;
 
   @override
   void initState() {
@@ -293,6 +310,19 @@ class _SettingsPageState extends State<SettingsPage> {
       final d = await b.describe();
       if (mounted) setState(() => location = d);
     }).catchError((_) {});
+    materialsDirLabel().then((d) {
+      if (mounted) setState(() => filesDir = d);
+    }).catchError((_) {});
+  }
+
+  Future<void> _openFilesFolder() async {
+    final ok = await openMaterialsFolder();
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('The folder is ${filesDir ?? 'not available'}')),
+      );
+    }
   }
 
   @override
@@ -333,6 +363,36 @@ class _SettingsPageState extends State<SettingsPage> {
                   children: [
                     OutlinedButton(onPressed: () => AppState.I.go(5), child: const Text('Import & Export')),
                   ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            title: 'Material files',
+            subtitle: 'Where the PDFs, slides and images are kept on this device',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: const Color(0xFFF7F8FC), borderRadius: BorderRadius.circular(10), border: Border.all(color: T.border)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Folder', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.muted)),
+                      const SizedBox(height: 4),
+                      SelectableText(filesDir ?? 'Loading...',
+                          style: const TextStyle(fontSize: 12.5, color: T.ink, fontFamily: 'monospace')),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _openFilesFolder,
+                  icon: const Icon(Icons.folder_open, size: 16),
+                  label: const Text('Open folder'),
                 ),
               ],
             ),

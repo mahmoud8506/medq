@@ -1,30 +1,30 @@
 import 'package:flutter/material.dart';
 
-/// MedQ design tokens. Dark indigo sidebar, light canvas, white cards,
-/// indigo primary - the look approved in the mock-ups.
+/// MedQ design tokens. Warm academic look: cream canvas, brown/copper primary,
+/// serif headings, dark brown sidebar - the style the doctor picked.
 class T {
-  static const indigo = Color(0xFF4F46E5);
-  static const indigoSoft = Color(0xFFEEF0FE);
-  static const indigoDeep = Color(0xFF3730A3);
-  static const sidebarTop = Color(0xFF1B1846);
-  static const sidebarBottom = Color(0xFF13112F);
-  static const sidebarItem = Color(0xFF2B2760);
-  static const canvas = Color(0xFFF6F7FB);
-  static const card = Colors.white;
-  static const border = Color(0xFFE8EAF2);
-  static const borderSoft = Color(0xFFF0F1F7);
-  static const ink = Color(0xFF111827);
-  static const inkSoft = Color(0xFF374151);
-  static const muted = Color(0xFF6B7280);
-  static const faint = Color(0xFF9CA3AF);
-  static const green = Color(0xFF16A34A);
-  static const greenSoft = Color(0xFFE9F7EE);
-  static const amber = Color(0xFFF59E0B);
-  static const amberSoft = Color(0xFFFEF4E6);
-  static const red = Color(0xFFEF4444);
-  static const redSoft = Color(0xFFFDECEC);
-  static const teal = Color(0xFF0D9488);
-  static const tealSoft = Color(0xFFE6F5F3);
+  static const indigo = Color(0xFF8C5A2B);
+  static const indigoSoft = Color(0xFFF3E7D3);
+  static const indigoDeep = Color(0xFF6E4520);
+  static const sidebarTop = Color(0xFF3B2A18);
+  static const sidebarBottom = Color(0xFF2A1E11);
+  static const sidebarItem = Color(0xFF4B3620);
+  static const canvas = Color(0xFFFBF7F0);
+  static const card = Color(0xFFFFFDF9);
+  static const border = Color(0xFFE8DFD2);
+  static const borderSoft = Color(0xFFF1EADE);
+  static const ink = Color(0xFF2B2A26);
+  static const inkSoft = Color(0xFF4A4438);
+  static const muted = Color(0xFF7A7367);
+  static const faint = Color(0xFFB9B1A3);
+  static const green = Color(0xFF4B6B4A);
+  static const greenSoft = Color(0xFFE7EFE4);
+  static const amber = Color(0xFFC98A2E);
+  static const amberSoft = Color(0xFFF9EEDB);
+  static const red = Color(0xFFB4552F);
+  static const redSoft = Color(0xFFF7E3DA);
+  static const teal = Color(0xFF5F7A6A);
+  static const tealSoft = Color(0xFFE8EFEA);
 
   static const r = Radius.circular(14);
   static const cardRadius = BorderRadius.all(Radius.circular(16));
@@ -43,12 +43,15 @@ ThemeData buildTheme() {
       surface: T.card,
     ),
     scaffoldBackgroundColor: T.canvas,
-    fontFamily: 'Roboto',
+    canvasColor: T.canvas,
+    fontFamily: 'Georgia',
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: T.ink, displayColor: T.ink).copyWith(
-          headlineMedium: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.4),
-          headlineSmall: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.3),
+          headlineMedium: const TextStyle(
+              fontFamily: 'Georgia', fontSize: 26, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.2),
+          headlineSmall: const TextStyle(
+              fontFamily: 'Georgia', fontSize: 21, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.1),
           titleMedium: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink),
           titleSmall: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink),
           bodyMedium: const TextStyle(fontSize: 13.5, color: T.inkSoft, height: 1.45),

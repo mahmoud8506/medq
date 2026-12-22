@@ -191,6 +191,7 @@ class Dao {
           questionCount: (r['question_count'] ?? 0) as int,
           materialCount: (r['material_count'] ?? 0) as int,
           withExplanation: (r['with_expl'] ?? 0) as int,
+          folderName: r['folder_name'] as String?,
         )).toList();
   }
 
@@ -401,7 +402,13 @@ class Dao {
         where: 'id IN ($marks)', whereArgs: ids);
   }
 
-  static Future<int> saveModule({int? id, required String code, required String name, String? description, String color = '#4F46E5'}) async {
+  static Future<int> saveModule(
+      {int? id,
+      required String code,
+      required String name,
+      String? description,
+      String color = '#4F46E5',
+      String? folderName}) async {
     final db = await _db;
     if (id == null) {
       final maxPos = Sqflite.firstIntValue(await db.rawQuery('SELECT COALESCE(MAX(position),0) FROM modules')) ?? 0;
@@ -410,12 +417,16 @@ class Dao {
         'name': name,
         'description': description,
         'color': color,
+        'folder_name': folderName,
         'position': maxPos + 1,
         'created_at': DateTime.now().toIso8601String(),
       });
     }
-    await db.update('modules', {'code': code, 'name': name, 'description': description, 'color': color},
-        where: 'id = ?', whereArgs: [id]);
+    await db.update(
+        'modules',
+        {'code': code, 'name': name, 'description': description, 'color': color, 'folder_name': folderName},
+        where: 'id = ?',
+        whereArgs: [id]);
     return id;
   }
 
@@ -474,6 +485,8 @@ class Dao {
               filename: r['filename'] as String?,
               mimeType: r['mime_type'] as String?,
               sizeBytes: (r['size_bytes'] ?? 0) as int,
+              link: r['link'] as String?,
+              filePath: r['file_path'] as String?,
               moduleName: r['module_name'] as String?,
               topicName: r['topic_name'] as String?,
             ))
@@ -493,7 +506,9 @@ class Dao {
     required String title,
     String? filename,
     String? mimeType,
-    required List<int> bytes,
+    List<int> bytes = const [],
+    String? link,
+    String? filePath,
   }) async {
     final db = await _db;
     return db.insert('materials', {
@@ -503,9 +518,21 @@ class Dao {
       'filename': filename,
       'mime_type': mimeType,
       'size_bytes': bytes.length,
-      'data': bytes,
+      'data': bytes.isEmpty ? null : bytes,
+      'link': link,
+      'file_path': filePath,
       'created_at': DateTime.now().toIso8601String(),
     });
+  }
+
+  static Future<void> setMaterialPath(int id, String path) async {
+    final db = await _db;
+    await db.update('materials', {'file_path': path}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<List<Map<String, Object?>>> materialPaths(int moduleId) async {
+    final db = await _db;
+    return db.rawQuery('SELECT id, file_path FROM materials WHERE module_id = ? AND file_path IS NOT NULL', [moduleId]);
   }
 
   static Future<void> deleteMaterial(int id) async {

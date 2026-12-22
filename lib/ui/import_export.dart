@@ -20,6 +20,7 @@ class _Row {
   final String moduleCode;
   final String topicName;
   final String explanation;
+  final String typeName;
   String status; // ready | warning | error
   String note;
 
@@ -31,6 +32,7 @@ class _Row {
     required this.moduleCode,
     required this.topicName,
     required this.explanation,
+    this.typeName = '',
     this.status = 'ready',
     this.note = '',
   });
@@ -50,7 +52,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
   String? message;
   int imported = 0;
 
-  static const headers = ['Question', 'Correct answer number', 'Option A', 'Option B', 'Option C', 'Option D', 'Option E', 'Module code', 'Topic', 'Explanation'];
+  static const headers = ['Question', 'Correct answer number', 'Option A', 'Option B', 'Option C', 'Option D', 'Option E', 'Module code', 'Topic', 'Explanation', 'Type'];
 
   Future<void> _exportAll() async {
     setState(() => busy = true);
@@ -164,6 +166,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
         moduleCode: at(7),
         topicName: at(8),
         explanation: at(9),
+        typeName: at(10),
       );
 
       final filled = opts.where((o) => o.isNotEmpty).toList();
@@ -221,6 +224,11 @@ class _ImportExportPageState extends State<ImportExportPage> {
     for (final r in ready) {
       int? moduleId;
       int? topicId;
+      final scopedModule = AppState.I.importModuleId;
+      if (scopedModule != null && r.moduleCode.trim().isEmpty) {
+        moduleId = scopedModule;
+        topicId = AppState.I.importTopicId;
+      }
       final m = byCode[r.moduleCode.toUpperCase()];
       if (m != null) {
         moduleId = m.id;
@@ -236,7 +244,8 @@ class _ImportExportPageState extends State<ImportExportPage> {
         topicId: topicId,
         text: r.text,
         explanation: r.explanation.isEmpty ? null : r.explanation,
-        type: filled.isEmpty ? 'essay' : (filled.length == 2 && _isTrueFalse(filled) ? 'tf' : 'mcq'),
+        type: _typeFor(r, filled),
+        caseText: _typeFor(r, filled) == 'case' ? r.text : null,
         options: [
           for (var i = 0; i < filled.length; i++)
             DraftOption(String.fromCharCode(65 + i), text: filled[i], correct: i + 1 == correct),
@@ -255,6 +264,17 @@ class _ImportExportPageState extends State<ImportExportPage> {
         AppState.I.refresh();
       });
     }
+  }
+
+  String _typeFor(_Row r, List<String> filled) {
+    final declared = r.typeName.trim().toLowerCase();
+    if (declared.isNotEmpty) {
+      if (declared.startsWith('case')) return 'case';
+      if (declared.startsWith('essay') || declared.startsWith('short') || declared.startsWith('long')) return 'essay';
+      if (declared.startsWith('tf') || declared.startsWith('true')) return 'tf';
+      if (declared.startsWith('mcq') || declared.startsWith('multi')) return 'mcq';
+    }
+    return filled.isEmpty ? 'essay' : (filled.length == 2 && _isTrueFalse(filled) ? 'tf' : 'mcq');
   }
 
   bool _isTrueFalse(List<String> opts) {
@@ -286,7 +306,36 @@ class _ImportExportPageState extends State<ImportExportPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PageHeader(title: 'Import & Export', subtitle: 'Excel in, Excel out, and a backup of the database'),
+          PageHeader(
+            title: 'Import & Export',
+            subtitle: AppState.I.importTopicName == null
+                ? 'Excel in, Excel out, and a backup of the database'
+                : 'Importing into ${AppState.I.importTopicName}: every row lands in that topic',
+          ),
+          if (AppState.I.importTopicName != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  children: [
+                    const Icon(Icons.filter_alt_outlined, size: 16, color: T.indigo),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Rows imported from here go into ${AppState.I.importTopicName}. The Module code and Topic columns can stay empty.',
+                        style: const TextStyle(fontSize: 12, color: T.indigo),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => AppState.I.openImport(),
+                      child: const Text('Import to the whole bank', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           AppCard(
             title: 'Excel',
             subtitle: 'Column A question, column B the correct answer number, columns C to G the options',

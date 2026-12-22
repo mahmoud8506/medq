@@ -175,7 +175,17 @@ class _ModulesPageState extends State<ModulesPage> {
   }
 }
 
+const _legacyWarm = <String, String>{
+  '#4F46E5': '#8C5A2B',
+  '#0D9488': '#4B6B4A',
+  '#7C3AED': '#6E4520',
+  '#DB2777': '#B4552F',
+  '#2563EB': '#9C6644',
+  '#16A34A': '#5C6B3F',
+  '#DC2626': '#A33A2A',
+};
+
 Color _hex(String hex) {
-  final h = hex.replaceAll('#', '');
+  final h = (_legacyWarm[hex.toUpperCase()] ?? hex).replaceAll('#', '');
   return Color(int.parse('FF$h', radix: 16));
 }

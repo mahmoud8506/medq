@@ -10,6 +10,7 @@ class Module {
   final int questionCount;
   final int materialCount;
   final int withExplanation;
+  final String? folderName;
 
   const Module({
     required this.id,
@@ -22,6 +23,7 @@ class Module {
     this.questionCount = 0,
     this.materialCount = 0,
     this.withExplanation = 0,
+    this.folderName,
   });
 
   double get coverage => questionCount == 0 ? 0 : withExplanation / questionCount;
@@ -125,6 +127,8 @@ class MaterialItem {
   final String? filename;
   final String? mimeType;
   final int sizeBytes;
+  final String? link;
+  final String? filePath;
   final String? moduleName;
   final String? topicName;
   const MaterialItem({
@@ -135,6 +139,8 @@ class MaterialItem {
     this.filename,
     this.mimeType,
     this.sizeBytes = 0,
+    this.link,
+    this.filePath,
     this.moduleName,
     this.topicName,
   });

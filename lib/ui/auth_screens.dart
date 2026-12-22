@@ -74,14 +74,9 @@ class _AuthCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(colors: [Color(0xFF6D5BF6), Color(0xFF4F46E5)]),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.layers_rounded, color: Colors.white, size: 19),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset('assets/icon/medq.png', width: 36, height: 36, fit: BoxFit.cover),
                       ),
                       const SizedBox(width: 10),
                       const Text('MedQ',
