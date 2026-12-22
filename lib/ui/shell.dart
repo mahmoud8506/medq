@@ -41,8 +41,15 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
+  int _seenTick = 0;
+
   void _onState() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (AppState.I.tick != _seenTick) {
+      _seenTick = AppState.I.tick;
+      _load();
+    }
   }
 
   bool _loading = false;

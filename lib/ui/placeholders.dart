@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../backup.dart';
 import '../db/dao.dart';
 import '../db/db.dart';
 import '../models.dart';
@@ -312,6 +313,25 @@ class _SettingsPageState extends State<SettingsPage> {
                   children: [
                     OutlinedButton(onPressed: () => AppState.I.go(5), child: const Text('Import & Export')),
                   ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const AppCard(
+            title: 'Backup',
+            subtitle: 'One file with everything inside it',
+            child: BackupButtons(),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            title: 'This device',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'On Windows the whole database is the medq.db file that sits next to MedQ.exe, so copying that file is also a full backup.',
+                  style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
                 ),
               ],
             ),
