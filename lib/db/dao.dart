@@ -866,6 +866,11 @@ class Dao {
     return data is List<int> ? data : null;
   }
 
+  static Future<void> setTermStart(int termId, String isoDate) async {
+    final b = await _db;
+    await b.update('terms', {'start_date': isoDate}, where: 'id = ?', whereArgs: [termId]);
+  }
+
   static Future<void> deleteTermFile(int id) async {
     final b = await _db;
     await b.delete('term_files', where: 'id = ?', whereArgs: [id]);
@@ -961,6 +966,7 @@ class Dao {
           university: r['university'] as String?,
           moduleId: r['module_id'] as int?,
           done: (r['done'] ?? 0) == 1,
+          date: r['date'] as String?,
         ),
     ];
   }
@@ -977,6 +983,7 @@ class Dao {
       'university': s.university,
       'module_id': s.moduleId,
       'done': s.done ? 1 : 0,
+      'date': s.date,
     };
     if (s.id == 0) {
       values['created_at'] = DateTime.now().toIso8601String();

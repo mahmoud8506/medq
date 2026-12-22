@@ -17,6 +17,7 @@ import 'import_export.dart';
 import 'placeholders.dart';
 import 'practice.dart';
 import 'study_plan.dart';
+import 'term_page.dart';
 import 'question_bank.dart';
 import 'question_editor.dart';
 import 'groups.dart';
@@ -113,6 +114,9 @@ class _AppShellState extends State<AppShell> {
 
   Widget _buildPage() {
     final s = AppState.I;
+    if (s.termPageOpen) {
+      return const TermPage();
+    }
     if (s.topicPageId != null) {
       return TopicPage(topicId: s.topicPageId!);
     }
@@ -138,7 +142,8 @@ class _AppShellState extends State<AppShell> {
       6 => const MaterialsPage(),
       7 => const SettingsPage(),
       8 => const UsersPage(),
-      _ => const StudyPlanPage(),
+      10 => const StudyPlanPage(),
+      _ => const MorePage(),
     };
   }
 
@@ -577,6 +582,7 @@ class _AppShellState extends State<AppShell> {
 
   String _barTitle(AppState s) {
     if (!s.inEditor) return AppState.pages[s.nav];
+    if (s.termPageOpen) return 'Term';
     if (s.topicPageId != null) return 'Topic';
     if (s.moduleEditorId != null) return 'Module';
     if (s.paperExamId != null) return 'Exam paper';
@@ -664,7 +670,7 @@ class _AppShellState extends State<AppShell> {
       (Icons.layers_outlined, 'Modules', 1),
       (Icons.help_outline_rounded, 'Bank', 2),
       (Icons.track_changes_outlined, 'Practice', 3),
-      (Icons.more_horiz_rounded, 'More', 4),
+      (Icons.more_horiz_rounded, 'More', 11),
     ];
     return Container(
       decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: T.border))),

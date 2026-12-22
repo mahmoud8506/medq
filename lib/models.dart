@@ -235,6 +235,9 @@ class StudySession {
   final String? university;
   final int? moduleId;
   final bool done;
+  /// A real calendar day (yyyy-mm-dd) for a session that belongs to one week;
+  /// null for a session that repeats every week on its weekday.
+  final String? date;
 
   const StudySession({
     required this.id,
@@ -247,6 +250,7 @@ class StudySession {
     this.university,
     this.moduleId,
     this.done = false,
+    this.date,
   });
 }
 

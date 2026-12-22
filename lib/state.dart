@@ -61,6 +61,19 @@ class AppState extends ChangeNotifier {
   /// The topic page currently open, if any.
   int? topicPageId;
 
+  /// The term page (course specification and teaching schedule).
+  bool termPageOpen = false;
+
+  void openTermPage() {
+    termPageOpen = true;
+    notifyListeners();
+  }
+
+  void closeTermPage() {
+    termPageOpen = false;
+    notifyListeners();
+  }
+
   /// Practice started from a topic page: limits the questions to that topic.
   int? practiceTopicId;
   String? practiceTopicName;
@@ -129,6 +142,7 @@ class AppState extends ChangeNotifier {
     nav = index;
     moduleEditorId = null;
     topicPageId = null;
+    termPageOpen = false;
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
@@ -232,6 +246,7 @@ class AppState extends ChangeNotifier {
   }
 
   bool get inEditor =>
+      termPageOpen ||
       moduleEditorId != null ||
       topicPageId != null ||
       questionEditorId != null ||

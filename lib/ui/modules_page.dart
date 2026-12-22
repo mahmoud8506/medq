@@ -1,14 +1,9 @@
-import 'dart:typed_data';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
-import '../material_store.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
-import 'material_viewer.dart';
 import 'widgets.dart';
 
 class ModulesPage extends StatefulWidget {
@@ -22,7 +17,6 @@ class _ModulesPageState extends State<ModulesPage> {
   List<Module>? modules;
   final _search = TextEditingController();
   int _tick = 0;
-  List<Map<String, Object?>> termFiles = const [];
 
   @override
   void initState() {
@@ -48,108 +42,7 @@ class _ModulesPageState extends State<ModulesPage> {
 
   Future<void> _load() async {
     final list = await Dao.modules_(query: _search.text);
-    final termId = AppState.I.currentTermId;
-    final files = termId == null ? const <Map<String, Object?>>[] : await Dao.termFiles(termId);
-    if (mounted) {
-      setState(() {
-        modules = list;
-        termFiles = files;
-      });
-    }
-  }
-
-  /// The course specification and other files that belong to the term itself.
-  Future<void> _uploadTermFile() async {
-    final termId = AppState.I.currentTermId;
-    if (termId == null) return;
-    final picked = await FilePicker.pickFiles(type: FileType.any);
-    for (final f in picked) {
-      final Uint8List bytes = await f.readAsBytes();
-      if (bytes.isEmpty) continue;
-      final path = await storeMaterialFile(f.name, bytes,
-          moduleName: AppState.I.currentTerm?.name ?? 'Term', topicName: 'Course specification');
-      await Dao.addTermFile(
-        termId: termId,
-        title: f.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
-        filename: f.name,
-        mimeType: 'application/pdf',
-        bytes: bytes,
-        filePath: path,
-      );
-    }
-    await _load();
-  }
-
-  Future<void> _openTermFile(Map<String, Object?> f) async {
-    final bytes = await Dao.termFileBytes(f['id'] as int);
-    if (!mounted) return;
-    if (bytes != null && bytes.isNotEmpty) {
-      await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => MaterialViewerPage(
-          title: '${f['title'] ?? 'File'}',
-          filename: f['filename'] as String?,
-          mimeType: (f['mime_type'] as String?) ?? 'application/pdf',
-          bytes: Uint8List.fromList(bytes),
-        ),
-      ));
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This file is not stored inside the app.')));
-  }
-
-  Widget _termFilesCard() {
-    final term = AppState.I.currentTerm;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: AppCard(
-        title: 'Course specification',
-        subtitle: term == null ? 'Files for the active term' : 'Files for ${term.name}',
-        trailing: TextButton.icon(
-          onPressed: _uploadTermFile,
-          icon: const Icon(Icons.upload_file, size: 15),
-          label: const Text('Upload'),
-        ),
-        child: termFiles.isEmpty
-            ? const Text(
-                'Attach the course specification and any term-level document here; it stays with this term.',
-                style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
-              )
-            : Column(
-                children: [
-                  for (final f in termFiles)
-                    InkWell(
-                      onTap: () => _openTermFile(f),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.description_outlined, size: 16, color: T.indigo),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                '${f['filename'] ?? f['title']}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12.5, color: T.ink),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Remove',
-                              onPressed: () async {
-                                await Dao.deleteTermFile(f['id'] as int);
-                                await _load();
-                              },
-                              icon: const Icon(Icons.close, size: 15, color: T.muted),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-      ),
-    );
+    if (mounted) setState(() => modules = list);
   }
 
   @override
@@ -173,6 +66,11 @@ class _ModulesPageState extends State<ModulesPage> {
                   onChanged: (_) => _load(),
                 ),
               ),
+              OutlinedButton.icon(
+                onPressed: () => AppState.I.openTermPage(),
+                icon: const Icon(Icons.calendar_month_outlined, size: 17),
+                label: const Text('Term page'),
+              ),
               if (AppState.I.canEdit)
                 FilledButton.icon(
                   onPressed: () => AppState.I.newModule(),
@@ -181,7 +79,6 @@ class _ModulesPageState extends State<ModulesPage> {
                 ),
             ],
           ),
-          _termFilesCard(),
           if (list == null)
             const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: CircularProgressIndicator()))
           else if (list.isEmpty)

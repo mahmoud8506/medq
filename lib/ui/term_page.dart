@@ -1,0 +1,519 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../material_store.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'material_viewer.dart';
+import 'widgets.dart';
+
+const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// The term page: everything that belongs to one term in one place, with the
+/// teaching schedule laid out week by week and edited from here.
+class TermPage extends StatefulWidget {
+  const TermPage({super.key});
+
+  @override
+  State<TermPage> createState() => _TermPageState();
+}
+
+class _TermPageState extends State<TermPage> {
+  Map<String, String> header = const {};
+  List<Map<String, Object?>> files = const [];
+  List<StudySession> sessions = const [];
+  List<ExamDay> examDays = const [];
+  int? planId;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) {
+      if (mounted) setState(() => loading = false);
+      return;
+    }
+    final h = await Dao.termHeader(termId);
+    final f = await Dao.termFiles(termId);
+    final plans = await Dao.studyPlans();
+    int? plan = plans.isEmpty ? null : plans.first.id;
+    if (plan == null) {
+      plan = await Dao.createStudyPlan('${AppState.I.currentTerm?.name ?? 'Term'} timetable');
+      AppState.I.refresh();
+    }
+    final s = await Dao.studySessions(plan);
+    final days = await Dao.examDays();
+    if (!mounted) return;
+    setState(() {
+      header = h;
+      files = f;
+      planId = plan;
+      sessions = s;
+      examDays = days;
+      loading = false;
+    });
+  }
+
+  DateTime? get _start => DateTime.tryParse(header['start_date'] ?? '');
+
+  String _d(DateTime d) => '${d.day}/${d.month}';
+
+  String _iso(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  // ------------------------------------------------------------- course spec
+
+  Future<void> _uploadSpec() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) return;
+    final picked = await FilePicker.pickFiles(type: FileType.any);
+    for (final f in picked) {
+      final Uint8List bytes = await f.readAsBytes();
+      if (bytes.isEmpty) continue;
+      final path = await storeMaterialFile(f.name, bytes,
+          moduleName: AppState.I.currentTerm?.name ?? 'Term', topicName: 'Course specification');
+      await Dao.addTermFile(
+        termId: termId,
+        title: f.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
+        filename: f.name,
+        mimeType: 'application/pdf',
+        bytes: bytes,
+        filePath: path,
+      );
+    }
+    await _load();
+  }
+
+  Future<void> _openSpec(Map<String, Object?> f) async {
+    final bytes = await Dao.termFileBytes(f['id'] as int);
+    if (!mounted) return;
+    if (bytes != null && bytes.isNotEmpty) {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => MaterialViewerPage(
+          title: '${f['title'] ?? 'File'}',
+          filename: f['filename'] as String?,
+          mimeType: (f['mime_type'] as String?) ?? 'application/pdf',
+          bytes: Uint8List.fromList(bytes),
+        ),
+      ));
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This file is not stored inside the app.')));
+  }
+
+  Widget _specCard() {
+    return AppCard(
+      title: 'Course specification',
+      subtitle: 'Files that belong to this term',
+      trailing: TextButton.icon(
+        onPressed: _uploadSpec,
+        icon: const Icon(Icons.upload_file, size: 15),
+        label: const Text('Upload'),
+      ),
+      child: files.isEmpty
+          ? const Text('Attach the course specification and any term-level document here.',
+              style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5))
+          : Column(
+              children: [
+                for (final f in files)
+                  InkWell(
+                    onTap: () => _openSpec(f),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.description_outlined, size: 16, color: T.indigo),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text('${f['filename'] ?? f['title']}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12.5, color: T.ink)),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove',
+                            onPressed: () async {
+                              await Dao.deleteTermFile(f['id'] as int);
+                              await _load();
+                            },
+                            icon: const Icon(Icons.close, size: 15, color: T.muted),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  // --------------------------------------------------------------- schedule
+
+  Future<void> _addSession(DateTime weekStart) async {
+    final plan = planId;
+    if (plan == null) return;
+    final topic = TextEditingController();
+    final place = TextEditingController();
+    final start = TextEditingController(text: '10:00');
+    final end = TextEditingController(text: '11:00');
+    var date = weekStart;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Session'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: topic,
+                    autofocus: true,
+                    decoration: const InputDecoration(labelText: 'Topic', hintText: 'e.g. Antenatal care lecture'),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: start,
+                          decoration: const InputDecoration(labelText: 'From', hintText: '10:00'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: end,
+                          decoration: const InputDecoration(labelText: 'To', hintText: '11:00'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(controller: place, decoration: const InputDecoration(labelText: 'Place (optional)')),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Text('Day', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: date,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2040),
+                          );
+                          if (picked != null) setLocal(() => date = picked);
+                        },
+                        icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                        label: Text('${_dayNames[date.weekday - 1]} ${_d(date)}'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add session')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    if (topic.text.trim().isEmpty) return;
+    await Dao.saveStudySession(StudySession(
+      id: 0,
+      planId: plan,
+      weekday: date.weekday,
+      start: start.text.trim(),
+      end: end.text.trim(),
+      topic: topic.text.trim(),
+      place: place.text.trim().isEmpty ? null : place.text.trim(),
+      date: _iso(date),
+    ));
+    await _load();
+  }
+
+  Future<void> _deleteSession(StudySession s) async {
+    await Dao.deleteStudySession(s.id);
+    await _load();
+  }
+
+  List<StudySession> _sessionsIn(DateTime weekStart) {
+    final weekEnd = weekStart.add(const Duration(days: 6));
+    final out = <StudySession>[];
+    for (final s in sessions) {
+      final d = s.date == null ? null : DateTime.tryParse(s.date!);
+      if (d != null) {
+        if (!d.isBefore(DateTime(weekStart.year, weekStart.month, weekStart.day)) &&
+            !d.isAfter(DateTime(weekEnd.year, weekEnd.month, weekEnd.day, 23, 59))) {
+          out.add(s);
+        }
+      } else {
+        out.add(s);
+      }
+    }
+    return out;
+  }
+
+  DateTime _sessionDate(StudySession s, DateTime weekStart) {
+    final d = s.date == null ? null : DateTime.tryParse(s.date!);
+    if (d != null) return d;
+    final offset = (s.weekday - weekStart.weekday) % 7;
+    return weekStart.add(Duration(days: offset));
+  }
+
+  Widget _schedule() {
+    final start = _start;
+    if (start == null) {
+      return AppCard(
+        title: 'Teaching schedule',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Set the term start date in Term settings, and the schedule appears here week by week.',
+              style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(onPressed: _editTerm, child: const Text('Term settings')),
+          ],
+        ),
+      );
+    }
+    final lastExam = examDays.isEmpty
+        ? null
+        : examDays.map((e) => e.day).whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    var weeks = 16;
+    if (lastExam != null) {
+      final span = lastExam.difference(start).inDays;
+      weeks = (span / 7).ceil() + 1;
+      if (weeks < 4) weeks = 4;
+      if (weeks > 40) weeks = 40;
+    }
+    final cards = <Widget>[];
+    for (var w = 1; w <= weeks; w++) {
+      final weekStart = start.add(Duration(days: (w - 1) * 7));
+      final weekEnd = weekStart.add(const Duration(days: 6));
+      final inWeek = _sessionsIn(weekStart)..sort((a, b) => _sessionDate(a, weekStart).compareTo(_sessionDate(b, weekStart)));
+      final exams = examDays.where((e) {
+        final d = e.day;
+        return d != null &&
+            !d.isBefore(DateTime(weekStart.year, weekStart.month, weekStart.day)) &&
+            !d.isAfter(DateTime(weekEnd.year, weekEnd.month, weekEnd.day, 23, 59));
+      }).toList();
+      cards.add(Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: AppCard(
+          title: 'Week $w',
+          subtitle: '${_d(weekStart)} - ${weekEnd.day}/${_months[weekEnd.month - 1]}',
+          trailing: TextButton.icon(
+            onPressed: () => _addSession(weekStart),
+            icon: const Icon(Icons.add, size: 15),
+            label: const Text('Session'),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (inWeek.isEmpty && exams.isEmpty)
+                const Text('Nothing planned', style: TextStyle(fontSize: 12, color: T.faint)),
+              for (final s in inWeek)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.schedule, size: 14, color: T.indigo),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${_dayNames[_sessionDate(s, weekStart).weekday - 1].substring(0, 3)} ${_d(_sessionDate(s, weekStart))} · ${s.start}-${s.end} · ${s.topic}${(s.place ?? '').isEmpty ? '' : ' · ${s.place}'}',
+                          style: const TextStyle(fontSize: 12.5, color: T.ink),
+                        ),
+                      ),
+                      if (s.date != null)
+                        IconButton(
+                          tooltip: 'Remove',
+                          onPressed: () => _deleteSession(s),
+                          icon: const Icon(Icons.close, size: 14, color: T.faint),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                    ],
+                  ),
+                ),
+              for (final e in exams)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(e.isMock ? Icons.assignment_outlined : Icons.event_note_outlined,
+                          size: 14, color: e.isMock ? T.amber : T.red),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('${e.isMock ? 'Mock exam' : 'Exam'} · ${e.title}',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ));
+    }
+    return AppCard(
+      title: 'Teaching schedule',
+      subtitle: 'The term week by week, with its sessions and exam days',
+      child: Column(children: cards),
+    );
+  }
+
+  // ---------------------------------------------------------- term settings
+
+  Future<void> _editTerm() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) return;
+    final name = TextEditingController(text: AppState.I.currentTerm?.name ?? '');
+    final university = TextEditingController(text: header['university'] ?? '');
+    final faculty = TextEditingController(text: header['faculty'] ?? '');
+    final department = TextEditingController(text: header['department'] ?? '');
+    final year = TextEditingController(text: header['year'] ?? '');
+    final code = TextEditingController(text: header['code'] ?? '');
+    var startDate = _start ?? DateTime.now();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Term settings'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(controller: name, decoration: const InputDecoration(labelText: 'Term name')),
+                  const SizedBox(height: 12),
+                  TextField(controller: university, decoration: const InputDecoration(labelText: 'University')),
+                  const SizedBox(height: 12),
+                  TextField(controller: faculty, decoration: const InputDecoration(labelText: 'Faculty')),
+                  const SizedBox(height: 12),
+                  TextField(controller: department, decoration: const InputDecoration(labelText: 'Department')),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(child: TextField(controller: year, decoration: const InputDecoration(labelText: 'Year'))),
+                      const SizedBox(width: 12),
+                      Expanded(child: TextField(controller: code, decoration: const InputDecoration(labelText: 'Term code'))),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Text('Term starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: startDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2040),
+                          );
+                          if (picked != null) setLocal(() => startDate = picked);
+                        },
+                        icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                        label: Text(_iso(startDate)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    if (name.text.trim().isNotEmpty) await Dao.renameTerm(termId, name.text.trim());
+    await Dao.setTermHeader(termId,
+        university: university.text.trim(),
+        faculty: faculty.text.trim(),
+        department: department.text.trim(),
+        year: year.text.trim(),
+        code: code.text.trim());
+    await Dao.setTermStart(termId, _iso(startDate));
+    await AppState.I.loadTerms();
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final term = AppState.I.currentTerm;
+    if (loading) return const Center(child: CircularProgressIndicator());
+    if (term == null) {
+      return Center(
+        child: EmptyState(
+          icon: Icons.calendar_month_outlined,
+          title: 'No term yet',
+          message: 'Create a term first, then its schedule and files live here.',
+          action: OutlinedButton(onPressed: () => AppState.I.go(1), child: const Text('Back to modules')),
+        ),
+      );
+    }
+    final subtitle = [
+      if ((header['university'] ?? '').isNotEmpty) header['university']!,
+      if ((header['faculty'] ?? '').isNotEmpty) header['faculty']!,
+      if ((header['department'] ?? '').isNotEmpty) header['department']!,
+      if ((header['year'] ?? '').isNotEmpty) 'Year ${header['year']}',
+      if ((header['code'] ?? '').isNotEmpty) 'Term ${header['code']}',
+    ].join(' · ');
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => AppState.I.closeTermPage(),
+              icon: const Icon(Icons.arrow_back, size: 16),
+              label: const Text('Modules'),
+            ),
+          ),
+          PageHeader(
+            title: term.name,
+            subtitle: subtitle.isEmpty ? 'Term page' : subtitle,
+            actions: [
+              OutlinedButton.icon(
+                onPressed: _editTerm,
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Term settings'),
+              ),
+            ],
+          ),
+          _specCard(),
+          const SizedBox(height: 16),
+          _schedule(),
+        ],
+      ),
+    );
+  }
+}

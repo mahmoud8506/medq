@@ -99,6 +99,7 @@ class Db {
       'ALTER TABLE terms ADD COLUMN year TEXT',
       'ALTER TABLE terms ADD COLUMN code TEXT',
       'ALTER TABLE terms ADD COLUMN start_date TEXT',
+      'ALTER TABLE study_sessions ADD COLUMN date TEXT',
     ]) {
       try {
         await b.execute(ddl);
@@ -339,6 +340,7 @@ class Db {
       university TEXT,
       module_id INTEGER REFERENCES modules(id) ON DELETE SET NULL,
       done INTEGER NOT NULL DEFAULT 0,
+      date TEXT,
       created_at TEXT NOT NULL
     )''',
     '''CREATE TABLE IF NOT EXISTS trash(

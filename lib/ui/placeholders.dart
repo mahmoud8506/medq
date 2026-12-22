@@ -512,3 +512,65 @@ class _TrashListState extends State<TrashList> {
     );
   }
 }
+
+
+/// Everything that does not fit in the phone's bottom bar.
+class MorePage extends StatelessWidget {
+  const MorePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <(IconData, String, String, int)>[
+      (Icons.description_outlined, 'Exams', 'Build papers, forms and blueprints', 4),
+      (Icons.calendar_month_outlined, 'Study plan', 'The term week by week, sessions and exam days', 10),
+      (Icons.swap_horiz_rounded, 'Import & Export', 'Excel in and out, and the backup', 5),
+      (Icons.folder_outlined, 'Materials', 'Every file stored in the app', 6),
+      (Icons.settings_outlined, 'Settings', 'Database, trash, backup, accounts', 7),
+      if (AppState.I.isAdmin) (Icons.people_outline_rounded, 'Users & roles', 'Who can edit and who can only read', 8),
+      if (AppState.I.isAdmin) (Icons.groups_outlined, 'Groups', 'Student groups', 9),
+    ];
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const PageHeader(title: 'More', subtitle: 'Everything else in MedQ'),
+          AppCard(
+            child: Column(
+              children: [
+                for (final it in items)
+                  InkWell(
+                    onTap: () => AppState.I.go(it.$4),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+                            child: Icon(it.$1, size: 18, color: T.indigo),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(it.$2, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: T.ink)),
+                                Text(it.$3, style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, size: 18, color: T.faint),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
