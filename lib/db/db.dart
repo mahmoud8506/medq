@@ -156,6 +156,17 @@ class Db {
       year TEXT,
       code TEXT
     )''',
+    '''CREATE TABLE IF NOT EXISTS term_files(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term_id INTEGER,
+      title TEXT NOT NULL,
+      filename TEXT,
+      mime_type TEXT,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      data BLOB,
+      file_path TEXT,
+      created_at TEXT NOT NULL
+    )''',
     '''CREATE TABLE IF NOT EXISTS modules(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT NOT NULL,

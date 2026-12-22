@@ -436,6 +436,14 @@ class Dao {
         await db.insert('study_sessions', copy);
       }
     }
+    final termFileRows = await db.rawQuery('SELECT * FROM term_files WHERE term_id = ?', [sourceId]);
+    for (final f in termFileRows) {
+      final copy = Map<String, Object?>.from(f)
+        ..remove('id')
+        ..['term_id'] = newId
+        ..['created_at'] = DateTime.now().toIso8601String();
+      await db.insert('term_files', copy);
+    }
     final days = await db.rawQuery('SELECT * FROM exam_days WHERE term_id = ?', [sourceId]);
     for (final d in days) {
       await db.insert('exam_days', {
@@ -816,6 +824,48 @@ class Dao {
     final b = await _db;
     await b.delete('study_sessions', where: 'plan_id = ?', whereArgs: [id]);
     await b.delete('study_plans', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ------------------------------------------------------ course specification
+
+  /// Files attached to a term itself (the course specification and friends).
+  static Future<List<Map<String, Object?>>> termFiles(int termId) async {
+    final b = await _db;
+    return b.select('term_files', where: 'term_id = ?', whereArgs: [termId], orderBy: 'id DESC');
+  }
+
+  static Future<int> addTermFile({
+    required int termId,
+    required String title,
+    String? filename,
+    String? mimeType,
+    List<int> bytes = const [],
+    String? filePath,
+  }) async {
+    final b = await _db;
+    return b.insert('term_files', {
+      'term_id': termId,
+      'title': title,
+      'filename': filename,
+      'mime_type': mimeType,
+      'size_bytes': bytes.length,
+      'data': bytes.isEmpty ? null : bytes,
+      'file_path': filePath,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  static Future<List<int>?> termFileBytes(int id) async {
+    final b = await _db;
+    final rows = await b.select('term_files', columns: ['data'], where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return null;
+    final data = rows.first['data'];
+    return data is List<int> ? data : null;
+  }
+
+  static Future<void> deleteTermFile(int id) async {
+    final b = await _db;
+    await b.delete('term_files', where: 'id = ?', whereArgs: [id]);
   }
 
   // ------------------------------------------------------------- settings
