@@ -254,7 +254,10 @@ class _SimulationPageState extends State<SimulationPage> {
   int count = 10;
   int minutes = 20;
   String difficulty = 'all';
+  String typeFilter = 'auto';
   int available = 0;
+  List<Module> modules = [];
+  final Set<int> pickedModules = {};
 
   List<Question> questions = [];
   final Map<int, int> answers = {};
@@ -278,7 +281,11 @@ class _SimulationPageState extends State<SimulationPage> {
   }
 
   Future<void> _loadAvailable() async {
-    final n = await Dao.countQuestions(difficulty: difficulty == 'all' ? null : difficulty);
+    modules = await Dao.modules_();
+    final n = await Dao.countQuestions(
+      moduleIds: pickedModules.toList(),
+      difficulty: difficulty == 'all' ? null : difficulty,
+    );
     if (mounted) {
       setState(() {
         available = n;
@@ -290,11 +297,15 @@ class _SimulationPageState extends State<SimulationPage> {
   Future<void> _start() async {
     setState(() => loading = true);
     final pool = await Dao.randomQuestions(
-      moduleIds: const [],
+      moduleIds: pickedModules.toList(),
       count: count * 4,
       difficulty: difficulty == 'all' ? null : difficulty,
     );
-    final picked = pool.where((q) => _autoTypes.contains(q.type) && q.options.isNotEmpty).take(count).toList();
+    final picked = pool
+        .where((q) => _autoTypes.contains(q.type) && q.options.isNotEmpty)
+        .where((q) => typeFilter == 'auto' || q.type == typeFilter)
+        .take(count)
+        .toList();
     if (picked.isEmpty) {
       if (mounted) {
         setState(() => loading = false);
@@ -404,6 +415,44 @@ class _SimulationPageState extends State<SimulationPage> {
                       label: Text('$m min'),
                       selected: minutes == m,
                       onSelected: (_) => setState(() => minutes = m),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Modules', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final m in modules)
+                    FilterChip(
+                      label: Text(m.name, style: const TextStyle(fontSize: 11.5)),
+                      selected: pickedModules.contains(m.id),
+                      onSelected: (v) {
+                        setState(() {
+                          if (v) {
+                            pickedModules.add(m.id);
+                          } else {
+                            pickedModules.remove(m.id);
+                          }
+                        });
+                        _loadAvailable();
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Question type', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final t in const [('auto', 'Any auto-marked'), ('mcq', 'MCQ'), ('mr', 'MR'), ('tf', 'True/False')])
+                    ChoiceChip(
+                      label: Text(t.$2),
+                      selected: typeFilter == t.$1,
+                      onSelected: (_) => setState(() => typeFilter = t.$1),
                     ),
                 ],
               ),
