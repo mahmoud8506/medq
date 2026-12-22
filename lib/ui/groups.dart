@@ -182,8 +182,8 @@ class _GroupsPageState extends State<GroupsPage> {
 Future<bool> showAssignDialog(BuildContext context, ExamRow exam) async {
   final users = await AuthService.users();
   final groups = await Dao.groups();
-  int? userId;
-  int? groupId;
+  int? userId = users.isEmpty ? null : users.first.id;
+  int? groupId = groups.isEmpty ? null : (groups.first['id'] as num).toInt();
   bool toGroup = groups.isNotEmpty;
   final attempts = TextEditingController(text: '1');
   String? deadline;

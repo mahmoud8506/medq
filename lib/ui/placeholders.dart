@@ -19,6 +19,7 @@ class ExamsPage extends StatefulWidget {
 
 class _ExamsPageState extends State<ExamsPage> {
   int tick = 0;
+  int assignTick = 0;
 
   @override
   void initState() {
@@ -89,7 +90,7 @@ class _ExamsPageState extends State<ExamsPage> {
                                   TextButton.icon(
                                     onPressed: () async {
                                       final ok = await showAssignDialog(context, e);
-                                      if (ok && mounted) setState(() {});
+                                      if (ok && mounted) setState(() => assignTick++);
                                     },
                                     icon: const Icon(Icons.send_outlined, size: 15),
                                     label: const Text('Assign'),
@@ -112,7 +113,7 @@ class _ExamsPageState extends State<ExamsPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  AssignmentsCard(key: ValueKey('assignments-$tick')),
+                  AssignmentsCard(key: ValueKey('assignments-$tick-$assignTick')),
                 ],
               );
             },
