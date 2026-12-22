@@ -72,55 +72,7 @@ class _ExamsPageState extends State<ExamsPage> {
                     subtitle: '${list.length} exams',
                     child: Column(
                       children: [
-                        for (final e in list)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 30,
-                                  height: 30,
-                                  decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(8)),
-                                  child: const Icon(Icons.description_outlined, size: 15, color: T.indigo),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(e.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
-                                      Text('${e.code ?? ''} · ${e.questionCount} questions · ${e.durationMin} min',
-                                          style: const TextStyle(fontSize: 10.5, color: T.muted)),
-                                    ],
-                                  ),
-                                ),
-                                Pill(e.status == 'published' ? 'Published' : 'Draft',
-                                    color: e.status == 'published' ? T.green : T.amber,
-                                    bg: e.status == 'published' ? T.greenSoft : T.amberSoft),
-                                const SizedBox(width: 8),
-                                TextButton.icon(
-                                  onPressed: () => AppState.I.openPaper(e.id),
-                                  icon: const Icon(Icons.description_outlined, size: 15),
-                                  label: const Text('Paper'),
-                                ),
-                                if (AppState.I.canEdit)
-                                  TextButton.icon(
-                                    onPressed: () => AppState.I.openExam(e.id),
-                                    icon: const Icon(Icons.edit_outlined, size: 15),
-                                    label: const Text('Edit'),
-                                  ),
-                                if (AppState.I.canEdit)
-                                  TextButton.icon(
-                                    onPressed: () async {
-                                      final ok = await showAssignDialog(context, e);
-                                      if (ok && mounted) setState(() => assignTick++);
-                                    },
-                                    icon: const Icon(Icons.send_outlined, size: 15),
-                                    label: const Text('Assign'),
-                                  ),
-                              ],
-                            ),
-                          ),
+                        for (final e in list) _examTile(e),
                         if (list.isEmpty)
                           const EmptyState(
                             icon: Icons.description_outlined,
@@ -142,6 +94,74 @@ class _ExamsPageState extends State<ExamsPage> {
             },
           ),
         ],
+      ),
+    );
+  }
+
+  /// One exam row: side by side on a wide screen, stacked on a phone.
+  Widget _examTile(ExamRow e) {
+    final info = Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(8)),
+          child: const Icon(Icons.description_outlined, size: 15, color: T.indigo),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(e.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+              Text('${e.code ?? ''} · ${e.questionCount} questions · ${e.durationMin} min',
+                  style: const TextStyle(fontSize: 10.5, color: T.muted)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Pill(e.status == 'published' ? 'Published' : 'Draft',
+            color: e.status == 'published' ? T.green : T.amber,
+            bg: e.status == 'published' ? T.greenSoft : T.amberSoft),
+      ],
+    );
+    final actions = Wrap(
+      spacing: 2,
+      children: [
+        TextButton.icon(
+          onPressed: () => AppState.I.openPaper(e.id),
+          icon: const Icon(Icons.description_outlined, size: 15),
+          label: const Text('Paper'),
+        ),
+        if (AppState.I.canEdit)
+          TextButton.icon(
+            onPressed: () => AppState.I.openExam(e.id),
+            icon: const Icon(Icons.edit_outlined, size: 15),
+            label: const Text('Edit'),
+          ),
+        if (AppState.I.canEdit)
+          TextButton.icon(
+            onPressed: () async {
+              final ok = await showAssignDialog(context, e);
+              if (ok && mounted) setState(() => assignTick++);
+            },
+            icon: const Icon(Icons.send_outlined, size: 15),
+            label: const Text('Assign'),
+          ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          if (c.maxWidth < 620) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [info, Align(alignment: Alignment.centerRight, child: actions)],
+            );
+          }
+          return Row(children: [Expanded(child: info), actions]);
+        },
       ),
     );
   }
