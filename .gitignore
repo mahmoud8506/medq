@@ -14,3 +14,4 @@ web/sqflite_sw.js
 build/
 .dart_tool/
 dist/MedQ.exe
+dist/medq-web.zip
