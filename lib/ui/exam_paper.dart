@@ -99,22 +99,21 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     final doc = PdfDoc(title: '${exam?.title ?? 'Exam'} - answers');
     doc.text(_university, size: 11);
     doc.text(_faculty, size: 11);
-    doc.space(6);
-    doc.heading('${exam?.title ?? 'Exam'} - answers', size: 16);
-    doc.text('${exam?.code ?? ''} - answer key');
-    doc.space(10);
+    doc.space(4);
+    doc.heading('${exam?.title ?? 'Exam'} - answer key', size: 15);
+    doc.text('${exam?.code ?? ''} - ${questions.length} questions');
+    doc.space(8);
+    final rows = <List<String>>[];
     for (var i = 0; i < questions.length; i++) {
       final q = questions[i];
-      final correct = q.options.where((o) => o.isCorrect).map((o) => o.label).join(', ');
-      doc.text('Q${i + 1}: ${correct.isEmpty ? (q.modelAnswer ?? 'See model answer') : correct}');
-      if (q.options.isNotEmpty) {
-        for (final o in q.options.where((o) => o.isCorrect)) {
-          doc.text('     ${o.text}', size: 10);
-        }
-      }
-      if ((q.explanation ?? '').trim().isNotEmpty) doc.text('     Why: ${q.explanation}', size: 10);
-      doc.space(4);
+      final correct = q.options.where((o) => o.isCorrect).map((o) => '${o.label}. ${o.text}').join('  |  ');
+      rows.add([
+        'Q${i + 1}',
+        correct.isEmpty ? (q.modelAnswer ?? 'See model answer') : correct,
+        q.hasExplanation ? q.explanation! : '',
+      ]);
     }
+    doc.table(['#', 'Correct answer', 'Why'], rows, flex: const [1, 5, 6]);
     final saved = await saveBytes('MedQ answers ${exam?.code ?? widget.examId}.pdf', await doc.build());
     if (mounted) setState(() => message = 'Answers saved to $saved');
   }

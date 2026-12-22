@@ -15,7 +15,13 @@ import 'package:xml/xml.dart';
 class XlsxSheet {
   final String name;
   final List<List<Object?>> rows;
-  XlsxSheet(this.name, this.rows);
+
+  /// Rows drawn with the copper header style (white bold on copper).
+  final Set<int> headerRows;
+
+  /// Alternate row shading, so long tables stay readable.
+  final bool zebra;
+  XlsxSheet(this.name, this.rows, {this.headerRows = const {}, this.zebra = false});
 }
 
 String _esc(String s) => s
@@ -46,11 +52,31 @@ int colIndex(String ref) {
   return n - 1;
 }
 
-String _sheetXml(List<List<Object?>> rows) {
+String _sheetXml(List<List<Object?>> rows, {Set<int> headerRows = const {}, bool zebra = false}) {
+  final widths = <int>[];
+  for (final row in rows) {
+    for (var c = 0; c < row.length; c++) {
+      final len = (row[c]?.toString() ?? '').length + 2;
+      while (widths.length <= c) {
+        widths.add(10);
+      }
+      if (len > widths[c]) widths[c] = len;
+    }
+  }
+  for (var c = 0; c < widths.length; c++) {
+    if (widths[c] > 46) widths[c] = 46;
+  }
   final b = StringBuffer()
     ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
-    ..write('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">')
-    ..write('<sheetData>');
+    ..write('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+  if (widths.isNotEmpty) {
+    b.write('<cols>');
+    for (var c = 0; c < widths.length; c++) {
+      b.write('<col min="${c + 1}" max="${c + 1}" width="${widths[c]}" customWidth="1"/>');
+    }
+    b.write('</cols>');
+  }
+  b.write('<sheetData>');
   for (var r = 0; r < rows.length; r++) {
     b.write('<row r="${r + 1}">');
     final row = rows[r];
@@ -58,12 +84,13 @@ String _sheetXml(List<List<Object?>> rows) {
       final v = row[c];
       if (v == null) continue;
       final ref = '${colName(c)}${r + 1}';
+      final style = headerRows.contains(r) ? ' s="1"' : (zebra && r.isOdd ? ' s="2"' : '');
       if (v is num) {
-        b.write('<c r="$ref"><v>$v</v></c>');
+        b.write('<c r="$ref"$style><v>$v</v></c>');
       } else {
         final text = v.toString();
         if (text.isEmpty) continue;
-        b.write('<c r="$ref" t="inlineStr"><is><t xml:space="preserve">${_esc(text)}</t></is></c>');
+        b.write('<c r="$ref"$style t="inlineStr"><is><t xml:space="preserve">${_esc(text)}</t></is></c>');
       }
     }
     b.write('</row>');
@@ -99,14 +126,27 @@ Uint8List buildXlsx(List<XlsxSheet> sheets) {
       '</Relationships>';
   files['xl/styles.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-      '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
-      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+      '<fonts count="2">'
+      '<font><sz val="11"/><name val="Calibri"/></font>'
+      '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+      '</fonts>'
+      '<fills count="4">'
+      '<fill><patternFill patternType="none"/></fill>'
+      '<fill><patternFill patternType="gray125"/></fill>'
+      '<fill><patternFill patternType="solid"><fgColor rgb="FF8C5A2B"/><bgColor indexed="64"/></patternFill></fill>'
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFFBF5EC"/><bgColor indexed="64"/></patternFill></fill>'
+      '</fills>'
       '<borders count="1"><border/></borders>'
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-      '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>'
+      '<cellXfs count="3">'
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+      '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+      '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
+      '</cellXfs>'
       '</styleSheet>';
   for (var i = 0; i < sheets.length; i++) {
-    files['xl/worksheets/sheet${i + 1}.xml'] = _sheetXml(sheets[i].rows);
+    files['xl/worksheets/sheet${i + 1}.xml'] =
+        _sheetXml(sheets[i].rows, headerRows: sheets[i].headerRows, zebra: sheets[i].zebra);
   }
 
   final archive = Archive();

@@ -19,6 +19,8 @@ class BlueprintPage extends StatefulWidget {
   State<BlueprintPage> createState() => _BlueprintPageState();
 }
 
+const _university = 'Mansoura University';
+
 class _Dist {
   final String label;
   int count = 0;
@@ -75,35 +77,41 @@ class _BlueprintPageState extends State<BlueprintPage> {
   double get totalMarks => questions.fold(0.0, (s, q) => s + q.marks);
 
   Future<void> _export() async {
-    final rows = <List<Object?>>[
-      ['Exam', exam?.title ?? ''],
-      ['Code', exam?.code ?? ''],
-      ['Questions', questions.length],
-      ['Total marks', totalMarks],
-      ['Duration (min)', exam?.durationMin ?? 0],
-      [],
-    ];
+    final rows = <List<Object?>>[];
+    final headerRows = <int>{};
+
     void section(String title, Map<String, _Dist> data) {
+      if (data.isEmpty) return;
       rows.add([title]);
-      rows.add(['Name', 'Questions', '% of questions', 'Marks', '% of marks']);
+      headerRows.add(rows.length - 1);
+      rows.add(['Item', 'Questions', 'Marks', '% of questions', '% of marks']);
+      headerRows.add(rows.length - 1);
       for (final d in data.values) {
         rows.add([
           d.label,
           d.count,
-          questions.isEmpty ? 0 : (d.count * 100 / questions.length).round(),
           d.marks,
+          questions.isEmpty ? 0 : (d.count * 100 / questions.length).round(),
           totalMarks == 0 ? 0 : (d.marks * 100 / totalMarks).round(),
         ]);
       }
       rows.add([]);
     }
 
+    rows.add(['Exam', exam?.title ?? '']);
+    headerRows.add(0);
+    rows.add(['Code', exam?.code ?? '']);
+    rows.add(['Questions', questions.length]);
+    rows.add(['Total marks', totalMarks]);
+    rows.add(['Duration (min)', exam?.durationMin ?? 0]);
+    rows.add([]);
+
     section('By module', byModule);
     section('By topic', byTopic);
     section('By question type', byType);
     section('By difficulty', byDifficulty);
 
-    final bytes = buildXlsx([XlsxSheet('Blueprint', rows)]);
+    final bytes = buildXlsx([XlsxSheet('Blueprint', rows, headerRows: headerRows, zebra: true)]);
     final name = 'MedQ blueprint ${exam?.code ?? exam?.title ?? widget.examId}.xlsx';
     final saved = await saveBytes(name, bytes);
     if (mounted) setState(() => message = 'Blueprint saved to $saved');
@@ -111,24 +119,34 @@ class _BlueprintPageState extends State<BlueprintPage> {
 
   Future<void> _exportPdf() async {
     final doc = PdfDoc(title: 'MedQ blueprint');
+    doc.text(_university, size: 11);
+    doc.text('Faculty of Medicine - Department of Obstetrics and Gynaecology', size: 9);
+    doc.space(4);
     doc.heading(exam?.title ?? 'Exam', size: 16);
     doc.text('${exam?.code ?? ''} - ${questions.length} questions - '
         '${totalMarks.toStringAsFixed(0)} marks - ${exam?.durationMin ?? 0} min');
     doc.space(10);
+
     void section(String title, Map<String, _Dist> data) {
-      doc.heading(title, size: 12);
+      if (data.isEmpty) return;
+      final rows = <List<String>>[];
+      final bars = <double>[];
       for (final d in data.values) {
         final pct = questions.isEmpty ? 0 : (d.count * 100 / questions.length).round();
         final mpct = totalMarks == 0 ? 0 : (d.marks * 100 / totalMarks).round();
-        doc.entry(d.label, '${d.count} questions - ${d.marks.toStringAsFixed(0)} marks - $pct% of questions - $mpct% of marks');
+        rows.add([d.label, '${d.count}', d.marks.toStringAsFixed(0), '$pct%', '$mpct%']);
+        bars.add(questions.isEmpty ? 0 : d.count / questions.length);
       }
-      doc.space(8);
+      doc.heading(title, size: 12);
+      doc.table(['Item', 'Questions', 'Marks', '% of questions', '% of marks'], rows,
+          flex: const [5, 2, 2, 2, 2], bars: bars);
     }
 
     section('By module', byModule);
     section('By topic', byTopic);
     section('By question type', byType);
     section('By difficulty', byDifficulty);
+
     final saved = await saveBytes('MedQ blueprint ${exam?.code ?? widget.examId}.pdf', await doc.build());
     if (mounted) setState(() => message = 'Blueprint saved to $saved');
   }
@@ -192,38 +210,65 @@ class _BlueprintPageState extends State<BlueprintPage> {
   }
 
   Widget _section(String title, Map<String, _Dist> data) {
+    final total = questions.length;
+    Widget head(String text, int flex, {bool right = false}) => Expanded(
+          flex: flex,
+          child: Text(text,
+              textAlign: right ? TextAlign.right : TextAlign.left,
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white)),
+        );
+
+    Widget cellOf(String text, int flex, {bool right = false, bool bold = false}) => Expanded(
+          flex: flex,
+          child: Text(text,
+              textAlign: right ? TextAlign.right : TextAlign.left,
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                  color: bold ? T.ink : T.inkSoft)),
+        );
+
     return AppCard(
       title: title,
       subtitle: '${data.length} rows',
       child: Column(
         children: [
-          for (final d in data.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(color: T.indigo, borderRadius: const BorderRadius.vertical(top: Radius.circular(6))),
+            child: Row(
+              children: [
+                head('Item', 5),
+                head('Questions', 2, right: true),
+                head('Marks', 2, right: true),
+                head('%', 2, right: true),
+                const SizedBox(width: 74),
+              ],
+            ),
+          ),
+          for (var i = 0; i < data.length; i++)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: i.isEven ? const Color(0xFFFBF5EC) : Colors.white,
+                border: Border(bottom: BorderSide(color: T.borderSoft)),
+              ),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(d.label,
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.inkSoft)),
+                  cellOf(data.values.elementAt(i).label, 5, bold: true),
+                  cellOf('${data.values.elementAt(i).count}', 2, right: true),
+                  cellOf(data.values.elementAt(i).marks.toStringAsFixed(0), 2, right: true),
+                  cellOf('${total == 0 ? 0 : (data.values.elementAt(i).count * 100 / total).round()}%', 2, right: true),
+                  SizedBox(
+                    width: 74,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: total == 0 ? 0 : data.values.elementAt(i).count / total,
+                        minHeight: 7,
+                        backgroundColor: const Color(0xFFF1EADE),
+                        valueColor: const AlwaysStoppedAnimation(T.indigo),
                       ),
-                      Text('${d.count} q · ${d.marks.toStringAsFixed(0)} m',
-                          style: const TextStyle(fontSize: 11.5, color: T.muted)),
-                      const SizedBox(width: 8),
-                      Text('${questions.isEmpty ? 0 : (d.count * 100 / questions.length).round()}%',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigoDeep)),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: questions.isEmpty ? 0 : d.count / questions.length,
-                      minHeight: 6,
-                      backgroundColor: const Color(0xFFF1EADE),
-                      valueColor: const AlwaysStoppedAnimation(T.indigo),
                     ),
                   ),
                 ],
