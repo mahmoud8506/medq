@@ -126,6 +126,119 @@ class DraftSubpart {
 class Dao {
   static Future<Backend> get _db async => Db.backend();
 
+  /// The term every screen is scoped to. Null shows every term.
+  static int? activeTermId;
+
+  static Future<List<Term>> terms() async {
+    final db = await _db;
+    final rows = await db.rawQuery('SELECT * FROM terms ORDER BY position ASC, id ASC');
+    return rows
+        .map((r) => Term(
+              id: r['id'] as int,
+              name: (r['name'] ?? '') as String,
+              position: (r['position'] ?? 0) as int,
+            ))
+        .toList();
+  }
+
+  static Future<int> addTerm(String name) async {
+    final db = await _db;
+    final rows = await db.rawQuery('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM terms');
+    final pos = (rows.first['p'] as num).toInt();
+    return db.insert('terms', {
+      'name': name,
+      'position': pos,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  static Future<void> renameTerm(int id, String name) async {
+    final db = await _db;
+    await db.update('terms', {'name': name}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> deleteTerm(int id) async {
+    final db = await _db;
+    final left = await db.rawQuery('SELECT COUNT(*) AS n FROM terms');
+    if (((left.first['n'] as num).toInt()) <= 1) return;
+    final mods = await db.rawQuery('SELECT id FROM modules WHERE term_id = ?', [id]);
+    for (final m in mods) {
+      final mid = m['id'] as int;
+      await db.delete('questions', where: 'module_id = ?', whereArgs: [mid]);
+      await db.delete('topics', where: 'module_id = ?', whereArgs: [mid]);
+      await db.delete('materials', where: 'module_id = ?', whereArgs: [mid]);
+    }
+    await db.delete('modules', where: 'term_id = ?', whereArgs: [id]);
+    await db.delete('questions', where: 'term_id = ?', whereArgs: [id]);
+    await db.delete('exams', where: 'term_id = ?', whereArgs: [id]);
+    await db.delete('terms', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Copies a whole term: its modules, topics, questions, options and
+  /// sub-questions, optionally its exams. The copy is independent afterwards.
+  static Future<int> copyTerm(int sourceId, String name, {bool includeExams = false}) async {
+    final db = await _db;
+    final newId = await addTerm(name);
+    final modules = await db.rawQuery('SELECT * FROM modules WHERE term_id = ? ORDER BY position, id', [sourceId]);
+    final topicMap = <int, int>{};
+    for (final m in modules) {
+      final oldModuleId = m['id'] as int;
+      final newModuleId = await db.insert('modules', {
+        'code': m['code'],
+        'name': m['name'],
+        'description': m['description'],
+        'color': m['color'],
+        'position': m['position'],
+        'folder_name': m['folder_name'],
+        'created_at': DateTime.now().toIso8601String(),
+        'term_id': newId,
+      });
+      final topics = await db.rawQuery('SELECT * FROM topics WHERE module_id = ? ORDER BY position, id', [oldModuleId]);
+      for (final t in topics) {
+        final newTopicId = await db.insert('topics', {
+          'module_id': newModuleId,
+          'name': t['name'],
+          'position': t['position'],
+        });
+        topicMap[t['id'] as int] = newTopicId;
+      }
+      final qs = await db.rawQuery('SELECT * FROM questions WHERE module_id = ? ORDER BY id', [oldModuleId]);
+      for (final q in qs) {
+        final oldQid = q['id'] as int;
+        final copy = Map<String, Object?>.from(q)
+          ..remove('id')
+          ..['module_id'] = newModuleId
+          ..['topic_id'] = q['topic_id'] == null ? null : topicMap[q['topic_id'] as int]
+          ..['term_id'] = newId
+          ..['used_count'] = 0
+          ..['created_at'] = DateTime.now().toIso8601String()
+          ..['updated_at'] = null;
+        final newQid = await db.insert('questions', copy);
+        final opts = await db.rawQuery('SELECT * FROM question_options WHERE question_id = ? ORDER BY position', [oldQid]);
+        for (final o in opts) {
+          await db.insert('question_options', {
+            'question_id': newQid,
+            'label': o['label'],
+            'text': o['text'],
+            'is_correct': o['is_correct'],
+            'position': o['position'],
+          });
+        }
+        final subs = await db.rawQuery('SELECT * FROM question_subparts WHERE question_id = ? ORDER BY position', [oldQid]);
+        for (final sp in subs) {
+          await db.insert('question_subparts', {
+            'question_id': newQid,
+            'prompt': sp['prompt'],
+            'marks': sp['marks'],
+            'model_answer': sp['model_answer'],
+            'position': sp['position'],
+          });
+        }
+      }
+    }
+    return newId;
+  }
+
   static Future<Stats> stats() async {
     final db = await _db;
     Future<int> count(String sql, [List<Object?>? args]) async {
@@ -133,15 +246,21 @@ class Dao {
       return Sqflite.firstIntValue(rows) ?? 0;
     }
 
-    final questions = await count('SELECT COUNT(*) FROM questions');
-    final withExpl = await count("SELECT COUNT(*) FROM questions WHERE TRIM(COALESCE(explanation,'')) <> ''");
-    final modules = await count('SELECT COUNT(*) FROM modules');
-    final topics = await count('SELECT COUNT(*) FROM topics');
-    final exams = await count('SELECT COUNT(*) FROM exams');
-    final materials = await count('SELECT COUNT(*) FROM materials');
+    final t = activeTermId;
+    final questions = await count('SELECT COUNT(*) FROM questions WHERE (? IS NULL OR term_id = ?)', [t, t]);
+    final withExpl = await count(
+        "SELECT COUNT(*) FROM questions WHERE (? IS NULL OR term_id = ?) AND TRIM(COALESCE(explanation,'')) <> ''", [t, t]);
+    final modules = await count('SELECT COUNT(*) FROM modules WHERE (? IS NULL OR term_id = ?)', [t, t]);
+    final topics = await count(
+        'SELECT COUNT(*) FROM topics tp JOIN modules m ON m.id = tp.module_id WHERE (? IS NULL OR m.term_id = ?)', [t, t]);
+    final exams = await count('SELECT COUNT(*) FROM exams WHERE (? IS NULL OR term_id = ?)', [t, t]);
+    final materials = await count(
+        'SELECT COUNT(*) FROM materials mt JOIN modules m ON m.id = mt.module_id WHERE (? IS NULL OR m.term_id = ?)', [t, t]);
 
-    final typeRows = await db.rawQuery('SELECT type, COUNT(*) AS n FROM questions GROUP BY type');
-    final diffRows = await db.rawQuery('SELECT difficulty, COUNT(*) AS n FROM questions GROUP BY difficulty');
+    final typeRows = await db.rawQuery(
+        'SELECT type, COUNT(*) AS n FROM questions WHERE (? IS NULL OR term_id = ?) GROUP BY type', [t, t]);
+    final diffRows = await db.rawQuery(
+        'SELECT difficulty, COUNT(*) AS n FROM questions WHERE (? IS NULL OR term_id = ?) GROUP BY difficulty', [t, t]);
     final moduleRows = await modules_();
 
     final needsRows = await db.rawQuery('''
@@ -149,9 +268,9 @@ class Dao {
       FROM questions q
       LEFT JOIN modules m ON m.id = q.module_id
       LEFT JOIN topics t ON t.id = q.topic_id
-      WHERE TRIM(COALESCE(q.explanation,'')) = '' OR q.topic_id IS NULL OR q.module_id IS NULL
+      WHERE (? IS NULL OR q.term_id = ?) AND (TRIM(COALESCE(q.explanation,'')) = '' OR q.topic_id IS NULL OR q.module_id IS NULL)
       ORDER BY q.id DESC LIMIT 8
-    ''');
+    ''', [t, t]);
 
     return Stats(
       questions: questions,
@@ -169,8 +288,14 @@ class Dao {
 
   static Future<List<Module>> modules_({String query = ''}) async {
     final db = await _db;
-    final where = query.trim().isEmpty ? '' : "WHERE m.name LIKE ? OR m.code LIKE ?";
-    final args = query.trim().isEmpty ? const <Object?>[] : <Object?>['%${query.trim()}%', '%${query.trim()}%'];
+    final conds = <String>[];
+    final args = <Object?>[];
+    if (activeTermId != null) conds.add('m.term_id = $activeTermId');
+    if (query.trim().isNotEmpty) {
+      conds.add('(m.name LIKE ? OR m.code LIKE ?)');
+      args.addAll(['%${query.trim()}%', '%${query.trim()}%']);
+    }
+    final where = conds.isEmpty ? '' : 'WHERE ${conds.join(' AND ')}';
     final rows = await db.rawQuery('''
       SELECT m.*,
         (SELECT COUNT(*) FROM topics t WHERE t.module_id = m.id) AS topic_count,
@@ -240,6 +365,10 @@ class Dao {
     if (f.bloom != null) {
       where.add('q.bloom = ?');
       args.add(f.bloom);
+    }
+    if (activeTermId != null) {
+      where.add('q.term_id = ?');
+      args.add(activeTermId);
     }
     if (f.onlyUnused) where.add('q.used_count = 0');
     if (f.onlyMissingExplanation) where.add("TRIM(COALESCE(q.explanation,'')) = ''");
@@ -639,6 +768,10 @@ class Dao {
     final db = await _db;
     final where = <String>[];
     final args = <Object?>[];
+    if (activeTermId != null) {
+      where.add('q.term_id = ?');
+      args.add(activeTermId);
+    }
     if (moduleIds.isNotEmpty) {
       where.add('q.module_id IN (${List.filled(moduleIds.length, '?').join(',')})');
       args.addAll(moduleIds);
@@ -675,6 +808,10 @@ class Dao {
     final db = await _db;
     final where = <String>[];
     final args = <Object?>[];
+    if (activeTermId != null) {
+      where.add('term_id = ?');
+      args.add(activeTermId);
+    }
     if (moduleIds.isNotEmpty) {
       where.add('module_id IN (${List.filled(moduleIds.length, '?').join(',')})');
       args.addAll(moduleIds);

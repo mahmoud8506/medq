@@ -263,6 +263,79 @@ class _AppShellState extends State<AppShell> {
 
   // ----------------------------------------------------------------- top bar
 
+  Widget _termSwitcher(AppState s) {
+    final current = s.currentTerm;
+    return PopupMenuButton<String>(
+      tooltip: 'Term',
+      onSelected: (v) async {
+        if (v.startsWith('term:')) {
+          await s.setTerm(int.parse(v.substring(5)));
+        } else if (v == 'new') {
+          final name = await _askName('New term', 'e.g. Fall 2026');
+          if (name != null && name.trim().isNotEmpty) await s.newTerm(name.trim());
+        } else if (v == 'copy') {
+          final base = current?.name ?? 'Term';
+          final name = await _askName('Copy this term', '$base (copy)');
+          if (name != null && name.trim().isNotEmpty) await s.copyCurrentTerm(name.trim());
+        } else if (v == 'rename' && current != null) {
+          final name = await _askName('Rename term', current.name);
+          if (name != null && name.trim().isNotEmpty) await s.renameTerm(current.id, name.trim());
+        }
+      },
+      itemBuilder: (_) => [
+        for (final t in s.terms)
+          PopupMenuItem(
+            value: 'term:${t.id}',
+            child: Row(
+              children: [
+                Icon(t.id == s.currentTermId ? Icons.check : Icons.circle_outlined,
+                    size: 14, color: t.id == s.currentTermId ? T.green : T.faint),
+                const SizedBox(width: 8),
+                Text(t.name, style: const TextStyle(fontSize: 13)),
+              ],
+            ),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'new', child: Text('New term…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'copy', child: Text('Copy this term…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'rename', child: Text('Rename this term…', style: TextStyle(fontSize: 13))),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF7F1E6),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: T.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.calendar_month_outlined, size: 15, color: T.indigoDeep),
+            const SizedBox(width: 6),
+            Text(current?.name ?? 'All terms',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.inkSoft)),
+            const Icon(Icons.expand_more, size: 15, color: T.faint),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _askName(String title, String hint) async {
+    final c = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: TextField(controller: c, autofocus: true, decoration: InputDecoration(hintText: hint)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+        ],
+      ),
+    );
+  }
+
   Widget _topBar() {
     final s = AppState.I;
     final crumbs = <String>[];
@@ -289,6 +362,8 @@ class _AppShellState extends State<AppShell> {
           ] else
             Text(crumbs.first, style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
           const Spacer(),
+          _termSwitcher(s),
+          const SizedBox(width: 12),
           SizedBox(
             width: 300,
             child: TextField(

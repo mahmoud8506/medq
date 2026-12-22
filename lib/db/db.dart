@@ -85,14 +85,41 @@ class Db {
       'ALTER TABLE materials ADD COLUMN link TEXT',
       'ALTER TABLE materials ADD COLUMN file_path TEXT',
       'ALTER TABLE modules ADD COLUMN folder_name TEXT',
+      'ALTER TABLE modules ADD COLUMN term_id INTEGER',
+      'ALTER TABLE questions ADD COLUMN term_id INTEGER',
+      'ALTER TABLE exams ADD COLUMN term_id INTEGER',
     ]) {
       try {
         await b.execute(ddl);
       } catch (_) {}
     }
+    await _migrateTerms(b);
+  }
+
+  /// Every bank belongs to a term. Existing data goes into the first term so
+  /// nothing is lost when the term layer is added to a database in use.
+  static Future<void> _migrateTerms(Backend b) async {
+    final rows = await b.rawQuery('SELECT id FROM terms ORDER BY position ASC, id ASC LIMIT 1');
+    var termId = rows.isEmpty ? null : rows.first['id'] as int?;
+    if (termId == null) {
+      termId = await b.insert('terms', {
+        'name': 'First term',
+        'position': 0,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
+    await b.execute('UPDATE modules SET term_id = $termId WHERE term_id IS NULL');
+    await b.execute('UPDATE questions SET term_id = $termId WHERE term_id IS NULL');
+    await b.execute('UPDATE exams SET term_id = $termId WHERE term_id IS NULL');
   }
 
   static const schema = <String>[
+    '''CREATE TABLE IF NOT EXISTS terms(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )''',
     '''CREATE TABLE IF NOT EXISTS modules(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT NOT NULL,

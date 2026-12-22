@@ -131,6 +131,13 @@ class Question {
       };
 }
 
+class Term {
+  final int id;
+  final String name;
+  final int position;
+  const Term({required this.id, required this.name, this.position = 0});
+}
+
 class MaterialItem {
   final int id;
   final int moduleId;

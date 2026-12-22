@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import 'auth.dart';
+import 'db/dao.dart';
+import 'models.dart';
 
 /// Minimal app-level navigation and refresh state. Pages read data themselves
 /// through [Dao] and rebuild when [tick] changes.
@@ -44,6 +46,59 @@ class AppState extends ChangeNotifier {
   String? importTopicName;
 
   int tick = 0;
+
+  // ------------------------------------------------------------- terms
+  List<Term> terms = [];
+  int? currentTermId;
+
+  Term? get currentTerm {
+    for (final t in terms) {
+      if (t.id == currentTermId) return t;
+    }
+    return null;
+  }
+
+  Future<void> loadTerms() async {
+    terms = await Dao.terms();
+    if (terms.isNotEmpty && (currentTermId == null || !terms.any((t) => t.id == currentTermId))) {
+      currentTermId = terms.first.id;
+    }
+    Dao.activeTermId = currentTermId;
+    notifyListeners();
+  }
+
+  Future<void> setTerm(int id) async {
+    currentTermId = id;
+    Dao.activeTermId = id;
+    refresh();
+    await loadTerms();
+  }
+
+  Future<int> newTerm(String name) async {
+    final id = await Dao.addTerm(name);
+    await setTerm(id);
+    return id;
+  }
+
+  Future<int> copyCurrentTerm(String name) async {
+    final source = currentTermId;
+    if (source == null) return 0;
+    final id = await Dao.copyTerm(source, name);
+    await setTerm(id);
+    return id;
+  }
+
+  Future<void> renameTerm(int id, String name) async {
+    await Dao.renameTerm(id, name);
+    await loadTerms();
+  }
+
+  Future<void> deleteTerm(int id) async {
+    await Dao.deleteTerm(id);
+    if (currentTermId == id) currentTermId = null;
+    await loadTerms();
+    refresh();
+  }
   String search = '';
 
   void go(int index) {
