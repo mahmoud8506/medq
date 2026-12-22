@@ -177,6 +177,7 @@ class ExamRow {
   final String status;
   final int questionCount;
   final String createdAt;
+  final String kind;
   const ExamRow({
     required this.id,
     required this.title,
@@ -187,7 +188,10 @@ class ExamRow {
     this.status = 'draft',
     this.questionCount = 0,
     this.createdAt = '',
+    this.kind = 'exam',
   });
+
+  bool get isMock => kind == 'mock';
 }
 
 class Stats {

@@ -1389,6 +1389,7 @@ class Dao {
               status: (r['status'] ?? 'draft') as String,
               questionCount: (r['question_count'] ?? 0) as int,
               createdAt: (r['created_at'] ?? '') as String,
+              kind: (r['kind'] ?? 'exam') as String,
             ))
         .toList();
   }
@@ -1486,6 +1487,7 @@ class Dao {
     String form = 'A',
     String status = 'draft',
     double totalMarks = 0,
+    String kind = 'exam',
   }) async {
     final db = await _db;
     final values = {
@@ -1495,6 +1497,7 @@ class Dao {
       'form': form,
       'status': status,
       'total_marks': totalMarks,
+      'kind': kind,
     };
     if (id == null) {
       values['created_at'] = DateTime.now().toIso8601String();

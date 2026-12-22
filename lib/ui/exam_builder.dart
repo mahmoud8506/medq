@@ -31,6 +31,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
   List<Map<String, Object?>> forms = [];
   int? formId;
   String status = 'draft';
+  String kind = 'exam';
   String type = 'all';
   String difficulty = 'any';
   String search = '';
@@ -57,6 +58,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
         duration.text = '${e.durationMin}';
         form = e.form;
         status = e.status;
+        kind = e.kind;
         savedId = e.id;
         forms = await Dao.examForms(e.id);
         formId = forms.first['id'] as int;
@@ -289,6 +291,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
       form: form,
       status: status,
       totalMarks: totalMarks,
+      kind: kind,
     );
     // An exam always has at least one form; a new exam gets Form A.
     final list = await Dao.examForms(id);
@@ -375,6 +378,16 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                 ],
                 onChanged: (v) => setState(() => status = v ?? 'draft'),
               );
+              final kindField = DropdownButtonFormField<String>(
+                initialValue: kind,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Exam or mock'),
+                items: const [
+                  DropdownMenuItem(value: 'exam', child: Text('Exam')),
+                  DropdownMenuItem(value: 'mock', child: Text('Mock exam')),
+                ],
+                onChanged: (v) => setState(() => kind = v ?? 'exam'),
+              );
               if (!wide) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -388,6 +401,8 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                     formField,
                     const SizedBox(height: 14),
                     statusField,
+                    const SizedBox(height: 14),
+                    kindField,
                   ],
                 );
               }
@@ -408,6 +423,8 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                       Expanded(flex: 2, child: formField),
                       const SizedBox(width: 12),
                       Expanded(flex: 2, child: statusField),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 2, child: kindField),
                     ],
                   ),
                 ],

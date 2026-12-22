@@ -91,6 +91,7 @@ class Db {
       'ALTER TABLE questions ADD COLUMN tags TEXT',
       'ALTER TABLE study_plans ADD COLUMN term_id INTEGER',
       'ALTER TABLE exam_questions ADD COLUMN form_id INTEGER',
+      "ALTER TABLE exams ADD COLUMN kind TEXT NOT NULL DEFAULT 'exam'",
       'ALTER TABLE exam_forms ADD COLUMN shuffle_questions INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE exam_forms ADD COLUMN shuffle_options INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE terms ADD COLUMN university TEXT',

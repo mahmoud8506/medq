@@ -9,6 +9,7 @@ import '../db/dao.dart';
 import '../ics.dart';
 import '../material_store.dart';
 import '../models.dart';
+import '../notifications.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'material_viewer.dart';
@@ -40,6 +41,7 @@ class _TermPageState extends State<TermPage> {
   List<Module> modules = const [];
   Map<int, List<Topic>> topicsByModule = const {};
   Map<int, int> blueprint = const {};
+  List<ExamRow> papers = const [];
   int? planId;
   bool loading = true;
 
@@ -70,6 +72,7 @@ class _TermPageState extends State<TermPage> {
       byModule[m.id] = await Dao.topics(m.id);
     }
     final bp = await Dao.blueprintTargets(termId);
+    final paperRows = await Dao.exams();
     final days = await Dao.examDays();
     final names = await Dao.weekNames(termId);
     if (!mounted) return;
@@ -80,11 +83,14 @@ class _TermPageState extends State<TermPage> {
       modules = mods;
       topicsByModule = byModule;
       blueprint = bp;
+      papers = paperRows;
       planId = plan;
       sessions = s;
       examDays = days;
       loading = false;
     });
+    // Every reminder is rebuilt from the schedule as it stands now.
+    await Reminders.resync(s, termName: AppState.I.currentTerm?.name);
   }
 
   DateTime? get _start => DateTime.tryParse(header['start_date'] ?? '');
@@ -290,30 +296,52 @@ class _TermPageState extends State<TermPage> {
   // --------------------------------------------------------- exam days
 
   Widget _examDaysCard({required bool mock}) {
-    final list = examDays.where((e) => e.isMock == mock).toList()
+    final days = examDays.where((e) => e.isMock == mock).toList()
       ..sort((a, b) => (a.day ?? DateTime(2100)).compareTo(b.day ?? DateTime(2100)));
+    final list = papers.where((e) => e.isMock == mock).toList();
+    final empty = days.isEmpty && list.isEmpty;
     return AppCard(
       title: mock ? 'Mock exam' : 'Exam',
-      subtitle: mock ? 'Practice runs for this term' : 'The term\'s exams',
-      child: list.isEmpty
+      subtitle: mock ? 'Days and papers for this term' : 'Days and papers for this term',
+      trailing: TextButton(onPressed: () => AppState.I.go(4), child: const Text('Exams')),
+      child: empty
           ? Text(
               mock
-                  ? 'No mock exam yet. Mock exams are added as days in the study plan.'
-                  : 'No exam day yet. Exam days are added in the study plan.',
+                  ? 'No mock exam yet. Mark an exam as a mock in the exam editor, or add a mock exam day in the study plan.'
+                  : 'No exam yet. Build one in Exams, or add an exam day in the study plan.',
               style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             )
           : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final e in list)
+                for (final e in days)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Row(children: [
-                      Icon(e.isMock ? Icons.science_outlined : Icons.description_outlined, size: 15, color: e.isMock ? T.amber : T.indigo),
+                      Icon(e.isMock ? Icons.science_outlined : Icons.event_outlined, size: 15, color: e.isMock ? T.amber : T.indigo),
                       const SizedBox(width: 8),
                       Expanded(child: Text(e.title, style: const TextStyle(fontSize: 12.5, color: T.ink))),
-                      Text(e.day == null ? '' : _d(e.day!),
-                          style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                      Text(e.day == null ? 'Day' : 'Day · ${_d(e.day!)}', style: const TextStyle(fontSize: 11.5, color: T.muted)),
                     ]),
+                  ),
+                for (final e in list)
+                  InkWell(
+                    onTap: () {
+                      AppState.I.closeTermPage();
+                      AppState.I.openExam(e.id);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6, top: 2),
+                      child: Row(children: [
+                        Icon(Icons.description_outlined, size: 15, color: T.indigo),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('${e.title} · Form ${e.form}',
+                              style: const TextStyle(fontSize: 12.5, color: T.indigo)),
+                        ),
+                        Text('${e.questionCount} questions · open', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                      ]),
+                    ),
                   ),
               ],
             ),
@@ -421,6 +449,7 @@ class _TermPageState extends State<TermPage> {
     );
     if (ok != true) return;
     if (topic.text.trim().isEmpty) return;
+    if (remind > 0) await _askForReminderPermission();
     await Dao.saveStudySession(StudySession(
       id: 0,
       planId: plan,
@@ -434,6 +463,28 @@ class _TermPageState extends State<TermPage> {
       remindMinutes: remind,
     ));
     await _load();
+  }
+
+  /// Said in plain words before the phone's own prompt: why MedQ wants to post
+  /// notifications and to use exact alarms.
+  Future<void> _askForReminderPermission() async {
+    if (!Reminders.supported) return;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Let the reminder reach you'),
+        content: const Text(
+          'MedQ will show a notification for this lesson, even while the app is closed. '
+          'The phone will ask for two things: permission to show notifications, and permission to use exact alarms so the reminder is not late.',
+          style: TextStyle(fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Allow')),
+        ],
+      ),
+    );
+    if (go == true) await Reminders.askPermission();
   }
 
   Future<void> _deleteSession(StudySession s) async {
