@@ -4,6 +4,7 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'study_paths.dart';
 import 'widgets.dart';
 
 class QuestionBankPage extends StatefulWidget {
@@ -124,6 +125,20 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             title: 'Question bank',
             subtitle: list == null ? 'Loading...' : '${formatCount(list.length)} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
             actions: [
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const TryPage())),
+                icon: const Icon(Icons.visibility_outlined, size: 17),
+                label: const Text('Browse & try'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SimulationPage())),
+                icon: const Icon(Icons.timer_outlined, size: 17),
+                label: const Text('Simulate exam'),
+              ),
+              const SizedBox(width: 8),
               if (AppState.I.canEdit)
                 FilledButton.icon(
                   onPressed: () => AppState.I.newQuestion(),
@@ -292,12 +307,12 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
           const SizedBox(width: 12),
           TextButton(onPressed: () => _changeModule(), child: const Text('Change module')),
           TextButton(
-            onPressed: () async {
+            onPressed: () => _confirmDelete(selected.length, () async {
               await Dao.deleteQuestions(selected.toList());
               selected.clear();
               AppState.I.refresh();
               await _load();
-            },
+            }),
             child: const Text('Delete', style: TextStyle(color: T.red)),
           ),
           const Spacer(),
@@ -306,6 +321,30 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       ),
     );
   }
+
+  Future<void> _confirmDelete(int count, Future<void> Function() run) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(count == 1 ? 'Delete this question?' : 'Delete $count questions?',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: const Text('The question and its answers are removed for good. This cannot be undone.',
+            style: TextStyle(fontSize: 13)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: T.red))),
+        ],
+      ),
+    );
+    if (ok == true) await run();
+  }
+
+  Future<void> _deleteOne(Question q) => _confirmDelete(1, () async {
+        await Dao.deleteQuestions([q.id]);
+        selected.remove(q.id);
+        AppState.I.refresh();
+        await _load();
+      });
 
   Future<void> _changeModule() async {
     int? moduleId;
@@ -455,11 +494,22 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                   style: TextStyle(fontSize: 11, color: q.usedCount == 0 ? T.faint : T.inkSoft, fontWeight: FontWeight.w600)),
             ),
             SizedBox(
-              width: 34,
-              child: IconButton(
-                onPressed: () => AppState.I.openQuestion(q.id),
-                icon: const Icon(Icons.chevron_right, size: 17, color: T.faint),
-                visualDensity: VisualDensity.compact,
+              width: 68,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Delete question',
+                    onPressed: () => _deleteOne(q),
+                    icon: const Icon(Icons.delete_outline, size: 17, color: T.faint),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  IconButton(
+                    onPressed: () => AppState.I.openQuestion(q.id),
+                    icon: const Icon(Icons.chevron_right, size: 17, color: T.faint),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
               ),
             ),
           ],
@@ -487,6 +537,12 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               const SizedBox(width: 8),
               if (q.code != null) Text(q.code!, style: const TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
               const Spacer(),
+              IconButton(
+                tooltip: 'Delete question',
+                onPressed: () => _deleteOne(q),
+                icon: const Icon(Icons.delete_outline, size: 18, color: T.faint),
+                visualDensity: VisualDensity.compact,
+              ),
               Checkbox(
                 value: sel,
                 onChanged: (v) => setState(() {
