@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
+import '../docx_import.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -134,6 +135,61 @@ class _ImportExportPageState extends State<ImportExportPage> {
         busy = false;
       });
     }
+  }
+
+  /// Reads a Word file into the same review rows the Excel import uses, so a
+  /// teacher checks the questions before anything reaches the bank.
+  Future<void> _pickWord() async {
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['docx']);
+    final file = picked.firstOrNull;
+    if (file == null) return;
+    final Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      setState(() => message = 'Could not read that file. Save it as .docx and try again.');
+      return;
+    }
+    final parsed = parseDocxQuestions(bytes);
+    if (parsed.isEmpty) {
+      setState(() => message = 'No numbered questions found. Number each question like "1." and its options like "A)".');
+      return;
+    }
+    final existing = <String>{
+      for (final q in await Dao.questions(QuestionFilter(limit: 5000))) q.text.trim().toLowerCase(),
+    };
+    final out = <_Row>[];
+    for (final q in parsed) {
+      final row = _Row(
+        line: q.number,
+        text: q.text,
+        correctRaw: q.correct == null ? '' : '${q.correct! + 1}',
+        options: List<String>.from(q.options),
+        moduleCode: '',
+        topicName: '',
+        explanation: q.explanation ?? '',
+      );
+      if (q.text.trim().isEmpty) {
+        row.status = 'error';
+        row.note = 'No question text';
+      } else if (q.options.length >= 2 && q.correct == null) {
+        row.status = 'error';
+        row.note = 'No correct answer marked - bold the right option or add "Answer: B" in Word';
+      } else if (existing.contains(q.text.trim().toLowerCase())) {
+        row.status = 'warning';
+        row.note = 'Already in the bank, will be added again';
+      } else if ((q.explanation ?? '').trim().isEmpty) {
+        row.status = 'warning';
+        row.note = 'No explanation';
+      }
+      out.add(row);
+    }
+    if (!mounted) return;
+    setState(() {
+      rows = out;
+      fileName = file.name;
+      message = null;
+    });
   }
 
   Future<List<_Row>> _parse(Uint8List bytes) async {
@@ -384,6 +440,28 @@ class _ImportExportPageState extends State<ImportExportPage> {
                     ),
                   ),
                 ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            title: 'Word',
+            subtitle: 'Number each question "1." and its options "A)" - the answer line or a bold option marks the correct one',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'A Word file written the usual way is read as it stands: a numbered stem, lettered options, and the correct answer either in bold, '
+                  'marked with *, or on an "Answer: B" line. An "Explanation:" line becomes the explanation. A numbered question with no options is '
+                  'imported as an essay question. Everything is shown for review first, and only the rows you keep are saved.',
+                  style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: busy ? null : _pickWord,
+                  icon: const Icon(Icons.article_outlined, size: 17),
+                  label: const Text('Import a Word file'),
+                ),
               ],
             ),
           ),
