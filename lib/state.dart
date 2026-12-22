@@ -33,6 +33,8 @@ class AppState extends ChangeNotifier {
   /// null when no editor is open. 0 means "new".
   int? moduleEditorId;
   int? questionEditorId;
+  int? examEditorId;
+  int? paperExamId;
   int? presetModuleId;
   int? presetTopicId;
 
@@ -43,6 +45,8 @@ class AppState extends ChangeNotifier {
     nav = index;
     moduleEditorId = null;
     questionEditorId = null;
+    examEditorId = null;
+    paperExamId = null;
     notifyListeners();
   }
 
@@ -68,9 +72,33 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void openExam(int id) {
+    examEditorId = id;
+    paperExamId = null;
+    notifyListeners();
+  }
+
+  void newExam() {
+    examEditorId = 0;
+    paperExamId = null;
+    notifyListeners();
+  }
+
+  void openPaper(int examId) {
+    paperExamId = examId;
+    notifyListeners();
+  }
+
+  void closePaper() {
+    paperExamId = null;
+    notifyListeners();
+  }
+
   void closeEditor() {
     moduleEditorId = null;
     questionEditorId = null;
+    examEditorId = null;
+    paperExamId = null;
     notifyListeners();
   }
 
@@ -79,5 +107,5 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get inEditor => moduleEditorId != null || questionEditorId != null;
+  bool get inEditor => moduleEditorId != null || questionEditorId != null || examEditorId != null || paperExamId != null;
 }

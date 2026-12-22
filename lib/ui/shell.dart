@@ -5,6 +5,8 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'dashboard.dart';
+import 'exam_builder.dart';
+import 'exam_paper.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
 import 'import_export.dart';
@@ -103,6 +105,12 @@ class _AppShellState extends State<AppShell> {
     }
     if (s.questionEditorId != null) {
       return QuestionEditorPage(questionId: s.questionEditorId == 0 ? null : s.questionEditorId);
+    }
+    if (s.paperExamId != null) {
+      return ExamPaperPage(examId: s.paperExamId!);
+    }
+    if (s.examEditorId != null) {
+      return ExamBuilderPage(examId: s.examEditorId == 0 ? null : s.examEditorId);
     }
     return switch (s.nav) {
       0 => const DashboardPage(),

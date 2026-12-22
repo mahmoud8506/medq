@@ -534,6 +534,74 @@ class Dao {
         .toList();
   }
 
+  static Future<ExamRow?> exam(int id) async {
+    final list = await exams();
+    for (final e in list) {
+      if (e.id == id) return e;
+    }
+    return null;
+  }
+
+  /// The questions of an exam, in the order they were placed.
+  static Future<List<Question>> examQuestions(int examId) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+      'SELECT question_id FROM exam_questions WHERE exam_id = ? ORDER BY position ASC, id ASC',
+      [examId],
+    );
+    final out = <Question>[];
+    for (final r in rows) {
+      final q = await question(r['question_id'] as int);
+      if (q != null) out.add(q);
+    }
+    return out;
+  }
+
+  static Future<int> saveExam({
+    int? id,
+    required String title,
+    String? code,
+    int durationMin = 60,
+    String form = 'A',
+    String status = 'draft',
+    double totalMarks = 0,
+  }) async {
+    final db = await _db;
+    final values = {
+      'title': title,
+      'code': code,
+      'duration_min': durationMin,
+      'form': form,
+      'status': status,
+      'total_marks': totalMarks,
+    };
+    if (id == null) {
+      values['created_at'] = DateTime.now().toIso8601String();
+      return db.insert('exams', values);
+    }
+    await db.update('exams', values, where: 'id = ?', whereArgs: [id]);
+    return id;
+  }
+
+  static Future<void> setExamQuestions(int examId, List<int> questionIds, {List<double>? marks}) async {
+    final db = await _db;
+    await db.delete('exam_questions', where: 'exam_id = ?', whereArgs: [examId]);
+    for (var i = 0; i < questionIds.length; i++) {
+      await db.insert('exam_questions', {
+        'exam_id': examId,
+        'question_id': questionIds[i],
+        'position': i,
+        'marks': (marks != null && i < marks.length) ? marks[i] : 1,
+      });
+    }
+  }
+
+  static Future<void> deleteExam(int id) async {
+    final db = await _db;
+    await db.delete('exam_questions', where: 'exam_id = ?', whereArgs: [id]);
+    await db.delete('exams', where: 'id = ?', whereArgs: [id]);
+  }
+
   /// Random questions for practice: filters by module, type and difficulty.
   static Future<List<Question>> randomQuestions({
     List<int> moduleIds = const [],

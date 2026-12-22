@@ -1,0 +1,408 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'exam_paper.dart';
+import 'widgets.dart';
+
+/// Builds a paper: pick the modules, pull questions in, set the marks.
+class ExamBuilderPage extends StatefulWidget {
+  const ExamBuilderPage({super.key, this.examId});
+
+  final int? examId;
+
+  @override
+  State<ExamBuilderPage> createState() => _ExamBuilderPageState();
+}
+
+class _ExamBuilderPageState extends State<ExamBuilderPage> {
+  final title = TextEditingController();
+  final code = TextEditingController();
+  final duration = TextEditingController(text: '120');
+  final count = TextEditingController(text: '10');
+
+  List<Module> modules = [];
+  final Set<int> pickedModules = {};
+  final List<Question> chosen = [];
+  final Map<int, double> marks = {};
+  String form = 'A';
+  String status = 'draft';
+  String type = 'all';
+  String difficulty = 'any';
+  String search = '';
+  final searchCtrl = TextEditingController();
+  List<Question> results = [];
+  bool loading = true;
+  bool saving = false;
+  String? message;
+  int? savedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    modules = await Dao.modules_();
+    if (widget.examId != null) {
+      final e = await Dao.exam(widget.examId!);
+      if (e != null) {
+        title.text = e.title;
+        code.text = e.code ?? '';
+        duration.text = '${e.durationMin}';
+        form = e.form;
+        status = e.status;
+        savedId = e.id;
+        final qs = await Dao.examQuestions(e.id);
+        chosen.addAll(qs);
+        for (final q in qs) {
+          marks[q.id] = q.marks;
+        }
+      }
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _addRandom() async {
+    final n = int.tryParse(count.text.trim()) ?? 10;
+    final list = await Dao.randomQuestions(
+      moduleIds: pickedModules.toList(),
+      count: n,
+      type: type == 'all' ? null : type,
+      difficulty: difficulty == 'any' ? null : difficulty,
+    );
+    setState(() {
+      for (final q in list) {
+        if (!chosen.any((c) => c.id == q.id)) chosen.add(q);
+      }
+      message = 'Added ${list.length} questions';
+    });
+  }
+
+  Future<void> _searchQuestions(String text) async {
+    search = text;
+    if (text.trim().length < 2) {
+      setState(() => results = []);
+      return;
+    }
+    final list = await Dao.questions(QuestionFilter(query: text.trim(), limit: 12));
+    if (mounted) setState(() => results = list);
+  }
+
+  double marksOf(Question q) => marks[q.id] ?? q.marks;
+
+  double get totalMarks => chosen.fold(0, (sum, q) => sum + marksOf(q));
+
+  Future<int?> _save({bool goToPaper = false}) async {
+    if (title.text.trim().isEmpty) {
+      setState(() => message = 'Give the exam a title first.');
+      return null;
+    }
+    setState(() => saving = true);
+    final id = await Dao.saveExam(
+      id: savedId,
+      title: title.text.trim(),
+      code: code.text.trim().isEmpty ? null : code.text.trim(),
+      durationMin: int.tryParse(duration.text.trim()) ?? 120,
+      form: form,
+      status: status,
+      totalMarks: totalMarks,
+    );
+    await Dao.setExamQuestions(id, [for (final q in chosen) q.id], marks: [for (final q in chosen) marksOf(q)]);
+    savedId = id;
+    if (mounted) {
+      setState(() {
+        saving = false;
+        message = 'Saved';
+      });
+      AppState.I.refresh();
+    }
+    if (goToPaper) AppState.I.openPaper(id);
+    return id;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: savedId == null ? 'New exam' : 'Edit exam',
+            subtitle: 'Pick the questions, set the marks, then preview the paper',
+            actions: [
+              TextButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Back')),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: saving ? null : () => _save(goToPaper: true),
+                icon: const Icon(Icons.visibility_outlined, size: 17),
+                label: const Text('Preview the paper'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: saving ? null : () => _save(),
+                icon: const Icon(Icons.save_outlined, size: 17),
+                label: const Text('Save'),
+              ),
+            ],
+          ),
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(color: T.greenSoft, borderRadius: BorderRadius.circular(10)),
+                child: Text(message!, style: const TextStyle(fontSize: 12, color: T.green)),
+              ),
+            ),
+          AppCard(
+            title: 'Exam details',
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(flex: 3, child: TextField(controller: title, decoration: const InputDecoration(labelText: 'Title'))),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 2, child: TextField(controller: code, decoration: const InputDecoration(labelText: 'Code'))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: duration,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Duration (minutes)'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: form,
+                        decoration: const InputDecoration(labelText: 'Form'),
+                        items: const [
+                          DropdownMenuItem(value: 'A', child: Text('Form A')),
+                          DropdownMenuItem(value: 'B', child: Text('Form B')),
+                        ],
+                        onChanged: (v) => setState(() => form = v ?? 'A'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: status,
+                        decoration: const InputDecoration(labelText: 'Status'),
+                        items: const [
+                          DropdownMenuItem(value: 'draft', child: Text('Draft')),
+                          DropdownMenuItem(value: 'published', child: Text('Published')),
+                        ],
+                        onChanged: (v) => setState(() => status = v ?? 'draft'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            title: 'Add questions',
+            subtitle: 'Random from the modules you pick, or search for one',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final m in modules)
+                      FilterChip(
+                        label: Text('${m.code} · ${m.name}', style: const TextStyle(fontSize: 11.5)),
+                        selected: pickedModules.contains(m.id),
+                        selectedColor: T.indigoSoft,
+                        checkmarkColor: T.indigo,
+                        onSelected: (v) => setState(() {
+                          if (v) {
+                            pickedModules.add(m.id);
+                          } else {
+                            pickedModules.remove(m.id);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 110,
+                      child: TextField(
+                        controller: count,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'How many'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 170,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: type,
+                        decoration: const InputDecoration(labelText: 'Type'),
+                        items: const [
+                          DropdownMenuItem(value: 'all', child: Text('MCQ and True/False')),
+                          DropdownMenuItem(value: 'mcq', child: Text('MCQ only')),
+                          DropdownMenuItem(value: 'tf', child: Text('True / False only')),
+                          DropdownMenuItem(value: 'essay', child: Text('Essay only')),
+                        ],
+                        onChanged: (v) => setState(() => type = v ?? 'all'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 170,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: difficulty,
+                        decoration: const InputDecoration(labelText: 'Difficulty'),
+                        items: const [
+                          DropdownMenuItem(value: 'any', child: Text('Any')),
+                          DropdownMenuItem(value: 'easy', child: Text('Easy')),
+                          DropdownMenuItem(value: 'medium', child: Text('Medium')),
+                          DropdownMenuItem(value: 'hard', child: Text('Hard')),
+                        ],
+                        onChanged: (v) => setState(() => difficulty = v ?? 'any'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.icon(
+                      onPressed: _addRandom,
+                      icon: const Icon(Icons.shuffle, size: 17),
+                      label: const Text('Add random'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(width: 520, child: SearchField(controller: searchCtrl, hint: 'Search the bank to add one question', onChanged: _searchQuestions)),
+                if (results.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 10),
+                    decoration: BoxDecoration(border: Border.all(color: T.border), borderRadius: BorderRadius.circular(10)),
+                    child: Column(
+                      children: [
+                        for (final q in results)
+                          InkWell(
+                            onTap: () => setState(() {
+                              if (!chosen.any((c) => c.id == q.id)) chosen.add(q);
+                              results = [];
+                            }),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(q.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: T.ink)),
+                                  ),
+                                  Pill.type(q.type),
+                                  const SizedBox(width: 8),
+                                  const Icon(Icons.add, size: 16, color: T.indigo),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            title: 'Questions in this paper',
+            subtitle: '${chosen.length} questions · ${totalMarks.toStringAsFixed(0)} marks',
+            child: chosen.isEmpty
+                ? const EmptyState(
+                    icon: Icons.playlist_add,
+                    title: 'No questions yet',
+                    message: 'Add random questions from the modules above, or search for a specific one.',
+                  )
+                : Column(
+                    children: [
+                      for (var i = 0; i < chosen.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              SizedBox(width: 26, child: Text('${i + 1}', style: const TextStyle(fontSize: 11.5, color: T.faint))),
+                              Expanded(
+                                child: Text(chosen[i].text,
+                                    maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: T.ink, height: 1.4)),
+                              ),
+                              const SizedBox(width: 8),
+                              Pill.type(chosen[i].type),
+                              const SizedBox(width: 10),
+                              SizedBox(
+                                width: 62,
+                                child: TextFormField(
+                                  initialValue: marksOf(chosen[i]).toStringAsFixed(0),
+                                  keyboardType: TextInputType.number,
+                                  style: const TextStyle(fontSize: 12),
+                                  decoration: const InputDecoration(labelText: 'Marks', isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 6, horizontal: 6)),
+                                  onChanged: (v) => setState(() => marks[chosen[i].id] = double.tryParse(v.trim()) ?? 1),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              IconButton(
+                                tooltip: 'Move up',
+                                onPressed: i == 0
+                                    ? null
+                                    : () => setState(() {
+                                          final q = chosen.removeAt(i);
+                                          chosen.insert(i - 1, q);
+                                        }),
+                                icon: const Icon(Icons.arrow_upward, size: 16),
+                              ),
+                              IconButton(
+                                tooltip: 'Move down',
+                                onPressed: i == chosen.length - 1
+                                    ? null
+                                    : () => setState(() {
+                                          final q = chosen.removeAt(i);
+                                          chosen.insert(i + 1, q);
+                                        }),
+                                icon: const Icon(Icons.arrow_downward, size: 16),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove',
+                                onPressed: () => setState(() => chosen.removeAt(i)),
+                                icon: const Icon(Icons.close, size: 16, color: T.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 16),
+          if (savedId != null)
+            AppCard(
+              title: 'Paper',
+              subtitle: 'A4 preview with the university header, then Word or Excel',
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => AppState.I.openPaper(savedId!),
+                  icon: const Icon(Icons.description_outlined, size: 17),
+                  label: const Text('Open the paper'),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

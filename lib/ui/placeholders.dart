@@ -47,7 +47,18 @@ class _ExamsPageState extends State<ExamsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PageHeader(title: 'Exams', subtitle: 'Build a paper, send it, and export it'),
+          PageHeader(
+            title: 'Exams',
+            subtitle: 'Build a paper, send it, and export it',
+            actions: [
+              if (AppState.I.canEdit)
+                FilledButton.icon(
+                  onPressed: () => AppState.I.newExam(),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('New exam'),
+                ),
+            ],
+          ),
           FutureBuilder<List<ExamRow>>(
             future: Dao.exams(),
             builder: (context, snap) {
@@ -86,6 +97,17 @@ class _ExamsPageState extends State<ExamsPage> {
                                     color: e.status == 'published' ? T.green : T.amber,
                                     bg: e.status == 'published' ? T.greenSoft : T.amberSoft),
                                 const SizedBox(width: 8),
+                                TextButton.icon(
+                                  onPressed: () => AppState.I.openPaper(e.id),
+                                  icon: const Icon(Icons.description_outlined, size: 15),
+                                  label: const Text('Paper'),
+                                ),
+                                if (AppState.I.canEdit)
+                                  TextButton.icon(
+                                    onPressed: () => AppState.I.openExam(e.id),
+                                    icon: const Icon(Icons.edit_outlined, size: 15),
+                                    label: const Text('Edit'),
+                                  ),
                                 if (AppState.I.canEdit)
                                   TextButton.icon(
                                     onPressed: () async {
@@ -102,11 +124,11 @@ class _ExamsPageState extends State<ExamsPage> {
                           const EmptyState(
                             icon: Icons.description_outlined,
                             title: 'No exams yet',
-                            message: 'The exam builder arrives in the next build.',
+                            message: 'Use New exam to build your first paper.',
                           ),
                         const Divider(height: 20),
                         const Text(
-                          'The exam builder, the A4 preview with the university header, and the Word/Excel export come in the next build.',
+                          'New exam builds a paper: pick the modules, pull in questions, set the marks, then open the paper for the A4 preview and the Word/Excel export.',
                           style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
                         ),
                       ],

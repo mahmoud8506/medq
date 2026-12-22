@@ -1,0 +1,295 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../docx.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import '../xlsx.dart';
+import 'save_file.dart';
+import 'widgets.dart';
+
+const _university = 'Mansoura University';
+const _faculty = 'Faculty of Medicine';
+const _department = 'Department of Obstetrics and Gynaecology';
+
+/// The printable paper: an A4 page with the university header, the questions
+/// in order, and the answer key, plus Word and Excel export.
+class ExamPaperPage extends StatefulWidget {
+  const ExamPaperPage({super.key, required this.examId});
+
+  final int examId;
+
+  @override
+  State<ExamPaperPage> createState() => _ExamPaperPageState();
+}
+
+class _ExamPaperPageState extends State<ExamPaperPage> {
+  ExamRow? exam;
+  List<Question> questions = [];
+  bool loading = true;
+  String? message;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final e = await Dao.exam(widget.examId);
+    final q = await Dao.examQuestions(widget.examId);
+    if (mounted) {
+      setState(() {
+        exam = e;
+        questions = q;
+        loading = false;
+      });
+    }
+  }
+
+  double get totalMarks => questions.fold(0, (s, q) => s + q.marks);
+
+  /// Splits the questions into pages that roughly fill an A4 sheet.
+  List<List<Question>> _pages() {
+    final pages = <List<Question>>[];
+    var current = <Question>[];
+    var used = 260.0; // header block
+    for (final q in questions) {
+      final lines = (q.text.length / 78).ceil().clamp(1, 8);
+      final h = 26.0 + lines * 20 + q.options.length * 22 + q.subparts.length * 26;
+      if (used + h > 980 && current.isNotEmpty) {
+        pages.add(current);
+        current = [];
+        used = 90;
+      }
+      current.add(q);
+      used += h;
+    }
+    if (current.isNotEmpty) pages.add(current);
+    return pages;
+  }
+
+  Future<void> _exportWord() async {
+    final e = exam;
+    if (e == null) return;
+    final blocks = <DocBlock>[
+      const DocBlock(_university, bold: true, size: 28, align: DocAlign.center, spaceAfter: 20),
+      const DocBlock(_faculty, bold: true, size: 26, align: DocAlign.center, spaceAfter: 20),
+      const DocBlock(_department, size: 22, align: DocAlign.center, spaceAfter: 120),
+      DocBlock(e.title, bold: true, size: 28, align: DocAlign.center, spaceAfter: 60),
+      DocBlock(
+        '${e.code ?? ''}   ·   Form ${e.form}   ·   ${e.durationMin} minutes   ·   ${totalMarks.toStringAsFixed(0)} marks',
+        size: 20,
+        align: DocAlign.center,
+        spaceAfter: 200,
+      ),
+      const DocBlock('Student name: ____________________________     ID: ____________', size: 20, spaceAfter: 200),
+      const DocBlock('Answer all questions. Choose one answer unless the question says otherwise.', italic: true, size: 20, spaceAfter: 240),
+    ];
+    var n = 0;
+    for (final q in questions) {
+      n++;
+      blocks.add(DocBlock('$n. ${q.text}  (${q.marks.toStringAsFixed(0)})', bold: true, size: 22, spaceAfter: 40));
+      if (q.caseText != null && q.caseText!.isNotEmpty) {
+        blocks.add(DocBlock(q.caseText!, italic: true, size: 20, spaceAfter: 40));
+      }
+      for (final o in q.options) {
+        blocks.add(DocBlock('${o.label}. ${o.text}', size: 21, spaceAfter: 20));
+      }
+      for (var i = 0; i < q.subparts.length; i++) {
+        blocks.add(DocBlock('${i + 1}) ${q.subparts[i].prompt}  (${q.subparts[i].marks.toStringAsFixed(0)})', size: 21, spaceAfter: 20));
+      }
+      if (q.options.isEmpty) {
+        blocks.add(const DocBlock('Answer: ______________________________________________', size: 20, spaceAfter: 120));
+      }
+      blocks.add(const DocBlock('', size: 12, spaceAfter: 60));
+    }
+    blocks.add(const DocBlock('Answer key', bold: true, size: 26, align: DocAlign.center, spaceAfter: 120, pageBreakBefore: true));
+    n = 0;
+    for (final q in questions) {
+      n++;
+      final correct = q.options.where((o) => o.isCorrect).map((o) => o.label).join(', ');
+      blocks.add(DocBlock(
+        '$n. ${correct.isEmpty ? (q.type == 'essay' || q.type == 'case' ? 'Model answer in the rubric' : '-') : correct}',
+        size: 21,
+        spaceAfter: 30,
+      ));
+    }
+    final bytes = buildDocx(blocks);
+    final where = await saveBytes('${_fileBase(e)}.docx', bytes);
+    if (mounted) setState(() => message = 'Word file saved to $where');
+  }
+
+  Future<void> _exportExcel() async {
+    final e = exam;
+    if (e == null) return;
+    final paper = <List<Object?>>[
+      ['No', 'Question', 'Type', 'Marks', 'A', 'B', 'C', 'D', 'E'],
+    ];
+    final key = <List<Object?>>[
+      ['No', 'Correct answer', 'Explanation'],
+    ];
+    var n = 0;
+    for (final q in questions) {
+      n++;
+      final opts = List<String>.filled(5, '');
+      for (var i = 0; i < q.options.length && i < 5; i++) {
+        opts[i] = q.options[i].text;
+      }
+      paper.add([n, q.text, q.type, q.marks, ...opts]);
+      final correct = q.options.where((o) => o.isCorrect).map((o) => o.label).join(', ');
+      key.add([n, correct, q.explanation ?? '']);
+    }
+    final bytes = buildXlsx([
+      XlsxSheet('Paper', paper),
+      XlsxSheet('Answer key', key),
+    ]);
+    final where = await saveBytes('${_fileBase(e)}.xlsx', bytes);
+    if (mounted) setState(() => message = 'Excel file saved to $where');
+  }
+
+  String _fileBase(ExamRow e) {
+    final clean = e.title.replaceAll(RegExp(r'[^A-Za-z0-9 ]'), '').trim().replaceAll(' ', '-');
+    return clean.isEmpty ? 'MedQ-exam' : 'MedQ-$clean-Form${e.form}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    final e = exam;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: 'Paper',
+            subtitle: e == null ? '' : '${e.title} · Form ${e.form} · ${questions.length} questions',
+            actions: [
+              TextButton(onPressed: () => AppState.I.closePaper(), child: const Text('Back')),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _exportWord,
+                icon: const Icon(Icons.description_outlined, size: 17),
+                label: const Text('Export Word'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: _exportExcel,
+                icon: const Icon(Icons.grid_on_outlined, size: 17),
+                label: const Text('Export Excel'),
+              ),
+            ],
+          ),
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(color: T.greenSoft, borderRadius: BorderRadius.circular(10)),
+                child: Text(message!, style: const TextStyle(fontSize: 12, color: T.green)),
+              ),
+            ),
+          if (e != null)
+            Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                width: 794,
+                child: Column(
+                  children: [
+                    for (var p = 0; p < _pages().length; p++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 18),
+                        child: _sheet(e, _pages()[p], p + 1, _pages().length),
+                      ),
+                  ],
+                ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sheet(ExamRow e, List<Question> page, int pageNo, int pageCount) {
+    var number = 0;
+    for (var i = 0; i < _pages().length && i < pageNo - 1; i++) {
+      number += _pages()[i].length;
+    }
+    return Container(
+      width: 794,
+      constraints: const BoxConstraints(minHeight: 1123),
+      padding: const EdgeInsets.fromLTRB(64, 56, 64, 56),
+      decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 14)]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (pageNo == 1) ...[
+            const Text(_university, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
+            const Text(_faculty, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink)),
+            const Text(_department, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: T.muted)),
+            const SizedBox(height: 18),
+            Text(e.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
+            const SizedBox(height: 4),
+            Text(
+              '${e.code ?? ''}   ·   Form ${e.form}   ·   ${e.durationMin} minutes   ·   ${totalMarks.toStringAsFixed(0)} marks',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11.5, color: T.muted),
+            ),
+            const SizedBox(height: 16),
+            const Text('Student name: ______________________________     ID: ______________',
+                style: TextStyle(fontSize: 11, color: T.inkSoft)),
+            const SizedBox(height: 6),
+            const Text('Answer all questions.', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: T.muted)),
+            const Divider(height: 28),
+          ],
+          for (final q in page) ...[
+            Builder(builder: (context) {
+              number++;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$number. ${q.text}  (${q.marks.toStringAsFixed(0)})',
+                      style: const TextStyle(fontSize: 11.5, height: 1.5, fontWeight: FontWeight.w600, color: T.ink),
+                    ),
+                    if (q.caseText != null && q.caseText!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(q.caseText!, style: const TextStyle(fontSize: 11, height: 1.5, fontStyle: FontStyle.italic, color: T.inkSoft)),
+                      ),
+                    for (final o in q.options)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3, left: 10),
+                        child: Text('${o.label}. ${o.text}', style: const TextStyle(fontSize: 11, height: 1.45, color: T.inkSoft)),
+                      ),
+                    for (var i = 0; i < q.subparts.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3, left: 10),
+                        child: Text('${i + 1}) ${q.subparts[i].prompt}  (${q.subparts[i].marks.toStringAsFixed(0)})',
+                            style: const TextStyle(fontSize: 11, height: 1.45, color: T.inkSoft)),
+                      ),
+                    if (q.options.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text('Answer: ______________________________________________________',
+                            style: TextStyle(fontSize: 11, color: T.faint)),
+                      ),
+                  ],
+                ),
+              );
+            }),
+          ],
+          const Spacer(),
+          Text('Page $pageNo of $pageCount', textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, color: T.faint)),
+        ],
+      ),
+    );
+  }
+}
