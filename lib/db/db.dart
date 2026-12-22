@@ -169,6 +169,12 @@ class Db {
       file_path TEXT,
       created_at TEXT NOT NULL
     )''',
+    '''CREATE TABLE IF NOT EXISTS blueprint_targets(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term_id INTEGER,
+      topic_id INTEGER NOT NULL,
+      count INTEGER NOT NULL DEFAULT 0
+    )''',
     '''CREATE TABLE IF NOT EXISTS modules(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT NOT NULL,

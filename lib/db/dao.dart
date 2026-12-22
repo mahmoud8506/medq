@@ -871,6 +871,24 @@ class Dao {
     await b.delete('term_files', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ------------------------------------------------------------- blueprint
+
+  /// How many questions the term's blueprint asks for, per topic.
+  static Future<Map<int, int>> blueprintTargets(int termId) async {
+    final b = await _db;
+    final rows = await b.select('blueprint_targets', where: 'term_id = ?', whereArgs: [termId]);
+    return {for (final r in rows) (r['topic_id'] as int): (r['count'] ?? 0) as int};
+  }
+
+  static Future<void> saveBlueprintTargets(int termId, Map<int, int> counts) async {
+    final b = await _db;
+    await b.delete('blueprint_targets', where: 'term_id = ?', whereArgs: [termId]);
+    for (final entry in counts.entries) {
+      if (entry.value <= 0) continue;
+      await b.insert('blueprint_targets', {'term_id': termId, 'topic_id': entry.key, 'count': entry.value});
+    }
+  }
+
   // ------------------------------------------------------------- settings
 
   static Future<String?> setting(String key) async {

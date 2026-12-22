@@ -139,6 +139,112 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
     if (mounted) setState(() {});
   }
 
+  /// The blueprint: how many questions each topic of the term should give.
+  /// Saved per term, and used to fill the current form in one go.
+  Future<void> _blueprint() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) {
+      setState(() => message = 'Pick a term first.');
+      return;
+    }
+    final targets = await Dao.blueprintTargets(termId);
+    final rows = <Map<String, Object?>>[];
+    for (final m in modules) {
+      final topics = await Dao.topics(m.id);
+      for (final t in topics) {
+        rows.add({
+          'label': '${m.code} · ${t.name}',
+          'topicId': t.id,
+          'controller': TextEditingController(text: '${targets[t.id] ?? 0}'),
+          'available': t.questionCount,
+        });
+      }
+    }
+    if (!mounted) return;
+    if (rows.isEmpty) {
+      setState(() => message = 'This term has no topics yet.');
+      return;
+    }
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Blueprint from the course specification'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Set how many questions each topic gives to the exam. Saved with the term, and the exam can be filled from it in one click.',
+                  style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+                ),
+                const SizedBox(height: 12),
+                for (final r in rows)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('${r['label']}', style: const TextStyle(fontSize: 12.5))),
+                        Text('${r['available']} in bank',
+                            style: const TextStyle(fontSize: 10.5, color: T.faint)),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 64,
+                          child: TextField(
+                            controller: r['controller'] as TextEditingController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(isDense: true),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save blueprint')),
+        ],
+      ),
+    );
+    if (saved != true) return;
+    final counts = <int, int>{};
+    for (final r in rows) {
+      final n = int.tryParse((r['controller'] as TextEditingController).text.trim()) ?? 0;
+      if (n > 0) counts[r['topicId'] as int] = n;
+    }
+    await Dao.saveBlueprintTargets(termId, counts);
+    if (mounted) setState(() => message = 'Blueprint saved: ${counts.values.fold<int>(0, (a, b) => a + b)} questions across ${counts.length} topics.');
+  }
+
+  /// Fill the current form from the saved blueprint.
+  Future<void> _fillFromBlueprint() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) return;
+    final counts = await Dao.blueprintTargets(termId);
+    if (counts.isEmpty) {
+      setState(() => message = 'No blueprint saved for this term yet.');
+      return;
+    }
+    var added = 0;
+    for (final entry in counts.entries) {
+      final list = await Dao.randomQuestions(topicId: entry.key, count: entry.value, type: type == 'all' ? null : type);
+      for (final q in list) {
+        if (!chosen.any((c) => c.id == q.id)) {
+          chosen.add(q);
+          added++;
+        }
+      }
+    }
+    if (mounted) {
+      setState(() => message = 'Added $added questions from the blueprint.');
+    }
+  }
+
   Future<void> _addRandom() async {
     final n = int.tryParse(count.text.trim()) ?? 10;
     final list = await Dao.randomQuestions(
@@ -468,6 +574,23 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                       onPressed: _addRandom,
                       icon: const Icon(Icons.shuffle, size: 17),
                       label: const Text('Add random'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _blueprint,
+                      icon: const Icon(Icons.table_chart_outlined, size: 16),
+                      label: const Text('Blueprint'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _fillFromBlueprint,
+                      icon: const Icon(Icons.playlist_add_check, size: 16),
+                      label: const Text('Fill from blueprint'),
                     ),
                   ],
                 ),
