@@ -125,6 +125,14 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       } else if (t == 'case') {
         if (_marks.text == '1') _marks.text = '10';
         if (subPrompts.isEmpty) _addSubpart();
+      } else if (t == 'mr') {
+        _ensureOptions(optionTexts.length >= 4 ? optionTexts.length : 4);
+        if (_marks.text == '1' || _marks.text.isEmpty) _marks.text = '2';
+      } else if (t == 'fill' || t == 'short') {
+        if (_marks.text == '1' || _marks.text.isEmpty) _marks.text = '2';
+      } else if (t == 'ordering' || t == 'matching') {
+        _ensureOptions(optionTexts.length >= 3 ? optionTexts.length : 3);
+        if (_marks.text == '1' || _marks.text.isEmpty) _marks.text = '3';
       }
     });
   }
@@ -156,12 +164,14 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       bloom: bloom,
       marks: double.tryParse(_marks.text.trim()) ?? 1,
       caseText: type == 'case' ? _caseText.text.trim() : null,
-      modelAnswer: type == 'essay' ? _modelAnswer.text.trim() : null,
+      modelAnswer: const {'essay', 'short', 'fill'}.contains(type) ? _modelAnswer.text.trim() : null,
       rubric: type == 'essay' ? _rubric.text.trim() : null,
-      options: [
-        for (var i = 0; i < optionTexts.length; i++)
-          DraftOption(String.fromCharCode(65 + i), text: optionTexts[i].text, correct: optionCorrect[i]),
-      ],
+      options: const {'mcq', 'mr', 'tf', 'image', 'ordering', 'matching'}.contains(type)
+          ? [
+              for (var i = 0; i < optionTexts.length; i++)
+                DraftOption(String.fromCharCode(65 + i), text: optionTexts[i].text, correct: optionCorrect[i]),
+            ]
+          : const [],
       subparts: [
         for (var i = 0; i < subPrompts.length; i++)
           DraftSubpart(
@@ -222,8 +232,13 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   Widget _typeSelector() {
     final types = [
       ('mcq', 'Multiple choice', Icons.radio_button_checked),
+      ('mr', 'Multiple response', Icons.check_box_outlined),
       ('tf', 'True / False', Icons.toggle_on_outlined),
       ('essay', 'Essay', Icons.subject),
+      ('short', 'Short answer', Icons.short_text),
+      ('fill', 'Fill in the blank', Icons.text_fields),
+      ('ordering', 'Ordering', Icons.swap_vert),
+      ('matching', 'Matching', Icons.compare_arrows),
       ('case', 'Case scenario', Icons.account_tree_outlined),
     ];
     return Wrap(
@@ -388,6 +403,176 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                 ),
               ),
           ],
+        ),
+      );
+    }
+    if (type == 'mr') {
+      return AppCard(
+        title: 'Answer options',
+        subtitle: 'Tick every correct answer',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (optionTexts.length < 6)
+              TextButton.icon(
+                onPressed: () => setState(() => _ensureOptions(optionTexts.length + 1)),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Add option'),
+              ),
+            if (optionTexts.length > 3)
+              TextButton(
+                onPressed: () => setState(() => _ensureOptions(optionTexts.length - 1)),
+                child: const Text('Remove'),
+              ),
+          ],
+        ),
+        child: Column(
+          children: [
+            for (var i = 0; i < optionTexts.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: optionCorrect[i],
+                      activeColor: T.green,
+                      onChanged: (v) => setState(() => optionCorrect[i] = v ?? false),
+                    ),
+                    Container(
+                      width: 24,
+                      height: 24,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: optionCorrect[i] ? T.greenSoft : const Color(0xFFF1F2F6),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(String.fromCharCode(65 + i),
+                          style: TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w700, color: optionCorrect[i] ? T.green : T.muted)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: optionTexts[i],
+                        decoration: InputDecoration(hintText: 'Option ${String.fromCharCode(65 + i)}'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    if (type == 'ordering') {
+      return AppCard(
+        title: 'Correct order',
+        subtitle: 'Write the items in the correct order, top to bottom',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (optionTexts.length < 8)
+              TextButton.icon(
+                onPressed: () => setState(() => _ensureOptions(optionTexts.length + 1)),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Add item'),
+              ),
+            if (optionTexts.length > 2)
+              TextButton(
+                onPressed: () => setState(() => _ensureOptions(optionTexts.length - 1)),
+                child: const Text('Remove'),
+              ),
+          ],
+        ),
+        child: Column(
+          children: [
+            for (var i = 0; i < optionTexts.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(7)),
+                      child: Text('${i + 1}',
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: optionTexts[i],
+                        decoration: InputDecoration(hintText: 'Step ${i + 1}'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    if (type == 'matching') {
+      return AppCard(
+        title: 'Matching pairs',
+        subtitle: 'Each line is one pair, written as: left side = right side',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (optionTexts.length < 8)
+              TextButton.icon(
+                onPressed: () => setState(() => _ensureOptions(optionTexts.length + 1)),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Add pair'),
+              ),
+            if (optionTexts.length > 2)
+              TextButton(
+                onPressed: () => setState(() => _ensureOptions(optionTexts.length - 1)),
+                child: const Text('Remove'),
+              ),
+          ],
+        ),
+        child: Column(
+          children: [
+            for (var i = 0; i < optionTexts.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(7)),
+                      child: Text('${i + 1}',
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: optionTexts[i],
+                        decoration: const InputDecoration(hintText: 'e.g. Pre-eclampsia = Hypertension after 20 weeks'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    if (type == 'fill' || type == 'short') {
+      return AppCard(
+        title: type == 'fill' ? 'Accepted answers' : 'Model answer',
+        subtitle: type == 'fill'
+            ? 'Separate alternative accepted answers with a semicolon ;'
+            : 'Shown to the student when they reveal the answer',
+        child: TextField(
+          controller: _modelAnswer,
+          maxLines: type == 'fill' ? 3 : 6,
+          decoration: InputDecoration(
+              hintText: type == 'fill' ? 'e.g. magnesium sulphate; MgSO4' : 'Write the model answer'),
         ),
       );
     }

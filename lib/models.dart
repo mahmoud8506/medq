@@ -105,15 +105,27 @@ class Question {
   bool get hasExplanation => (explanation ?? '').trim().isNotEmpty;
   String get typeLabel => switch (type) {
         'mcq' => 'Multiple choice',
+        'mr' => 'Multiple response',
         'tf' => 'True / False',
         'essay' => 'Essay',
+        'short' => 'Short answer',
+        'fill' => 'Fill in the blank',
+        'ordering' => 'Ordering',
+        'matching' => 'Matching',
+        'image' => 'Image based',
         'case' => 'Case scenario',
         _ => type,
       };
   String get typeShort => switch (type) {
         'mcq' => 'MCQ',
+        'mr' => 'MR',
         'tf' => 'T/F',
         'essay' => 'Essay',
+        'short' => 'Short',
+        'fill' => 'Fill-in',
+        'ordering' => 'Order',
+        'matching' => 'Match',
+        'image' => 'Image',
         'case' => 'Case',
         _ => type.toUpperCase(),
       };
