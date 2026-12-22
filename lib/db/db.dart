@@ -93,6 +93,9 @@ class Db {
       'ALTER TABLE exam_questions ADD COLUMN form_id INTEGER',
       'ALTER TABLE exam_forms ADD COLUMN shuffle_questions INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE exam_forms ADD COLUMN shuffle_options INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE terms ADD COLUMN university TEXT',
+      'ALTER TABLE terms ADD COLUMN faculty TEXT',
+      'ALTER TABLE terms ADD COLUMN department TEXT',
     ]) {
       try {
         await b.execute(ddl);
@@ -144,7 +147,10 @@ class Db {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       position INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      university TEXT,
+      faculty TEXT,
+      department TEXT
     )''',
     '''CREATE TABLE IF NOT EXISTS modules(
       id INTEGER PRIMARY KEY AUTOINCREMENT,

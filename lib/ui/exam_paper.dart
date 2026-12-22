@@ -52,15 +52,25 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
   }
 
   Future<void> _loadHeader() async {
+    // The active term's own header wins; settings hold the defaults a new term
+    // starts from.
+    final termId = AppState.I.currentTermId;
+    final th = termId == null ? const <String, String>{} : await Dao.termHeader(termId);
     final u = await Dao.setting(_keyUniversity);
     final f = await Dao.setting(_keyFaculty);
     final d = await Dao.setting(_keyDepartment);
     final doc = await Dao.setting(_keyDoctors);
     if (!mounted) return;
     setState(() {
-      university = (u ?? '').trim().isEmpty ? _defaultUniversity : u!;
-      faculty = (f ?? '').trim().isEmpty ? _defaultFaculty : f!;
-      department = (d ?? '').trim().isEmpty ? _defaultDepartment : d!;
+      university = (th['university'] ?? '').trim().isNotEmpty
+          ? th['university']!
+          : ((u ?? '').trim().isEmpty ? _defaultUniversity : u!);
+      faculty = (th['faculty'] ?? '').trim().isNotEmpty
+          ? th['faculty']!
+          : ((f ?? '').trim().isEmpty ? _defaultFaculty : f!);
+      department = (th['department'] ?? '').trim().isNotEmpty
+          ? th['department']!
+          : ((d ?? '').trim().isEmpty ? _defaultDepartment : d!);
       doctors = doc ?? '';
     });
   }
@@ -113,6 +123,10 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
       ),
     );
     if (ok != true) return;
+    final termId = AppState.I.currentTermId;
+    if (termId != null) {
+      await Dao.setTermHeader(termId, university: u.text.trim(), faculty: f.text.trim(), department: d.text.trim());
+    }
     await Dao.setSetting(_keyUniversity, u.text.trim());
     await Dao.setSetting(_keyFaculty, f.text.trim());
     await Dao.setSetting(_keyDepartment, d.text.trim());

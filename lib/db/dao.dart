@@ -151,7 +151,7 @@ class Dao {
         .toList();
   }
 
-  static Future<int> addTerm(String name) async {
+  static Future<int> addTerm(String name, {String? university, String? faculty, String? department}) async {
     final db = await _db;
     final rows = await db.rawQuery('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM terms');
     final pos = (rows.first['p'] as num).toInt();
@@ -159,7 +159,32 @@ class Dao {
       'name': name,
       'position': pos,
       'created_at': DateTime.now().toIso8601String(),
+      'university': university,
+      'faculty': faculty,
+      'department': department,
     });
+  }
+
+  /// The paper header saved on one term, if it has one.
+  static Future<Map<String, String>> termHeader(int termId) async {
+    final b = await _db;
+    final rows = await b.select('terms', where: 'id = ?', whereArgs: [termId]);
+    if (rows.isEmpty) return const {};
+    final r = rows.first;
+    return {
+      'university': '${r['university'] ?? ''}',
+      'faculty': '${r['faculty'] ?? ''}',
+      'department': '${r['department'] ?? ''}',
+    };
+  }
+
+  static Future<void> setTermHeader(int termId, {String? university, String? faculty, String? department}) async {
+    final b = await _db;
+    await b.update('terms', {
+      'university': university,
+      'faculty': faculty,
+      'department': department,
+    }, where: 'id = ?', whereArgs: [termId]);
   }
 
   static Future<void> renameTerm(int id, String name) async {
@@ -294,7 +319,9 @@ class Dao {
   /// sub-questions, optionally its exams. The copy is independent afterwards.
   static Future<int> copyTerm(int sourceId, String name, {bool includeExams = false}) async {
     final db = await _db;
-    final newId = await addTerm(name);
+    final header = await termHeader(sourceId);
+    final newId = await addTerm(name,
+        university: header['university'], faculty: header['faculty'], department: header['department']);
     final modules = await db.rawQuery('SELECT * FROM modules WHERE term_id = ? ORDER BY position, id', [sourceId]);
     final topicMap = <int, int>{};
     for (final m in modules) {

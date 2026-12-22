@@ -304,8 +304,7 @@ class _AppShellState extends State<AppShell> {
         if (v.startsWith('term:')) {
           await s.setTerm(int.parse(v.substring(5)));
         } else if (v == 'new') {
-          final name = await _askName('New term', 'e.g. Fall 2026');
-          if (name != null && name.trim().isNotEmpty) await s.newTerm(name.trim());
+          await _newTermDialog();
         } else if (v == 'copy') {
           final base = current?.name ?? 'Term';
           final name = await _askName('Copy this term', '$base (copy)', initial: '$base (copy)');
@@ -393,6 +392,58 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// A new term carries its own paper header, so every term prints with the
+  /// university, faculty and department entered when it was created.
+  Future<void> _newTermDialog() async {
+    final s = AppState.I;
+    final current = s.currentTermId;
+    final inherited = current == null ? const <String, String>{} : await Dao.termHeader(current);
+    final name = TextEditingController();
+    final university = TextEditingController(
+        text: (inherited['university'] ?? '').isNotEmpty ? inherited['university']! : (await Dao.setting('paper_university') ?? 'Mansoura University'));
+    final faculty = TextEditingController(
+        text: (inherited['faculty'] ?? '').isNotEmpty ? inherited['faculty']! : (await Dao.setting('paper_faculty') ?? 'Faculty of Medicine'));
+    final department = TextEditingController(
+        text: (inherited['department'] ?? '').isNotEmpty ? inherited['department']! : (await Dao.setting('paper_department') ?? 'Department of Obstetrics and Gynaecology'));
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('New term'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Term name', hintText: 'e.g. Fall 2026'),
+                ),
+                const SizedBox(height: 12),
+                TextField(controller: university, decoration: const InputDecoration(labelText: 'University')),
+                const SizedBox(height: 12),
+                TextField(controller: faculty, decoration: const InputDecoration(labelText: 'Faculty')),
+                const SizedBox(height: 12),
+                TextField(controller: department, decoration: const InputDecoration(labelText: 'Department')),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Create')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final termName = name.text.trim();
+    if (termName.isEmpty) return;
+    await s.newTerm(termName,
+        university: university.text.trim(), faculty: faculty.text.trim(), department: department.text.trim());
+  }
+
   Future<String?> _askName(String title, String hint, {String? initial}) async {
     final c = TextEditingController(text: initial ?? '');
     return showDialog<String>(
@@ -443,10 +494,7 @@ class _AppShellState extends State<AppShell> {
           _termSwitcher(s),
           IconButton(
             tooltip: 'New term',
-            onPressed: () async {
-              final name = await _askName('New term', 'e.g. Fall 2026');
-              if (name != null && name.trim().isNotEmpty) await s.newTerm(name.trim());
-            },
+            onPressed: _newTermDialog,
             icon: const Icon(Icons.add, size: 18, color: T.indigo),
             visualDensity: VisualDensity.compact,
           ),
