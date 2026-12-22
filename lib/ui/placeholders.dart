@@ -12,6 +12,7 @@ import '../db/db.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'blueprint.dart';
 import 'groups.dart';
 import 'material_viewer.dart';
 import 'widgets.dart';
@@ -137,6 +138,12 @@ class _ExamsPageState extends State<ExamsPage> {
           onPressed: () => AppState.I.openPaper(e.id),
           icon: const Icon(Icons.description_outlined, size: 15),
           label: const Text('Paper'),
+        ),
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => BlueprintPage(examId: e.id))),
+          icon: const Icon(Icons.table_chart_outlined, size: 15),
+          label: const Text('Blueprint'),
         ),
         if (AppState.I.canEdit)
           TextButton.icon(
