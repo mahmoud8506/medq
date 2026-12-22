@@ -337,6 +337,45 @@ class Dao {
         .toList();
   }
 
+  /// Accuracy per module, per question type and the ten weakest questions,
+  /// all from the recorded answers and scoped to the active term.
+  static Future<Map<String, Object?>> analytics() async {
+    final db = await _db;
+    final t = activeTermId;
+    Future<List<Map<String, Object?>>> group(String column) => db.rawQuery("""
+      SELECT $column AS label, COUNT(*) AS n, SUM(CASE WHEN aa.is_correct = 1 THEN 1 ELSE 0 END) AS correct
+      FROM attempt_answers aa
+      JOIN questions q ON q.id = aa.question_id
+      LEFT JOIN modules m ON m.id = q.module_id
+      WHERE (? IS NULL OR q.term_id = ?)
+      GROUP BY $column
+      ORDER BY n DESC
+    """, [t, t]);
+    final byModule = await group("COALESCE(m.name, 'No module')");
+    final byType = await group("q.type");
+    final weak = await db.rawQuery("""
+      SELECT q.id, q.text, q.type, COUNT(*) AS n,
+             SUM(CASE WHEN aa.is_correct = 1 THEN 1 ELSE 0 END) AS correct
+      FROM attempt_answers aa
+      JOIN questions q ON q.id = aa.question_id
+      WHERE (? IS NULL OR q.term_id = ?)
+      GROUP BY q.id
+      ORDER BY (CAST(SUM(CASE WHEN aa.is_correct = 1 THEN 1 ELSE 0 END) AS REAL) / COUNT(*)) ASC, n DESC
+      LIMIT 10
+    """, [t, t]);
+    final attempts = await db.rawQuery("""
+      SELECT COUNT(*) AS n, COALESCE(AVG(CASE WHEN total > 0 THEN score * 100.0 / total END), 0) AS avg
+      FROM attempts WHERE finished_at IS NOT NULL
+    """);
+    return {
+      'byModule': byModule,
+      'byType': byType,
+      'weak': weak,
+      'attempts': attempts.isEmpty ? 0 : (attempts.first['n'] as num).toInt(),
+      'average': attempts.isEmpty ? 0.0 : (attempts.first['avg'] as num).toDouble(),
+    };
+  }
+
   static Future<List<Question>> questions(QuestionFilter f) async {
     final db = await _db;
     final where = <String>[];

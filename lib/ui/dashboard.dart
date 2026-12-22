@@ -4,6 +4,7 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'analytics.dart';
 import 'widgets.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -57,6 +58,12 @@ class _DashboardPageState extends State<DashboardPage> {
                 ? 'Loading your bank...'
                 : '${formatCount(s.questions)} questions · ${s.modules} modules · ${s.exams} exams',
             actions: [
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => const AnalyticsPage())),
+                icon: const Icon(Icons.insights_outlined, size: 16),
+                label: const Text('Performance'),
+              ),
               if (AppState.I.canEdit) ...[
                 OutlinedButton.icon(
                   onPressed: () => AppState.I.go(5),
