@@ -46,8 +46,11 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
     }
   }
 
+  int dueCount = 0;
+
   Future<void> _load() async {
     modules = await Dao.modules_();
+    dueCount = await Dao.dueCount();
     if (filter.moduleId != null) {
       topics = await Dao.topics(filter.moduleId!);
     } else {
@@ -56,6 +59,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
     final list = await Dao.questions(filter);
     if (mounted) {
       setState(() {
+        dueCount = dueCount;
         rows = list;
         selected.removeWhere((id) => !list.any((q) => q.id == id));
       });
@@ -130,6 +134,13 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                     MaterialPageRoute(builder: (_) => const TryPage())),
                 icon: const Icon(Icons.visibility_outlined, size: 17),
                 label: const Text('Browse & try'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const TryPage(onlyDue: true))),
+                icon: const Icon(Icons.event_repeat, size: 17),
+                label: Text(dueCount > 0 ? 'Review due ($dueCount)' : 'Review due'),
               ),
               const SizedBox(width: 8),
               OutlinedButton.icon(

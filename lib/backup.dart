@@ -12,6 +12,7 @@ import 'ui/save_file.dart';
 
 /// Tables in the order they must be written back, so foreign keys resolve.
 const _tables = [
+  'terms',
   'modules',
   'topics',
   'materials',
@@ -26,6 +27,7 @@ const _tables = [
   'exam_assignments',
   'attempts',
   'attempt_answers',
+  'reviews',
   'settings',
 ];
 

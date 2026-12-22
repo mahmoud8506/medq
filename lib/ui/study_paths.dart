@@ -23,7 +23,8 @@ String fmtClock(int seconds) {
 // ---------------------------------------------------------------- try / browse
 
 class TryPage extends StatefulWidget {
-  const TryPage({super.key});
+  final bool onlyDue;
+  const TryPage({super.key, this.onlyDue = false});
   @override
   State<TryPage> createState() => _TryPageState();
 }
@@ -42,7 +43,9 @@ class _TryPageState extends State<TryPage> {
   }
 
   Future<void> _load() async {
-    final q = await Dao.randomQuestions(moduleIds: const [], count: 200);
+    final q = widget.onlyDue
+        ? await Dao.dueQuestions()
+        : await Dao.randomQuestions(moduleIds: const [], count: 200);
     if (mounted) {
       setState(() {
         list = q;
@@ -59,6 +62,9 @@ class _TryPageState extends State<TryPage> {
 
   void _answer(int i) {
     if (revealed) return;
+    final q = list[openIndex!];
+    final correct = i < q.options.length && q.options[i].isCorrect;
+    Dao.recordReview(q.id, correct);
     setState(() {
       chosen = i;
       revealed = true;
@@ -87,7 +93,8 @@ class _TryPageState extends State<TryPage> {
         backgroundColor: T.canvas,
         foregroundColor: T.ink,
         elevation: 0,
-        title: const Text('Browse & try questions', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        title: Text(widget.onlyDue ? 'Due for review' : 'Browse & try questions',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())

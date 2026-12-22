@@ -337,6 +337,50 @@ class Dao {
         .toList();
   }
 
+  /// Spaced repetition: a wrong answer brings the question back tomorrow,
+  /// a right one pushes it further out (1, 3, 7, 14, 30 days).
+  static const _spacedDays = [1, 3, 7, 14, 30];
+
+  static Future<void> recordReview(int questionId, bool correct) async {
+    final db = await _db;
+    final rows = await db.rawQuery('SELECT streak FROM reviews WHERE question_id = ?', [questionId]);
+    var streak = rows.isEmpty ? 0 : (rows.first['streak'] as num).toInt();
+    streak = correct ? streak + 1 : 0;
+    final days = _spacedDays[streak.clamp(0, _spacedDays.length - 1)];
+    final due = DateTime.now().add(Duration(days: correct ? days : 1)).toIso8601String();
+    await db.rawQuery(
+      'INSERT INTO reviews(question_id, due_at, streak, updated_at) VALUES(?,?,?,?) '
+      'ON CONFLICT(question_id) DO UPDATE SET due_at = excluded.due_at, streak = excluded.streak, updated_at = excluded.updated_at',
+      [questionId, due, streak, DateTime.now().toIso8601String()],
+    );
+  }
+
+  static Future<int> dueCount() async {
+    final db = await _db;
+    final t = activeTermId;
+    final rows = await db.rawQuery('''
+      SELECT COUNT(*) AS n FROM reviews r JOIN questions q ON q.id = r.question_id
+      WHERE r.due_at <= ? AND (? IS NULL OR q.term_id = ?)
+    ''', [DateTime.now().toIso8601String(), t, t]);
+    return (rows.first['n'] as num).toInt();
+  }
+
+  static Future<List<Question>> dueQuestions({int limit = 60}) async {
+    final db = await _db;
+    final t = activeTermId;
+    final rows = await db.rawQuery('''
+      SELECT q.*, m.name AS module_name, m.code AS module_code, tp.name AS topic_name
+      FROM reviews r
+      JOIN questions q ON q.id = r.question_id
+      LEFT JOIN modules m ON m.id = q.module_id
+      LEFT JOIN topics tp ON tp.id = q.topic_id
+      WHERE r.due_at <= ? AND (? IS NULL OR q.term_id = ?)
+      ORDER BY r.due_at ASC
+      LIMIT $limit
+    ''', [DateTime.now().toIso8601String(), t, t]);
+    return rows.map(_questionFromRow).toList();
+  }
+
   /// Accuracy per module, per question type and the ten weakest questions,
   /// all from the recorded answers and scoped to the active term.
   static Future<Map<String, Object?>> analytics() async {
@@ -898,6 +942,7 @@ class Dao {
       'is_correct': correct == null ? null : (correct ? 1 : 0),
       'marks_awarded': marks,
     });
+    if (correct != null) await recordReview(questionId, correct);
   }
 
   // ------------------------------------------------------------- groups

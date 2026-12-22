@@ -222,6 +222,12 @@ class Db {
       is_correct INTEGER,
       marks_awarded REAL
     )''',
+    '''CREATE TABLE IF NOT EXISTS reviews(
+      question_id INTEGER PRIMARY KEY,
+      due_at TEXT NOT NULL,
+      streak INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    )''',
     '''CREATE TABLE IF NOT EXISTS users(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE,
