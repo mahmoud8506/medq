@@ -281,7 +281,7 @@ class _AppShellState extends State<AppShell> {
           if (name != null && name.trim().isNotEmpty) await s.newTerm(name.trim());
         } else if (v == 'copy') {
           final base = current?.name ?? 'Term';
-          final name = await _askName('Copy this term', '$base (copy)');
+          final name = await _askName('Copy this term', '$base (copy)', initial: '$base (copy)');
           if (name != null && name.trim().isNotEmpty) await s.copyCurrentTerm(name.trim());
         } else if (v == 'export' && current != null) {
           final data = await Dao.exportTerm(current.id);
@@ -299,20 +299,24 @@ class _AppShellState extends State<AppShell> {
               final decoded = jsonDecode(utf8.decode(bytes));
               if (decoded is Map<String, Object?>) {
                 final suggested = (decoded['term'] is Map) ? '${(decoded['term'] as Map)['name']} (imported)' : 'Imported term';
-                final name = await _askName('Import term', suggested);
+                final name = await _askName('Import term', suggested, initial: suggested);
                 if (name != null && name.trim().isNotEmpty) {
                   final id = await Dao.importTerm(decoded, name.trim());
                   await s.setTerm(id);
                 }
               }
-            } catch (_) {
+            } catch (e, st) {
+              debugPrint('TERM IMPORT FAILED: $e\n$st');
               if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That file is not a MedQ term file.')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  duration: const Duration(seconds: 25),
+                  content: Text('Import failed: $e'),
+                ));
               }
             }
           }
         } else if (v == 'rename' && current != null) {
-          final name = await _askName('Rename term', current.name);
+          final name = await _askName('Rename term', current.name, initial: current.name);
           if (name != null && name.trim().isNotEmpty) await s.renameTerm(current.id, name.trim());
         }
       },
@@ -357,13 +361,19 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Future<String?> _askName(String title, String hint) async {
-    final c = TextEditingController();
+  Future<String?> _askName(String title, String hint, {String? initial}) async {
+    final c = TextEditingController(text: initial ?? '');
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        content: TextField(controller: c, autofocus: true, decoration: InputDecoration(hintText: hint)),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: InputDecoration(hintText: initial == null ? hint : null),
+          // Enter accepts, so the name can be typed and confirmed in one go.
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
