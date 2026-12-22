@@ -174,6 +174,112 @@ class Dao {
     await db.delete('terms', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// One term as plain JSON: its modules, topics, questions, options and
+  /// sub-questions. The file can be moved to another machine and imported as a
+  /// new term.
+  static Future<Map<String, Object?>> exportTerm(int termId) async {
+    final db = await _db;
+    final term = await db.rawQuery('SELECT * FROM terms WHERE id = ?', [termId]);
+    final modules = await db.rawQuery('SELECT * FROM modules WHERE term_id = ? ORDER BY position, id', [termId]);
+    final out = <String, Object?>{
+      'app': 'MedQ',
+      'kind': 'term',
+      'version': 1,
+      'exported_at': DateTime.now().toIso8601String(),
+      'term': term.isEmpty ? {'name': 'Term'} : term.first,
+      'modules': <Object?>[],
+    };
+    final list = out['modules'] as List<Object?>;
+    for (final m in modules) {
+      final mid = m['id'] as int;
+      final topics = await db.rawQuery('SELECT * FROM topics WHERE module_id = ? ORDER BY position, id', [mid]);
+      final qs = await db.rawQuery('SELECT * FROM questions WHERE module_id = ? ORDER BY id', [mid]);
+      final qList = <Object?>[];
+      for (final q in qs) {
+        final qid = q['id'] as int;
+        final opts = await db.rawQuery('SELECT label, text, is_correct, position FROM question_options WHERE question_id = ? ORDER BY position', [qid]);
+        final subs = await db.rawQuery('SELECT prompt, marks, model_answer, position FROM question_subparts WHERE question_id = ? ORDER BY position', [qid]);
+        qList.add({...q, 'options': opts, 'subparts': subs});
+      }
+      list.add({...m, 'topics': topics, 'questions': qList});
+    }
+    return out;
+  }
+
+  /// Writes an exported term back as a brand new term, so the imported copy
+  /// never touches the term it came from.
+  static Future<int> importTerm(Map<String, Object?> data, String name) async {
+    final db = await _db;
+    final newId = await addTerm(name);
+    final modules = (data['modules'] as List?) ?? const [];
+    for (final raw in modules) {
+      final m = (raw as Map).cast<String, Object?>();
+      final newModuleId = await db.insert('modules', {
+        'code': m['code'] ?? '',
+        'name': m['name'] ?? 'Module',
+        'description': m['description'],
+        'color': m['color'] ?? '#8C5A2B',
+        'position': m['position'] ?? 0,
+        'folder_name': m['folder_name'],
+        'created_at': DateTime.now().toIso8601String(),
+        'term_id': newId,
+      });
+      final topicMap = <Object?, int>{};
+      for (final rawT in (m['topics'] as List?) ?? const []) {
+        final t = (rawT as Map).cast<String, Object?>();
+        final id = await db.insert('topics', {
+          'module_id': newModuleId,
+          'name': t['name'] ?? 'Topic',
+          'position': t['position'] ?? 0,
+        });
+        topicMap[t['id']] = id;
+      }
+      for (final rawQ in (m['questions'] as List?) ?? const []) {
+        final q = (rawQ as Map).cast<String, Object?>();
+        final newQid = await db.insert('questions', {
+          'module_id': newModuleId,
+          'topic_id': topicMap[q['topic_id']],
+          'type': q['type'] ?? 'mcq',
+          'code': q['code'],
+          'text': q['text'] ?? '',
+          'text_ar': q['text_ar'],
+          'explanation': q['explanation'],
+          'difficulty': q['difficulty'] ?? 'medium',
+          'bloom': q['bloom'],
+          'marks': q['marks'] ?? 1,
+          'case_text': q['case_text'],
+          'model_answer': q['model_answer'],
+          'rubric': q['rubric'],
+          'used_count': 0,
+          'status': q['status'] ?? 'published',
+          'created_at': DateTime.now().toIso8601String(),
+          'term_id': newId,
+        });
+        for (final rawO in (q['options'] as List?) ?? const []) {
+          final o = (rawO as Map).cast<String, Object?>();
+          await db.insert('question_options', {
+            'question_id': newQid,
+            'label': o['label'] ?? '',
+            'text': o['text'] ?? '',
+            'is_correct': o['is_correct'] ?? 0,
+            'position': o['position'] ?? 0,
+          });
+        }
+        for (final rawS in (q['subparts'] as List?) ?? const []) {
+          final sp = (rawS as Map).cast<String, Object?>();
+          await db.insert('question_subparts', {
+            'question_id': newQid,
+            'prompt': sp['prompt'] ?? '',
+            'marks': sp['marks'] ?? 1,
+            'model_answer': sp['model_answer'],
+            'position': sp['position'] ?? 0,
+          });
+        }
+      }
+    }
+    return newId;
+  }
+
   /// Copies a whole term: its modules, topics, questions, options and
   /// sub-questions, optionally its exams. The copy is independent afterwards.
   static Future<int> copyTerm(int sourceId, String name, {bool includeExams = false}) async {

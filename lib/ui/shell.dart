@@ -1,3 +1,7 @@
+import 'save_file.dart';
+import 'package:file_picker/file_picker.dart';
+import 'dart:typed_data';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
@@ -277,6 +281,34 @@ class _AppShellState extends State<AppShell> {
           final base = current?.name ?? 'Term';
           final name = await _askName('Copy this term', '$base (copy)');
           if (name != null && name.trim().isNotEmpty) await s.copyCurrentTerm(name.trim());
+        } else if (v == 'export' && current != null) {
+          final data = await Dao.exportTerm(current.id);
+          final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(data)));
+          final path = await saveBytes('MedQ term ${current.name}.json', bytes);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Term exported to $path')));
+          }
+        } else if (v == 'import') {
+          final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['json']);
+          final file = picked.firstOrNull;
+          final bytes = file == null ? null : await file.readAsBytes();
+          if (bytes != null) {
+            try {
+              final decoded = jsonDecode(utf8.decode(bytes));
+              if (decoded is Map<String, Object?>) {
+                final suggested = (decoded['term'] is Map) ? '${(decoded['term'] as Map)['name']} (imported)' : 'Imported term';
+                final name = await _askName('Import term', suggested);
+                if (name != null && name.trim().isNotEmpty) {
+                  final id = await Dao.importTerm(decoded, name.trim());
+                  await s.setTerm(id);
+                }
+              }
+            } catch (_) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That file is not a MedQ term file.')));
+              }
+            }
+          }
         } else if (v == 'rename' && current != null) {
           final name = await _askName('Rename term', current.name);
           if (name != null && name.trim().isNotEmpty) await s.renameTerm(current.id, name.trim());
@@ -299,6 +331,8 @@ class _AppShellState extends State<AppShell> {
         const PopupMenuItem(value: 'new', child: Text('New term…', style: TextStyle(fontSize: 13))),
         const PopupMenuItem(value: 'copy', child: Text('Copy this term…', style: TextStyle(fontSize: 13))),
         const PopupMenuItem(value: 'rename', child: Text('Rename this term…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'export', child: Text('Export this term…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'import', child: Text('Import a term file…', style: TextStyle(fontSize: 13))),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
