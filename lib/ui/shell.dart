@@ -8,6 +8,7 @@ import 'dashboard.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
 import 'placeholders.dart';
+import 'practice.dart';
 import 'question_bank.dart';
 import 'question_editor.dart';
 import 'users_page.dart';

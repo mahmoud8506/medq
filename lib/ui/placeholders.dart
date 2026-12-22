@@ -9,56 +9,6 @@ import '../state.dart';
 import '../theme.dart';
 import 'widgets.dart';
 
-class PracticePage extends StatelessWidget {
-  const PracticePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const PageHeader(
-            title: 'Practice',
-            subtitle: 'Test yourself on the bank. Nothing is recorded and no score is shared.',
-          ),
-          AppCard(
-            title: 'Practice mode',
-            subtitle: 'Random questions, instant correction and explanation',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'This build focuses on the bank itself: dashboard, modules, question bank and the question editors. '
-                  'Practice is the next screen on the list - session setup, one question per screen with instant correction, '
-                  'and a result screen with the wrong answers and a "try again" button.',
-                  style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () => AppState.I.newQuestion(),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Add questions first'),
-                    ),
-                    const SizedBox(width: 10),
-                    OutlinedButton(
-                      onPressed: () => AppState.I.go(2),
-                      child: const Text('Open the bank'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class ExamsPage extends StatelessWidget {
   const ExamsPage({super.key});
 

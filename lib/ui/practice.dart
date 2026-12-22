@@ -1,0 +1,573 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'widgets.dart';
+
+/// Practice: pick modules, get random questions, see the correction and the
+/// explanation straight away, and finish with a score and the wrong answers.
+class PracticePage extends StatefulWidget {
+  const PracticePage({super.key});
+
+  @override
+  State<PracticePage> createState() => _PracticePageState();
+}
+
+class _PracticePageState extends State<PracticePage> {
+  List<Module> modules = [];
+  final Set<int> picked = {};
+  int count = 20;
+  String type = 'all';
+  String difficulty = 'all';
+  bool correctNow = true;
+  int available = 0;
+  bool loading = true;
+
+  // session
+  List<Question> questions = [];
+  int index = 0;
+  final Map<int, int> answers = {}; // questionId -> chosen option index
+  bool answered = false;
+  bool finished = false;
+  int? attemptId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    modules = await Dao.modules_();
+    await _refreshAvailable();
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _refreshAvailable() async {
+    available = await Dao.countQuestions(
+      moduleIds: picked.toList(),
+      type: type == 'all' ? null : type,
+      difficulty: difficulty == 'all' ? null : difficulty,
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _start() async {
+    final list = await Dao.randomQuestions(
+      moduleIds: picked.toList(),
+      count: count,
+      type: type == 'all' ? null : type,
+      difficulty: difficulty == 'all' ? null : difficulty,
+    );
+    if (list.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No questions match this choice.')));
+      }
+      return;
+    }
+    attemptId = await Dao.startAttempt(mode: 'practice', questionIds: list.map((q) => q.id).toList());
+    setState(() {
+      questions = list;
+      index = 0;
+      answers.clear();
+      answered = false;
+      finished = false;
+    });
+  }
+
+  int get _score {
+    var s = 0;
+    for (final q in questions) {
+      final chosen = answers[q.id];
+      if (chosen == null) continue;
+      if (_isCorrect(q, chosen)) s++;
+    }
+    return s;
+  }
+
+  bool _isCorrect(Question q, int chosenIndex) {
+    if (q.options.isEmpty) return false;
+    return q.options[chosenIndex].isCorrect;
+  }
+
+  Future<void> _answer(int optionIndex) async {
+    final q = questions[index];
+    answers[q.id] = optionIndex;
+    final correct = _isCorrect(q, optionIndex);
+    if (attemptId != null) {
+      await Dao.recordAnswer(attemptId!, q.id, answer: q.options[optionIndex].label, correct: correct, marks: correct ? q.marks : 0);
+    }
+    setState(() => answered = true);
+    if (!correctNow) _next();
+  }
+
+  Future<void> _next() async {
+    if (index + 1 >= questions.length) {
+      if (attemptId != null) {
+        await Dao.finishAttempt(attemptId!, score: _score.toDouble(), total: questions.length.toDouble());
+      }
+      setState(() => finished = true);
+      return;
+    }
+    setState(() {
+      index++;
+      answered = answers.containsKey(questions[index].id);
+    });
+  }
+
+  void _reset() {
+    setState(() {
+      questions = [];
+      index = 0;
+      answers.clear();
+      answered = false;
+      finished = false;
+      attemptId = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    if (questions.isNotEmpty && !finished) return _session();
+    if (finished) return _result();
+    return _setup();
+  }
+
+  // ---------------------------------------------------------------- setup
+
+  Widget _setup() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const PageHeader(
+            title: 'Practice',
+            subtitle: 'Test yourself on the bank with multiple choice and true/false questions.',
+          ),
+          LayoutBuilder(builder: (context, c) {
+            final wide = c.maxWidth >= 900;
+            final left = Column(
+              children: [
+                AppCard(
+                  title: 'Modules and topics',
+                  subtitle: 'Pick what you want to be tested on',
+                  trailing: TextButton(
+                    onPressed: () {
+                      picked.clear();
+                      _refreshAvailable();
+                    },
+                    child: const Text('Clear'),
+                  ),
+                  child: Column(
+                    children: [
+                      for (final m in modules)
+                        InkWell(
+                          onTap: () {
+                            if (picked.contains(m.id)) {
+                              picked.remove(m.id);
+                            } else {
+                              picked.add(m.id);
+                            }
+                            _refreshAvailable();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            child: Row(
+                              children: [
+                                Checkbox(
+                                  value: picked.contains(m.id),
+                                  onChanged: (_) {
+                                    if (picked.contains(m.id)) {
+                                      picked.remove(m.id);
+                                    } else {
+                                      picked.add(m.id);
+                                    }
+                                    _refreshAvailable();
+                                  },
+                                ),
+                                Expanded(
+                                  child: Text(m.name, style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
+                                ),
+                                Text('${m.questionCount} q', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (modules.isEmpty)
+                        const Text('No modules yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AppCard(
+                  title: 'How many questions',
+                  subtitle: '$available questions available in this choice',
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final n in [10, 20, 30, 50])
+                        ChoiceChip(
+                          label: Text('$n'),
+                          selected: count == n,
+                          onSelected: (_) => setState(() => count = n),
+                          selectedColor: T.indigo,
+                          backgroundColor: const Color(0xFFF7F8FC),
+                          labelStyle: TextStyle(fontSize: 12.5, color: count == n ? Colors.white : T.inkSoft, fontWeight: FontWeight.w600),
+                          side: BorderSide(color: count == n ? T.indigo : T.border),
+                          showCheckmark: false,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+            final right = Column(
+              children: [
+                AppCard(
+                  title: 'Your session',
+                  trailing: const Pill('Practice', color: T.indigo, bg: T.indigoSoft),
+                  child: Column(
+                    children: [
+                      _row('Questions', '$count'),
+                      _row('Modules', picked.isEmpty ? 'All modules' : '${picked.length}'),
+                      _row('Types', type == 'all' ? 'MCQ + True/False' : Pill.type(type).text),
+                      _row('Difficulty', difficulty == 'all' ? 'All levels' : difficulty),
+                      _row('Correction', correctNow ? 'After each question' : 'At the end'),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _start,
+                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                          label: Text('Start $count questions'),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text('Nothing is saved to the bank and no score is shared.',
+                          style: TextStyle(fontSize: 11, color: T.faint)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AppCard(
+                  title: 'Question types and difficulty',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Types', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final t in ['all', 'mcq', 'tf'])
+                            ChoiceChip(
+                              label: Text(t == 'all' ? 'MCQ + T/F' : Pill.type(t).text),
+                              selected: type == t,
+                              onSelected: (_) {
+                                setState(() => type = t);
+                                _refreshAvailable();
+                              },
+                              selectedColor: T.indigoSoft,
+                              backgroundColor: const Color(0xFFF7F8FC),
+                              labelStyle: TextStyle(fontSize: 11.5, color: type == t ? T.indigo : T.inkSoft, fontWeight: FontWeight.w600),
+                              side: BorderSide(color: type == t ? const Color(0xFFC7CBF8) : T.border),
+                              showCheckmark: false,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      const Text('Difficulty', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final d in ['all', 'easy', 'medium', 'hard'])
+                            ChoiceChip(
+                              label: Text(d == 'all' ? 'All' : d),
+                              selected: difficulty == d,
+                              onSelected: (_) {
+                                setState(() => difficulty = d);
+                                _refreshAvailable();
+                              },
+                              selectedColor: T.indigoSoft,
+                              backgroundColor: const Color(0xFFF7F8FC),
+                              labelStyle: TextStyle(fontSize: 11.5, color: difficulty == d ? T.indigo : T.inkSoft, fontWeight: FontWeight.w600),
+                              side: BorderSide(color: difficulty == d ? const Color(0xFFC7CBF8) : T.border),
+                              showCheckmark: false,
+                            ),
+                        ],
+                      ),
+                      const Divider(height: 22),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Correct after each question', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                                Text('Otherwise you see everything at the end', style: TextStyle(fontSize: 10.5, color: T.muted)),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: correctNow,
+                            activeThumbColor: T.indigo,
+                            onChanged: (v) => setState(() => correctNow = v),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+            if (!wide) return Column(children: [right, const SizedBox(height: 16), left]);
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 5, child: left),
+                const SizedBox(width: 16),
+                Expanded(flex: 4, child: right),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5, color: T.muted))),
+            Text(value, style: const TextStyle(fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+
+  // -------------------------------------------------------------- session
+
+  Widget _session() {
+    final q = questions[index];
+    final chosen = answers[q.id];
+    final reveal = answered && correctNow;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('Question ${index + 1} of ${questions.length}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+              const SizedBox(width: 12),
+              Pill.type(q.type),
+              const Spacer(),
+              TextButton(onPressed: _reset, child: const Text('End session')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          CoverageBar((index + 1) / questions.length),
+          const SizedBox(height: 16),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (q.caseText != null && q.caseText!.isNotEmpty) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: const Color(0xFFF7F8FC), borderRadius: BorderRadius.circular(10)),
+                    child: Text(q.caseText!, style: const TextStyle(fontSize: 12.5, height: 1.6, color: T.inkSoft)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Text(q.text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink, height: 1.5)),
+                if (q.textAr != null && q.textAr!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Text(q.textAr!, style: const TextStyle(fontSize: 13.5, color: T.muted, height: 1.6)),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                for (var i = 0; i < q.options.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: InkWell(
+                      onTap: reveal ? null : () => _answer(i),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                        decoration: BoxDecoration(
+                          color: reveal && q.options[i].isCorrect
+                              ? T.greenSoft
+                              : (reveal && chosen == i ? T.redSoft : Colors.white),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: reveal && q.options[i].isCorrect
+                                ? T.green
+                                : (reveal && chosen == i ? T.red : (chosen == i ? T.indigo : T.border)),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 22,
+                              height: 22,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: reveal && q.options[i].isCorrect
+                                    ? T.green
+                                    : (reveal && chosen == i ? T.red : const Color(0xFFF1F2F6)),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                q.options[i].label,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: (reveal && (q.options[i].isCorrect || chosen == i)) ? Colors.white : T.muted,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(q.options[i].text, style: const TextStyle(fontSize: 13, color: T.ink, height: 1.4))),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (reveal && q.hasExplanation) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Explanation', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigo)),
+                        const SizedBox(height: 4),
+                        Text(q.explanation!, style: const TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.5)),
+                      ],
+                    ),
+                  ),
+                ],
+                if (reveal) ...[
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _next,
+                      child: Text(index + 1 >= questions.length ? 'See the result' : 'Next question'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------- result
+
+  Widget _result() {
+    final wrong = questions.where((q) {
+      final chosen = answers[q.id];
+      return chosen == null || !_isCorrect(q, chosen);
+    }).toList();
+    final pct = questions.isEmpty ? 0 : (_score / questions.length * 100).round();
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: 'Practice result',
+            subtitle: '${questions.length} questions',
+            actions: [
+              OutlinedButton(onPressed: _reset, child: const Text('Try again')),
+              FilledButton(onPressed: () => AppState.I.go(0), child: const Text('Back to dashboard')),
+            ],
+          ),
+          AppCard(
+            child: Row(
+              children: [
+                Container(
+                  width: 74,
+                  height: 74,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: pct >= 70 ? T.greenSoft : (pct >= 50 ? T.amberSoft : T.redSoft),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text('$pct%',
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: pct >= 70 ? T.green : (pct >= 50 ? T.amber : T.red))),
+                ),
+                const SizedBox(width: 18),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('$_score / ${questions.length} correct',
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
+                    const SizedBox(height: 2),
+                    Text('${wrong.length} to review', style: const TextStyle(fontSize: 12.5, color: T.muted)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            title: 'Questions to review',
+            subtitle: wrong.isEmpty ? 'Nothing - you got them all' : 'Read the explanation, then try again',
+            child: wrong.isEmpty
+                ? const EmptyState(
+                    icon: Icons.check_circle_outline_rounded,
+                    title: 'All correct',
+                    message: 'Nothing to review in this session.',
+                  )
+                : Column(
+                    children: [
+                      for (final q in wrong)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Pill.type(q.type),
+                                  const SizedBox(width: 8),
+                                  if (q.moduleCode != null)
+                                    Text(q.moduleCode!, style: const TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(q.text, style: const TextStyle(fontSize: 12.5, color: T.ink, height: 1.45)),
+                              if (q.hasExplanation) ...[
+                                const SizedBox(height: 4),
+                                Text(q.explanation!, style: const TextStyle(fontSize: 11.5, color: T.muted, height: 1.45)),
+                              ],
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

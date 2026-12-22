@@ -533,4 +533,99 @@ class Dao {
             ))
         .toList();
   }
+
+  /// Random questions for practice: filters by module, type and difficulty.
+  static Future<List<Question>> randomQuestions({
+    List<int> moduleIds = const [],
+    int count = 20,
+    String? type,
+    String? difficulty,
+  }) async {
+    final db = await _db;
+    final where = <String>[];
+    final args = <Object?>[];
+    if (moduleIds.isNotEmpty) {
+      where.add('q.module_id IN (${List.filled(moduleIds.length, '?').join(',')})');
+      args.addAll(moduleIds);
+    }
+    if (type != null) {
+      where.add('q.type = ?');
+      args.add(type);
+    } else {
+      where.add("q.type IN ('mcq','tf')");
+    }
+    if (difficulty != null) {
+      where.add('q.difficulty = ?');
+      args.add(difficulty);
+    }
+    final clause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final rows = await db.rawQuery('''
+      SELECT q.*, m.name AS module_name, m.code AS module_code, t.name AS topic_name
+      FROM questions q
+      LEFT JOIN modules m ON m.id = q.module_id
+      LEFT JOIN topics t ON t.id = q.topic_id
+      $clause
+      ORDER BY RANDOM()
+      LIMIT $count
+    ''', args);
+    final list = <Question>[];
+    for (final r in rows) {
+      final q = await question(r['id'] as int);
+      if (q != null) list.add(q);
+    }
+    return list;
+  }
+
+  static Future<int> countQuestions({List<int> moduleIds = const [], String? type, String? difficulty}) async {
+    final db = await _db;
+    final where = <String>[];
+    final args = <Object?>[];
+    if (moduleIds.isNotEmpty) {
+      where.add('module_id IN (${List.filled(moduleIds.length, '?').join(',')})');
+      args.addAll(moduleIds);
+    }
+    if (type != null) {
+      where.add('type = ?');
+      args.add(type);
+    } else {
+      where.add("type IN ('mcq','tf')");
+    }
+    if (difficulty != null) {
+      where.add('difficulty = ?');
+      args.add(difficulty);
+    }
+    final clause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final rows = await db.rawQuery('SELECT COUNT(*) AS n FROM questions $clause', args);
+    return (rows.first['n'] as num).toInt();
+  }
+
+  static Future<int> startAttempt({int? examId, required String mode, required List<int> questionIds}) async {
+    final db = await _db;
+    return db.insert('attempts', {
+      'exam_id': examId,
+      'mode': mode,
+      'started_at': DateTime.now().toIso8601String(),
+      'question_ids': questionIds.join(','),
+    });
+  }
+
+  static Future<void> finishAttempt(int attemptId, {required double score, required double total}) async {
+    final db = await _db;
+    await db.update('attempts', {
+      'finished_at': DateTime.now().toIso8601String(),
+      'score': score,
+      'total': total,
+    }, where: 'id = ?', whereArgs: [attemptId]);
+  }
+
+  static Future<void> recordAnswer(int attemptId, int questionId, {String? answer, bool? correct, double? marks}) async {
+    final db = await _db;
+    await db.insert('attempt_answers', {
+      'attempt_id': attemptId,
+      'question_id': questionId,
+      'answer': answer,
+      'is_correct': correct == null ? null : (correct ? 1 : 0),
+      'marks_awarded': marks,
+    });
+  }
 }
