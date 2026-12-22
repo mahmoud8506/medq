@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'dashboard.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
+import 'import_export.dart';
 import 'placeholders.dart';
 import 'practice.dart';
 import 'question_bank.dart';

@@ -124,52 +124,6 @@ class _ExamsPageState extends State<ExamsPage> {
   }
 }
 
-class ImportExportPage extends StatelessWidget {
-  const ImportExportPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const PageHeader(title: 'Import & Export', subtitle: 'Excel in, Excel out, and a backup of the database'),
-          AppCard(
-            title: 'Excel import',
-            subtitle: 'Reads your current sheet layout',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Column A holds the question, column B the number of the correct answer (1 = A ... 5 = E), and columns C to G hold the options. '
-                  'The import will detect the layout automatically, show a preview with ready / warning / error per row, and only then save.',
-                  style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: T.amberSoft, borderRadius: BorderRadius.circular(10)),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.info_outline, size: 16, color: T.amber),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text('Excel import and export are the next screen to build.',
-                            style: TextStyle(fontSize: 12, color: Color(0xFF92400E))),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class MaterialsPage extends StatefulWidget {
   const MaterialsPage({super.key});
 
