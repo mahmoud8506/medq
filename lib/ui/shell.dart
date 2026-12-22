@@ -493,6 +493,16 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  String _barTitle(AppState s) {
+    if (!s.inEditor) return AppState.pages[s.nav];
+    if (s.topicPageId != null) return 'Topic';
+    if (s.moduleEditorId != null) return 'Module';
+    if (s.paperExamId != null) return 'Exam paper';
+    if (s.examEditorId != null) return 'Exam';
+    if (s.questionEditorId != null) return 'Question';
+    return AppState.pages[s.nav];
+  }
+
   AppBar _mobileBar(BuildContext context) {
     final s = AppState.I;
     final editing = s.inEditor;
@@ -524,7 +534,7 @@ class _AppShellState extends State<AppShell> {
           const SizedBox(width: 10),
           Flexible(
             child: Text(
-              editing ? (s.topicPageId != null ? 'Topic' : (s.moduleEditorId != null ? 'Module' : 'Question')) : AppState.pages[s.nav],
+              _barTitle(s),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink),

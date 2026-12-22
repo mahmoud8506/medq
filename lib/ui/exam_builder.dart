@@ -162,53 +162,73 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
             ),
           AppCard(
             title: 'Exam details',
-            child: Column(
-              children: [
-                Row(
+            child: LayoutBuilder(builder: (context, c) {
+              final wide = c.maxWidth >= 620;
+              final titleField = TextField(controller: title, decoration: const InputDecoration(labelText: 'Title'));
+              final codeField = TextField(controller: code, decoration: const InputDecoration(labelText: 'Code'));
+              final durationField = TextField(
+                controller: duration,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Duration (minutes)'),
+              );
+              final formField = DropdownButtonFormField<String>(
+                initialValue: form,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Form'),
+                items: const [
+                  DropdownMenuItem(value: 'A', child: Text('Form A')),
+                  DropdownMenuItem(value: 'B', child: Text('Form B')),
+                ],
+                onChanged: (v) => setState(() => form = v ?? 'A'),
+              );
+              final statusField = DropdownButtonFormField<String>(
+                initialValue: status,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Status'),
+                items: const [
+                  DropdownMenuItem(value: 'draft', child: Text('Draft')),
+                  DropdownMenuItem(value: 'published', child: Text('Published')),
+                ],
+                onChanged: (v) => setState(() => status = v ?? 'draft'),
+              );
+              if (!wide) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(flex: 3, child: TextField(controller: title, decoration: const InputDecoration(labelText: 'Title'))),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 2, child: TextField(controller: code, decoration: const InputDecoration(labelText: 'Code'))),
+                    titleField,
+                    const SizedBox(height: 14),
+                    codeField,
+                    const SizedBox(height: 14),
+                    durationField,
+                    const SizedBox(height: 14),
+                    formField,
+                    const SizedBox(height: 14),
+                    statusField,
                   ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: duration,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Duration (minutes)'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: form,
-                        decoration: const InputDecoration(labelText: 'Form'),
-                        items: const [
-                          DropdownMenuItem(value: 'A', child: Text('Form A')),
-                          DropdownMenuItem(value: 'B', child: Text('Form B')),
-                        ],
-                        onChanged: (v) => setState(() => form = v ?? 'A'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: status,
-                        decoration: const InputDecoration(labelText: 'Status'),
-                        items: const [
-                          DropdownMenuItem(value: 'draft', child: Text('Draft')),
-                          DropdownMenuItem(value: 'published', child: Text('Published')),
-                        ],
-                        onChanged: (v) => setState(() => status = v ?? 'draft'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                );
+              }
+              return Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(flex: 3, child: titleField),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 2, child: codeField),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(flex: 3, child: durationField),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 2, child: formField),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 2, child: statusField),
+                    ],
+                  ),
+                ],
+              );
+            }),
           ),
           const SizedBox(height: 16),
           AppCard(
@@ -238,7 +258,10 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Row(
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.end,
                   children: [
                     SizedBox(
                       width: 110,
@@ -248,11 +271,11 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                         decoration: const InputDecoration(labelText: 'How many'),
                       ),
                     ),
-                    const SizedBox(width: 12),
                     SizedBox(
-                      width: 170,
+                      width: 190,
                       child: DropdownButtonFormField<String>(
                         initialValue: type,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Type'),
                         items: const [
                           DropdownMenuItem(value: 'all', child: Text('MCQ and True/False')),
@@ -263,11 +286,11 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                         onChanged: (v) => setState(() => type = v ?? 'all'),
                       ),
                     ),
-                    const SizedBox(width: 12),
                     SizedBox(
-                      width: 170,
+                      width: 150,
                       child: DropdownButtonFormField<String>(
                         initialValue: difficulty,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Difficulty'),
                         items: const [
                           DropdownMenuItem(value: 'any', child: Text('Any')),
@@ -278,7 +301,6 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                         onChanged: (v) => setState(() => difficulty = v ?? 'any'),
                       ),
                     ),
-                    const SizedBox(width: 12),
                     FilledButton.icon(
                       onPressed: _addRandom,
                       icon: const Icon(Icons.shuffle, size: 17),
@@ -287,7 +309,14 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                SizedBox(width: 520, child: SearchField(controller: searchCtrl, hint: 'Search the bank to add one question', onChanged: _searchQuestions)),
+                LayoutBuilder(builder: (context, c) => SizedBox(
+                      width: c.maxWidth < 520 ? c.maxWidth : 520,
+                      child: SearchField(
+                          controller: searchCtrl,
+                          hint: 'Search the bank to add one question',
+                          width: c.maxWidth < 520 ? c.maxWidth : 520,
+                          onChanged: _searchQuestions),
+                    )),
                 if (results.isNotEmpty)
                   Container(
                     margin: const EdgeInsets.only(top: 10),
