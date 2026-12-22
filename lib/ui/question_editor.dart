@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
@@ -34,6 +37,8 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   List<Topic> topics = [];
   List<TextEditingController> optionTexts = [];
   List<bool> optionCorrect = [];
+  List<Uint8List?> optionImages = [];
+  Uint8List? stemImage;
   List<TextEditingController> subPrompts = [];
   List<TextEditingController> subMarks = [];
   List<TextEditingController> subAnswers = [];
@@ -61,10 +66,12 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     while (optionTexts.length < count) {
       optionTexts.add(TextEditingController());
       optionCorrect.add(false);
+      optionImages.add(null);
     }
     while (optionTexts.length > count) {
       optionTexts.removeLast().dispose();
       optionCorrect.removeLast();
+      optionImages.removeLast();
     }
   }
 
@@ -83,6 +90,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         _rubric.text = q.rubric ?? '';
         _code.text = q.code ?? '';
         _marks.text = q.marks.toStringAsFixed(q.marks % 1 == 0 ? 0 : 1);
+        stemImage = q.image;
         difficulty = q.difficulty;
         bloom = q.bloom ?? 'Understand';
         moduleId = q.moduleId;
@@ -93,6 +101,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
           for (var i = 0; i < q.options.length && i < optionTexts.length; i++) {
             optionTexts[i].text = q.options[i].text;
             optionCorrect[i] = q.options[i].isCorrect;
+            optionImages[i] = q.options[i].image;
           }
         } else if (q.type == 'case') {
           for (final s in q.subparts) {
@@ -147,6 +156,60 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     });
   }
 
+  /// Picks a picture for the question or one of its options. Kept in the
+  /// database with the question, so it travels with the backup.
+  Future<Uint8List?> _pickImage() async {
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.image);
+      final file = picked.firstOrNull;
+      if (file == null) return null;
+      final bytes = await file.xFile.readAsBytes();
+      if (bytes.length > 6 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('That picture is larger than 6 MB. Use a smaller one.')),
+          );
+        }
+        return null;
+      }
+      return bytes;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not read that picture: $e')));
+      }
+      return null;
+    }
+  }
+
+  /// A small preview of the picture with the two buttons that go with it.
+  Widget _imageSlot(Uint8List? bytes, {required VoidCallback onPick, required VoidCallback onClear, String label = 'Add picture'}) {
+    if (bytes == null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: onPick,
+          icon: const Icon(Icons.image_outlined, size: 16),
+          label: Text(label),
+        ),
+      );
+    }
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.memory(bytes, width: 96, height: 96, fit: BoxFit.cover),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text('${(bytes.length / 1024).round()} KB',
+              style: const TextStyle(fontSize: 11.5, color: T.muted)),
+        ),
+        TextButton(onPressed: onPick, child: const Text('Replace')),
+        TextButton(onPressed: onClear, child: const Text('Remove')),
+      ],
+    );
+  }
+
   Future<void> _save() async {
     if (_text.text.trim().isEmpty && _caseText.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Write the question text first.')));
@@ -172,9 +235,11 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       options: const {'mcq', 'mr', 'tf', 'image', 'ordering', 'matching'}.contains(type)
           ? [
               for (var i = 0; i < optionTexts.length; i++)
-                DraftOption(String.fromCharCode(65 + i), text: optionTexts[i].text, correct: optionCorrect[i]),
+                DraftOption(String.fromCharCode(65 + i),
+                    text: optionTexts[i].text, correct: optionCorrect[i], image: optionImages[i]),
             ]
           : const [],
+      imageBytes: stemImage,
       subparts: [
         for (var i = 0; i < subPrompts.length; i++)
           DraftSubpart(
@@ -303,6 +368,17 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             ),
           ],
           const SizedBox(height: 14),
+          _label('Picture with the question (optional)'),
+          _imageSlot(
+            stemImage,
+            label: 'Add a picture',
+            onPick: () async {
+              final bytes = await _pickImage();
+              if (bytes != null && mounted) setState(() => stemImage = bytes);
+            },
+            onClear: () => setState(() => stemImage = null),
+          ),
+          const SizedBox(height: 14),
           _label('Arabic text (optional)'),
           Directionality(
             textDirection: TextDirection.rtl,
@@ -370,10 +446,41 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: TextField(
-                        controller: optionTexts[i],
-                        decoration: InputDecoration(hintText: 'Option ${String.fromCharCode(65 + i)}'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextField(
+                            controller: optionTexts[i],
+                            decoration: InputDecoration(hintText: 'Option ${String.fromCharCode(65 + i)}'),
+                          ),
+                          if (optionImages[i] != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Row(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.memory(optionImages[i]!, width: 64, height: 64, fit: BoxFit.cover),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  TextButton(
+                                    onPressed: () => setState(() => optionImages[i] = null),
+                                    child: const Text('Remove picture'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Picture in this option',
+                      onPressed: () async {
+                        final bytes = await _pickImage();
+                        if (bytes != null && mounted) setState(() => optionImages[i] = bytes);
+                      },
+                      icon: Icon(Icons.add_photo_alternate_outlined,
+                          size: 19, color: optionImages[i] == null ? T.faint : T.indigo),
                     ),
                   ],
                 ),

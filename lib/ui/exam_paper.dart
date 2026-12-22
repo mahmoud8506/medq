@@ -541,11 +541,28 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(q.caseText!, style: const TextStyle(fontSize: 11, height: 1.5, fontStyle: FontStyle.italic, color: T.inkSoft)),
                       ),
-                    for (final o in q.options)
+                    if (q.image != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(q.image!, fit: BoxFit.contain, height: 170),
+                        ),
+                      ),
+                    for (final o in q.options) ...[
                       Padding(
                         padding: const EdgeInsets.only(top: 3, left: 10),
                         child: Text('${o.label}. ${o.text}', style: const TextStyle(fontSize: 11, height: 1.45, color: T.inkSoft)),
                       ),
+                      if (o.image != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3, left: 26),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.memory(o.image!, fit: BoxFit.contain, height: 90),
+                          ),
+                        ),
+                    ],
                     for (var i = 0; i < q.subparts.length; i++)
                       Padding(
                         padding: const EdgeInsets.only(top: 3, left: 10),

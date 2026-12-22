@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -123,7 +124,8 @@ class DraftOption {
   String label;
   String text;
   bool correct;
-  DraftOption(this.label, {this.text = '', this.correct = false});
+  Uint8List? image;
+  DraftOption(this.label, {this.text = '', this.correct = false, this.image});
 }
 
 class DraftSubpart {
@@ -750,12 +752,14 @@ class Dao {
       modelAnswer: q.modelAnswer,
       rubric: q.rubric,
       tags: q.tags,
+      image: q.image,
       options: optionRows
           .map((r) => QOption(
                 id: r['id'] as int,
                 label: (r['label'] ?? '') as String,
                 text: (r['text'] ?? '') as String,
                 isCorrect: (r['is_correct'] ?? 0) == 1,
+                image: _bytes(r['image']),
               ))
           .toList(),
       subparts: subRows
@@ -769,8 +773,17 @@ class Dao {
     );
   }
 
+  /// sqlite hands a BLOB back as bytes; keep it in one shape for the UI.
+  static Uint8List? _bytes(Object? v) {
+    if (v == null) return null;
+    if (v is Uint8List) return v;
+    if (v is List<int>) return Uint8List.fromList(v);
+    return null;
+  }
+
   static Question _questionFromRow(Map<String, Object?> r) {
     return Question(
+      image: _bytes(r['image']),
       id: r['id'] as int,
       moduleId: r['module_id'] as int?,
       topicId: r['topic_id'] as int?,
@@ -1055,6 +1068,8 @@ class Dao {
       'tags': d.tags,
       'updated_at': now,
       if (image != null) 'image': image,
+      if (image == null && d.imageBytes != null) 'image': d.imageBytes,
+      if (image == null && d.imageBytes == null) 'image': null,
     };
     int id;
     if (d.id == null) {
@@ -1075,6 +1090,7 @@ class Dao {
         'text': o.text.trim(),
         'is_correct': o.correct ? 1 : 0,
         'position': i,
+        if (o.image != null) 'image': o.image,
       });
     }
     for (var i = 0; i < d.subparts.length; i++) {

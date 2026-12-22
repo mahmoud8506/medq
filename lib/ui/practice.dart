@@ -439,6 +439,13 @@ class _PracticePageState extends State<PracticePage> {
                   const SizedBox(height: 12),
                 ],
                 Text(q.text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink, height: 1.5)),
+                if (q.image != null) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(q.image!, fit: BoxFit.contain, height: 240),
+                  ),
+                ],
                 if (q.textAr != null && q.textAr!.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Directionality(
@@ -488,7 +495,22 @@ class _PracticePageState extends State<PracticePage> {
                               ),
                             ),
                             const SizedBox(width: 10),
-                            Expanded(child: Text(q.options[i].text, style: const TextStyle(fontSize: 13, color: T.ink, height: 1.4))),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(q.options[i].text, style: const TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
+                                  if (q.options[i].image != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Image.memory(q.options[i].image!, fit: BoxFit.contain, height: 130),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),

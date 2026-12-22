@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// Plain data models shared by the DB layer and the UI.
 class Module {
   final int id;
@@ -44,7 +46,11 @@ class QOption {
   final String label;
   final String text;
   final bool isCorrect;
-  const QOption({required this.id, required this.label, required this.text, required this.isCorrect});
+
+  /// A picture inside the option itself: an ultrasound, a clinical photo.
+  final Uint8List? image;
+
+  const QOption({required this.id, required this.label, required this.text, required this.isCorrect, this.image});
 }
 
 class QSubpart {
@@ -79,6 +85,9 @@ class Question {
   final String? rubric;
   final String? tags;
 
+  /// A picture that belongs to the question stem.
+  final Uint8List? image;
+
   const Question({
     required this.id,
     this.moduleId,
@@ -102,6 +111,7 @@ class Question {
     this.modelAnswer,
     this.rubric,
     this.tags,
+    this.image,
   });
 
   bool get hasExplanation => (explanation ?? '').trim().isNotEmpty;

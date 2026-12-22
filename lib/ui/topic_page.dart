@@ -409,6 +409,14 @@ class _TopicPageState extends State<TopicPage> {
           children: [
             Padding(padding: const EdgeInsets.only(top: 1), child: Pill.type(q.type)),
             const SizedBox(width: 11),
+            if (q.image != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(q.image!, width: 44, height: 44, fit: BoxFit.cover),
+                ),
+              ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
