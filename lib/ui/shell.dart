@@ -10,6 +10,7 @@ import 'modules_page.dart';
 import 'placeholders.dart';
 import 'question_bank.dart';
 import 'question_editor.dart';
+import 'users_page.dart';
 import 'widgets.dart';
 
 class AppShell extends StatefulWidget {
@@ -108,7 +109,8 @@ class _AppShellState extends State<AppShell> {
       4 => const ExamsPage(),
       5 => const ImportExportPage(),
       6 => const MaterialsPage(),
-      _ => const SettingsPage(),
+      7 => const SettingsPage(),
+      _ => const UsersPage(),
     };
   }
 
@@ -170,7 +172,7 @@ class _AppShellState extends State<AppShell> {
                 const SizedBox(height: 14),
                 const _SectionLabel('SYSTEM'),
                 _NavItem(icon: Icons.settings_outlined, label: 'Settings', index: 7),
-                _NavItem(icon: Icons.people_outline_rounded, label: 'Users & roles', index: 7),
+                if (AppState.I.isAdmin) _NavItem(icon: Icons.people_outline_rounded, label: 'Users & roles', index: 8),
               ],
             ),
           ),

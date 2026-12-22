@@ -124,11 +124,12 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             title: 'Question bank',
             subtitle: list == null ? 'Loading...' : '${formatCount(list.length)} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
             actions: [
-              FilledButton.icon(
-                onPressed: () => AppState.I.newQuestion(),
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('New question'),
-              ),
+              if (AppState.I.canEdit)
+                FilledButton.icon(
+                  onPressed: () => AppState.I.newQuestion(),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('New question'),
+                ),
             ],
           ),
           AppCard(

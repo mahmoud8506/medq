@@ -66,11 +66,12 @@ class _ModulesPageState extends State<ModulesPage> {
                   onChanged: (_) => _load(),
                 ),
               ),
-              FilledButton.icon(
-                onPressed: () => AppState.I.newModule(),
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('New module'),
-              ),
+              if (AppState.I.canEdit)
+                FilledButton.icon(
+                  onPressed: () => AppState.I.newModule(),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('New module'),
+                ),
             ],
           ),
           if (list == null)

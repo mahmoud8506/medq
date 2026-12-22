@@ -57,16 +57,18 @@ class _DashboardPageState extends State<DashboardPage> {
                 ? 'Loading your bank...'
                 : '${formatCount(s.questions)} questions · ${s.modules} modules · ${s.exams} exams',
             actions: [
-              OutlinedButton.icon(
-                onPressed: () => AppState.I.go(5),
-                icon: const Icon(Icons.upload_file, size: 16),
-                label: const Text('Import Excel'),
-              ),
-              FilledButton.icon(
-                onPressed: () => AppState.I.newQuestion(),
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('New question'),
-              ),
+              if (AppState.I.canEdit) ...[
+                OutlinedButton.icon(
+                  onPressed: () => AppState.I.go(5),
+                  icon: const Icon(Icons.upload_file, size: 16),
+                  label: const Text('Import Excel'),
+                ),
+                FilledButton.icon(
+                  onPressed: () => AppState.I.newQuestion(),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('New question'),
+                ),
+              ],
             ],
           ),
           if (s == null)

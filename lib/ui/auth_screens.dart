@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../auth.dart';
+import '../state.dart';
 import '../theme.dart';
 
 /// First run asks for the admin account; after that the app opens on a sign-in.
@@ -33,7 +34,15 @@ class _AuthGateState extends State<AuthGate> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (user != null) return widget.child;
-    return hasUsers! ? LoginScreen(onSignedIn: (u) => setState(() => user = u)) : AdminSetupScreen(onCreated: (u) => setState(() => user = u));
+    return hasUsers!
+        ? LoginScreen(onSignedIn: (u) {
+            AppState.I.setUser(u);
+            setState(() => user = u);
+          })
+        : AdminSetupScreen(onCreated: (u) {
+            AppState.I.setUser(u);
+            setState(() => user = u);
+          });
   }
 }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'auth.dart';
+
 /// Minimal app-level navigation and refresh state. Pages read data themselves
 /// through [Dao] and rebuild when [tick] changes.
 class AppState extends ChangeNotifier {
@@ -16,6 +18,15 @@ class AppState extends ChangeNotifier {
     'Materials',
     'Settings',
   ];
+
+  User? user;
+  bool get canEdit => user?.canEdit ?? true;
+  bool get isAdmin => user?.isAdmin ?? true;
+
+  void setUser(User u) {
+    user = u;
+    notifyListeners();
+  }
 
   int nav = 0;
 
