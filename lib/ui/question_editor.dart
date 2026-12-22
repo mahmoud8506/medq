@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
+import '../flashcard.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -214,6 +215,62 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     );
   }
 
+  /// The question as a post image: square for the feed or tall for a story,
+  /// with the answer image and a caption to paste.
+  Future<void> _postCard() async {
+    final q = widget.questionId == null ? null : await Dao.question(widget.questionId!);
+    if (q == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Save the question first, then the post image can be made from it.')),
+        );
+      }
+      return;
+    }
+    var story = false;
+    var withFooter = true;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Post image', style: TextStyle(fontSize: 16)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('A question image and an answer image, plus a caption with the answer as text.',
+                  style: TextStyle(fontSize: 13, height: 1.5)),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Square 1080')),
+                  ButtonSegment(value: true, label: Text('Story 1080x1920')),
+                ],
+                selected: {story},
+                onSelectionChanged: (v) => setLocal(() => story = v.first),
+              ),
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Doctor line at the bottom', style: TextStyle(fontSize: 13)),
+                value: withFooter,
+                onChanged: (v) => setLocal(() => withFooter = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Make the images')),
+          ],
+        ),
+      ),
+    );
+    if (go != true) return;
+    final saved = await exportFlashcards(q, story: story, footer: withFooter ? defaultFlashcardFooter : null);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved: ${saved.map((s) => s.split('/').last).join(', ')}')));
+  }
+
   Future<void> _save() async {
     if (_text.text.trim().isEmpty && _caseText.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Write the question text first.')));
@@ -276,6 +333,11 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             subtitle: '${Pill.type(type).text} · ${_marks.text} mark(s)',
             actions: [
               OutlinedButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Cancel')),
+              OutlinedButton.icon(
+                onPressed: saving ? null : _postCard,
+                icon: const Icon(Icons.photo_size_select_actual_outlined, size: 16),
+                label: const Text('Post card'),
+              ),
               FilledButton.icon(
                 onPressed: saving ? null : _save,
                 icon: const Icon(Icons.check, size: 16),
