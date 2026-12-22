@@ -38,6 +38,8 @@ class _TermPageState extends State<TermPage> {
   List<ExamDay> examDays = const [];
   Map<int, String> weekNames = const {};
   List<Module> modules = const [];
+  Map<int, List<Topic>> topicsByModule = const {};
+  Map<int, int> blueprint = const {};
   int? planId;
   bool loading = true;
 
@@ -62,15 +64,22 @@ class _TermPageState extends State<TermPage> {
       AppState.I.refresh();
     }
     final s = await Dao.studySessions(plan);
+    final mods = await Dao.modules_();
+    final byModule = <int, List<Topic>>{};
+    for (final m in mods) {
+      byModule[m.id] = await Dao.topics(m.id);
+    }
+    final bp = await Dao.blueprintTargets(termId);
     final days = await Dao.examDays();
     final names = await Dao.weekNames(termId);
-    final mods = await Dao.modules_();
     if (!mounted) return;
     setState(() {
       header = h;
       files = f;
       weekNames = names;
       modules = mods;
+      topicsByModule = byModule;
+      blueprint = bp;
       planId = plan;
       sessions = s;
       examDays = days;
@@ -172,6 +181,144 @@ class _TermPageState extends State<TermPage> {
   }
 
   // --------------------------------------------------------------- schedule
+
+  // ------------------------------------------------------------ blueprint
+
+  /// The term's blueprint: how many questions each topic is expected to carry.
+  Widget _blueprintCard() {
+    final termId = AppState.I.currentTermId;
+    final total = blueprint.values.fold<int>(0, (a, b) => a + b);
+    final rows = <Widget>[];
+    for (final m in modules) {
+      var count = 0;
+      var topics = 0;
+      for (final t in topicsByModule[m.id] ?? const <Topic>[]) {
+        final c = blueprint[t.id] ?? 0;
+        if (c > 0) {
+          count += c;
+          topics++;
+        }
+      }
+      if (count == 0) continue;
+      rows.add(Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(children: [
+          Expanded(child: Text(m.name, style: const TextStyle(fontSize: 12.5, color: T.ink))),
+          Text('$topics topics · $count questions', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+        ]),
+      ));
+    }
+    return AppCard(
+      title: 'Blueprint',
+      subtitle: blueprint.isEmpty
+          ? 'How many questions the term asks for, per topic'
+          : '${blueprint.length} topics · $total questions',
+      trailing: TextButton(
+        onPressed: () {
+          if (termId == null) return;
+          AppState.I.go(4);
+        },
+        child: const Text('Exams'),
+      ),
+      child: blueprint.isEmpty
+          ? const Text(
+              'No blueprint yet. Open an exam, press Fill from blueprint, and the counts you set are kept for this term.',
+              style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+            )
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+    );
+  }
+
+  // -------------------------------------------------------------- modules
+
+  /// The term's modules, each one folding open to its topics.
+  Widget _modulesCard() {
+    if (modules.isEmpty) {
+      return AppCard(
+        title: 'Modules',
+        subtitle: 'Modules and their topics',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('No modules in this term yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: () => AppState.I.go(1), child: const Text('Modules')),
+        ]),
+      );
+    }
+    return AppCard(
+      title: 'Modules',
+      subtitle: '${modules.length} modules · tap one to see its topics',
+      child: Column(
+        children: [
+          for (final m in modules)
+            Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(left: 6, bottom: 8),
+                title: Text(m.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                subtitle: Text('${m.code} · ${m.topicCount} topics · ${m.questionCount} questions',
+                    style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                children: [
+                  for (final t in topicsByModule[m.id] ?? const <Topic>[])
+                    ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.only(left: 8, right: 4),
+                      title: Text(t.name, style: const TextStyle(fontSize: 12.5, color: T.inkSoft)),
+                      subtitle: Text('${t.questionCount} questions', style: const TextStyle(fontSize: 11, color: T.muted)),
+                      trailing: const Icon(Icons.chevron_right, size: 16, color: T.faint),
+                      onTap: () {
+                        AppState.I.closeTermPage();
+                        AppState.I.openTopic(t.id);
+                      },
+                    ),
+                  if ((topicsByModule[m.id] ?? const <Topic>[]).isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 8, bottom: 4),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('No topics yet', style: TextStyle(fontSize: 11.5, color: T.faint)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // --------------------------------------------------------- exam days
+
+  Widget _examDaysCard({required bool mock}) {
+    final list = examDays.where((e) => e.isMock == mock).toList()
+      ..sort((a, b) => (a.day ?? DateTime(2100)).compareTo(b.day ?? DateTime(2100)));
+    return AppCard(
+      title: mock ? 'Mock exam' : 'Exam',
+      subtitle: mock ? 'Practice runs for this term' : 'The term\'s exams',
+      child: list.isEmpty
+          ? Text(
+              mock
+                  ? 'No mock exam yet. Mock exams are added as days in the study plan.'
+                  : 'No exam day yet. Exam days are added in the study plan.',
+              style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+            )
+          : Column(
+              children: [
+                for (final e in list)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(children: [
+                      Icon(e.isMock ? Icons.science_outlined : Icons.description_outlined, size: 15, color: e.isMock ? T.amber : T.indigo),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(e.title, style: const TextStyle(fontSize: 12.5, color: T.ink))),
+                      Text(e.day == null ? '' : _d(e.day!),
+                          style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                    ]),
+                  ),
+              ],
+            ),
+    );
+  }
 
   Future<void> _addSession(DateTime weekStart) async {
     final plan = planId;
@@ -665,8 +812,16 @@ class _TermPageState extends State<TermPage> {
             ],
           ),
           _specCard(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+          _blueprintCard(),
+          const SizedBox(height: 14),
           _schedule(),
+          const SizedBox(height: 14),
+          _modulesCard(),
+          const SizedBox(height: 14),
+          _examDaysCard(mock: true),
+          const SizedBox(height: 14),
+          _examDaysCard(mock: false),
         ],
       ),
     );
