@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:sqflite/sqflite.dart';
 
 /// Demo content for a CMS 241 (Obstetrics & Gynaecology) course, so the app is
@@ -511,7 +514,7 @@ Future<void> seedDatabase(Database db) async {
       'filename': m[3],
       'mime_type': 'text/plain',
       'size_bytes': body.length,
-      'data': body.codeUnits,
+      'data': Uint8List.fromList(utf8.encode(body)),
       'created_at': now,
     });
   }

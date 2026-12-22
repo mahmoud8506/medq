@@ -39,9 +39,17 @@ class _AppShellState extends State<AppShell> {
     if (mounted) setState(() {});
   }
 
+  bool _loading = false;
+
   Future<void> _load() async {
-    final s = await Dao.stats();
-    if (mounted) setState(() => stats = s);
+    if (_loading) return;
+    _loading = true;
+    try {
+      final s = await Dao.stats();
+      if (mounted) setState(() => stats = s);
+    } finally {
+      _loading = false;
+    }
   }
 
   @override
@@ -50,9 +58,6 @@ class _AppShellState extends State<AppShell> {
     return AnimatedBuilder(
       animation: s,
       builder: (context, _) {
-        if (stats == null) {
-          _load();
-        }
         return LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth >= 980;
           final page = _buildPage();
