@@ -871,6 +871,19 @@ class Dao {
     await b.update('terms', {'start_date': isoDate}, where: 'id = ?', whereArgs: [termId]);
   }
 
+  static Future<Map<int, String>> weekNames(int termId) async {
+    final b = await _db;
+    final rows = await b.select('week_names', where: 'term_id = ?', whereArgs: [termId]);
+    return {for (final r in rows) (r['week_no'] as int): (r['name'] ?? '') as String};
+  }
+
+  static Future<void> setWeekName(int termId, int weekNo, String name) async {
+    final b = await _db;
+    await b.delete('week_names', where: 'term_id = ? AND week_no = ?', whereArgs: [termId, weekNo]);
+    if (name.trim().isEmpty) return;
+    await b.insert('week_names', {'term_id': termId, 'week_no': weekNo, 'name': name.trim()});
+  }
+
   static Future<void> deleteTermFile(int id) async {
     final b = await _db;
     await b.delete('term_files', where: 'id = ?', whereArgs: [id]);
@@ -967,6 +980,7 @@ class Dao {
           moduleId: r['module_id'] as int?,
           done: (r['done'] ?? 0) == 1,
           date: r['date'] as String?,
+          remindMinutes: (r['remind_minutes'] ?? 0) as int,
         ),
     ];
   }
@@ -984,6 +998,7 @@ class Dao {
       'module_id': s.moduleId,
       'done': s.done ? 1 : 0,
       'date': s.date,
+      'remind_minutes': s.remindMinutes,
     };
     if (s.id == 0) {
       values['created_at'] = DateTime.now().toIso8601String();

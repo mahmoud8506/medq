@@ -3,12 +3,16 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import 'dart:convert';
+
 import '../db/dao.dart';
+import '../ics.dart';
 import '../material_store.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'material_viewer.dart';
+import 'save_file.dart';
 import 'widgets.dart';
 
 const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -28,6 +32,8 @@ class _TermPageState extends State<TermPage> {
   List<Map<String, Object?>> files = const [];
   List<StudySession> sessions = const [];
   List<ExamDay> examDays = const [];
+  Map<int, String> weekNames = const {};
+  List<Module> modules = const [];
   int? planId;
   bool loading = true;
 
@@ -53,10 +59,14 @@ class _TermPageState extends State<TermPage> {
     }
     final s = await Dao.studySessions(plan);
     final days = await Dao.examDays();
+    final names = await Dao.weekNames(termId);
+    final mods = await Dao.modules_();
     if (!mounted) return;
     setState(() {
       header = h;
       files = f;
+      weekNames = names;
+      modules = mods;
       planId = plan;
       sessions = s;
       examDays = days;
@@ -167,6 +177,8 @@ class _TermPageState extends State<TermPage> {
     final start = TextEditingController(text: '10:00');
     final end = TextEditingController(text: '11:00');
     var date = weekStart;
+    int? moduleId;
+    var remind = 30;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -178,6 +190,14 @@ class _TermPageState extends State<TermPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  DropdownButtonFormField<int>(
+                    initialValue: moduleId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Module'),
+                    items: [for (final m in modules) DropdownMenuItem(value: m.id, child: Text('${m.code} · ${m.name}'))],
+                    onChanged: (v) => setLocal(() => moduleId = v),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: topic,
                     autofocus: true,
@@ -223,6 +243,20 @@ class _TermPageState extends State<TermPage> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    initialValue: remind,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Reminder'),
+                    items: const [
+                      DropdownMenuItem(value: 0, child: Text('No reminder')),
+                      DropdownMenuItem(value: 10, child: Text('10 minutes before')),
+                      DropdownMenuItem(value: 30, child: Text('30 minutes before')),
+                      DropdownMenuItem(value: 60, child: Text('1 hour before')),
+                      DropdownMenuItem(value: 1440, child: Text('1 day before')),
+                    ],
+                    onChanged: (v) => setLocal(() => remind = v ?? 0),
+                  ),
                 ],
               ),
             ),
@@ -244,7 +278,9 @@ class _TermPageState extends State<TermPage> {
       end: end.text.trim(),
       topic: topic.text.trim(),
       place: place.text.trim().isEmpty ? null : place.text.trim(),
+      moduleId: moduleId,
       date: _iso(date),
+      remindMinutes: remind,
     ));
     await _load();
   }
@@ -320,12 +356,22 @@ class _TermPageState extends State<TermPage> {
       cards.add(Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: AppCard(
-          title: 'Week $w',
+          title: (weekNames[w] ?? '').isEmpty ? 'Week $w' : 'Week $w · ${weekNames[w]}',
           subtitle: '${_d(weekStart)} - ${weekEnd.day}/${_months[weekEnd.month - 1]}',
-          trailing: TextButton.icon(
-            onPressed: () => _addSession(weekStart),
-            icon: const Icon(Icons.add, size: 15),
-            label: const Text('Session'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextButton.icon(
+                onPressed: () => _renameWeek(w),
+                icon: const Icon(Icons.edit_outlined, size: 15),
+                label: const Text('Name'),
+              ),
+              TextButton.icon(
+                onPressed: () => _addSession(weekStart),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Session'),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,6 +426,79 @@ class _TermPageState extends State<TermPage> {
       subtitle: 'The term week by week, with its sessions and exam days',
       child: Column(children: cards),
     );
+  }
+
+  Future<void> _renameWeek(int weekNo) async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) return;
+    final c = TextEditingController(text: weekNames[weekNo] ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Name week $weekNo'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Week name', hintText: 'e.g. Hypertension week'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (name == null) return;
+    await Dao.setWeekName(termId, weekNo, name);
+    await _load();
+  }
+
+  /// The whole schedule as a calendar file: every dated session and every exam
+  /// day, each with its own reminder.
+  Future<void> _exportCalendar() async {
+    final term = AppState.I.currentTerm;
+    final events = <IcsEvent>[];
+    for (final s in sessions) {
+      final d = s.date == null ? null : DateTime.tryParse(s.date!);
+      if (d == null) continue;
+      final from = _at(d, s.start);
+      final to = _at(d, s.end);
+      events.add(IcsEvent(
+        title: s.topic,
+        start: from,
+        end: to.isAfter(from) ? to : from.add(const Duration(hours: 1)),
+        place: s.place,
+        description: term == null ? null : term.name,
+        remindMinutes: s.remindMinutes,
+      ));
+    }
+    for (final e in examDays) {
+      final d = e.day;
+      if (d == null) continue;
+      events.add(IcsEvent(
+        title: '${e.isMock ? 'Mock exam' : 'Exam'} · ${e.title}',
+        start: DateTime(d.year, d.month, d.day, 9),
+        end: DateTime(d.year, d.month, d.day, 11),
+        description: term == null ? null : term.name,
+        remindMinutes: 1440,
+      ));
+    }
+    if (events.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add dated sessions first, then the calendar file has something to carry.')),
+      );
+      return;
+    }
+    final bytes = utf8.encode(buildIcs(events, calendarName: '${term?.name ?? 'MedQ'} schedule'));
+    final saved = await saveBytes('${term?.name ?? 'MedQ'} schedule.ics', Uint8List.fromList(bytes));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Calendar file saved to $saved')));
+  }
+
+  DateTime _at(DateTime day, String hhmm) {
+    final parts = hhmm.split(':');
+    final h = int.tryParse(parts.first) ?? 9;
+    final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+    return DateTime(day.year, day.month, day.day, h, m);
   }
 
   // ---------------------------------------------------------- term settings
@@ -502,6 +621,11 @@ class _TermPageState extends State<TermPage> {
             title: term.name,
             subtitle: subtitle.isEmpty ? 'Term page' : subtitle,
             actions: [
+              OutlinedButton.icon(
+                onPressed: _exportCalendar,
+                icon: const Icon(Icons.event_available_outlined, size: 16),
+                label: const Text('Export to calendar'),
+              ),
               OutlinedButton.icon(
                 onPressed: _editTerm,
                 icon: const Icon(Icons.edit_outlined, size: 16),

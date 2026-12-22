@@ -100,6 +100,7 @@ class Db {
       'ALTER TABLE terms ADD COLUMN code TEXT',
       'ALTER TABLE terms ADD COLUMN start_date TEXT',
       'ALTER TABLE study_sessions ADD COLUMN date TEXT',
+      'ALTER TABLE study_sessions ADD COLUMN remind_minutes INTEGER NOT NULL DEFAULT 0',
     ]) {
       try {
         await b.execute(ddl);
@@ -169,6 +170,12 @@ class Db {
       data BLOB,
       file_path TEXT,
       created_at TEXT NOT NULL
+    )''',
+    '''CREATE TABLE IF NOT EXISTS week_names(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term_id INTEGER,
+      week_no INTEGER NOT NULL,
+      name TEXT NOT NULL
     )''',
     '''CREATE TABLE IF NOT EXISTS blueprint_targets(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -341,6 +348,7 @@ class Db {
       module_id INTEGER REFERENCES modules(id) ON DELETE SET NULL,
       done INTEGER NOT NULL DEFAULT 0,
       date TEXT,
+      remind_minutes INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )''',
     '''CREATE TABLE IF NOT EXISTS trash(

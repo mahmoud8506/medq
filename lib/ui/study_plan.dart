@@ -66,7 +66,10 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
     for (final s in sessions) {
       if (s.done) continue;
       if (s.weekday != now.weekday) continue;
-      if (_minutes(s.start) != now.hour * 60 + now.minute) continue;
+      final startMin = _minutes(s.start);
+      final nowMin = now.hour * 60 + now.minute;
+      final lead = s.remindMinutes;
+      if (nowMin < startMin - lead || nowMin > startMin) continue;
       if (_notified.contains(s.id)) continue;
       _notified.add(s.id);
       final where = [s.place, s.university].where((e) => e != null && e.isNotEmpty).join(' · ');

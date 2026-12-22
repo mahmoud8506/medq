@@ -239,6 +239,9 @@ class StudySession {
   /// null for a session that repeats every week on its weekday.
   final String? date;
 
+  /// Minutes before the session when the reminder shows. 0 means no reminder.
+  final int remindMinutes;
+
   const StudySession({
     required this.id,
     required this.planId,
@@ -251,6 +254,7 @@ class StudySession {
     this.moduleId,
     this.done = false,
     this.date,
+    this.remindMinutes = 0,
   });
 }
 
