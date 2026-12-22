@@ -120,7 +120,7 @@ class _BlueprintPageState extends State<BlueprintPage> {
       for (final d in data.values) {
         final pct = questions.isEmpty ? 0 : (d.count * 100 / questions.length).round();
         final mpct = totalMarks == 0 ? 0 : (d.marks * 100 / totalMarks).round();
-        doc.text('${d.label} - ${d.count} questions - ${d.marks.toStringAsFixed(0)} marks - $pct% of questions - $mpct% of marks');
+        doc.entry(d.label, '${d.count} questions - ${d.marks.toStringAsFixed(0)} marks - $pct% of questions - $mpct% of marks');
       }
       doc.space(8);
     }
@@ -129,7 +129,7 @@ class _BlueprintPageState extends State<BlueprintPage> {
     section('By topic', byTopic);
     section('By question type', byType);
     section('By difficulty', byDifficulty);
-    final saved = await saveBytes('MedQ blueprint ${exam?.code ?? widget.examId}.pdf', doc.build());
+    final saved = await saveBytes('MedQ blueprint ${exam?.code ?? widget.examId}.pdf', await doc.build());
     if (mounted) setState(() => message = 'Blueprint saved to $saved');
   }
 

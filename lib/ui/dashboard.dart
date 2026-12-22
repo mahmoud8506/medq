@@ -172,7 +172,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: BoxDecoration(color: _hex(m.color), shape: BoxShape.circle),
+                          decoration: const BoxDecoration(color: T.indigo, shape: BoxShape.circle),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -192,7 +192,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       ],
                     ),
                     const SizedBox(height: 7),
-                    CoverageBar(m.coverage, color: _hex(m.color)),
+                    CoverageBar(m.coverage, color: T.indigo.withValues(alpha: 0.45 + 0.55 * m.coverage)),
                   ],
                 ),
               ),
