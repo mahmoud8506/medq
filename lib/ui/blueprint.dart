@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../models.dart';
+import '../pdf.dart';
 import '../theme.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
@@ -108,6 +109,30 @@ class _BlueprintPageState extends State<BlueprintPage> {
     if (mounted) setState(() => message = 'Blueprint saved to $saved');
   }
 
+  Future<void> _exportPdf() async {
+    final doc = PdfDoc(title: 'MedQ blueprint');
+    doc.heading(exam?.title ?? 'Exam', size: 16);
+    doc.text('${exam?.code ?? ''} - ${questions.length} questions - '
+        '${totalMarks.toStringAsFixed(0)} marks - ${exam?.durationMin ?? 0} min');
+    doc.space(10);
+    void section(String title, Map<String, _Dist> data) {
+      doc.heading(title, size: 12);
+      for (final d in data.values) {
+        final pct = questions.isEmpty ? 0 : (d.count * 100 / questions.length).round();
+        final mpct = totalMarks == 0 ? 0 : (d.marks * 100 / totalMarks).round();
+        doc.text('${d.label} - ${d.count} questions - ${d.marks.toStringAsFixed(0)} marks - $pct% of questions - $mpct% of marks');
+      }
+      doc.space(8);
+    }
+
+    section('By module', byModule);
+    section('By topic', byTopic);
+    section('By question type', byType);
+    section('By difficulty', byDifficulty);
+    final saved = await saveBytes('MedQ blueprint ${exam?.code ?? widget.examId}.pdf', doc.build());
+    if (mounted) setState(() => message = 'Blueprint saved to $saved');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -118,6 +143,11 @@ class _BlueprintPageState extends State<BlueprintPage> {
         elevation: 0,
         title: const Text('Exam blueprint', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         actions: [
+          TextButton.icon(
+            onPressed: loading ? null : _exportPdf,
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+            label: const Text('Export PDF'),
+          ),
           TextButton.icon(
             onPressed: loading ? null : _export,
             icon: const Icon(Icons.grid_on_outlined, size: 16),
