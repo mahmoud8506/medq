@@ -93,6 +93,15 @@ class Db {
       'ALTER TABLE exam_questions ADD COLUMN form_id INTEGER',
       "ALTER TABLE exams ADD COLUMN kind TEXT NOT NULL DEFAULT 'exam'",
       'ALTER TABLE question_options ADD COLUMN image BLOB',
+      'ALTER TABLE questions ADD COLUMN lo_id INTEGER',
+      '''CREATE TABLE IF NOT EXISTS learning_objectives(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        term_id INTEGER,
+        module_id INTEGER,
+        code TEXT,
+        text TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      )''',
       'ALTER TABLE exam_forms ADD COLUMN shuffle_questions INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE exam_forms ADD COLUMN shuffle_options INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE terms ADD COLUMN university TEXT',

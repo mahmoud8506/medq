@@ -88,6 +88,9 @@ class Question {
   /// A picture that belongs to the question stem.
   final Uint8List? image;
 
+  /// The learning objective this question serves, when it has one.
+  final int? loId;
+
   const Question({
     required this.id,
     this.moduleId,
@@ -112,6 +115,7 @@ class Question {
     this.rubric,
     this.tags,
     this.image,
+    this.loId,
   });
 
   bool get hasExplanation => (explanation ?? '').trim().isNotEmpty;

@@ -6,6 +6,7 @@ import '../pdf.dart';
 import '../theme.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
+import 'objectives.dart';
 import 'widgets.dart';
 
 /// Exam blueprint (table of specifications): how the questions of one exam are
@@ -170,6 +171,13 @@ class _BlueprintPageState extends State<BlueprintPage> {
             onPressed: loading ? null : _export,
             icon: const Icon(Icons.grid_on_outlined, size: 16),
             label: const Text('Export Excel'),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ObjectivesPage()),
+            ),
+            icon: const Icon(Icons.flag_outlined, size: 16),
+            label: const Text('Objectives'),
           ),
           const SizedBox(width: 8),
         ],

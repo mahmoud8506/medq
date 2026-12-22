@@ -94,6 +94,7 @@ class QuestionDraft {
   String? modelAnswer;
   String? rubric;
   String? tags;
+  int? loId;
   List<DraftOption> options;
   List<DraftSubpart> subparts;
   List<int>? imageBytes;
@@ -114,6 +115,7 @@ class QuestionDraft {
     this.modelAnswer,
     this.rubric,
     this.tags,
+    this.loId,
     List<DraftOption>? options,
     List<DraftSubpart>? subparts,
     this.imageBytes,
@@ -805,6 +807,7 @@ class Dao {
       modelAnswer: r['model_answer'] as String?,
       rubric: r['rubric'] as String?,
       tags: r['tags'] as String?,
+      loId: r['lo_id'] as int?,
     );
   }
 
@@ -901,6 +904,53 @@ class Dao {
   static Future<void> deleteTermFile(int id) async {
     final b = await _db;
     await b.delete('term_files', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ------------------------------------------------- learning objectives
+
+  /// The term's learning objectives, with how many questions each one has.
+  static Future<List<Map<String, Object?>>> learningObjectives({int? termId}) async {
+    final db = await _db;
+    final t = termId ?? activeTermId;
+    final rows = await db.rawQuery('''
+      SELECT lo.*, (SELECT COUNT(*) FROM questions q WHERE q.lo_id = lo.id) AS question_count
+      FROM learning_objectives lo
+      ${t == null ? '' : 'WHERE lo.term_id = $t'}
+      ORDER BY lo.module_id ASC, lo.position ASC, lo.id ASC
+    ''');
+    return rows;
+  }
+
+  static Future<int> saveLearningObjective({int? id, int? termId, int? moduleId, String? code, required String text}) async {
+    final db = await _db;
+    final values = {
+      'term_id': termId ?? activeTermId,
+      'module_id': moduleId,
+      'code': code,
+      'text': text.trim(),
+    };
+    if (id == null) {
+      final rows = await db.rawQuery('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM learning_objectives');
+      values['position'] = (rows.first['p'] as int?) ?? 1;
+      return db.insert('learning_objectives', values);
+    }
+    await db.update('learning_objectives', values, where: 'id = ?', whereArgs: [id]);
+    return id;
+  }
+
+  static Future<void> deleteLearningObjective(int id) async {
+    final db = await _db;
+    await db.update('questions', {'lo_id': null}, where: 'lo_id = ?', whereArgs: [id]);
+    await db.delete('learning_objectives', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Questions in this term that still have no objective.
+  static Future<int> questionsWithoutObjective({int? termId}) async {
+    final db = await _db;
+    final t = termId ?? activeTermId;
+    final rows = await db.rawQuery(
+        'SELECT COUNT(*) AS c FROM questions WHERE lo_id IS NULL ${t == null ? '' : 'AND (term_id = $t OR term_id IS NULL)'}');
+    return (rows.first['c'] as int?) ?? 0;
   }
 
   // ------------------------------------------------------------- blueprint
@@ -1067,6 +1117,7 @@ class Dao {
       'model_answer': d.modelAnswer,
       'rubric': d.rubric,
       'tags': d.tags,
+      'lo_id': d.loId,
       'updated_at': now,
       if (image != null) 'image': image,
       if (image == null && d.imageBytes != null) 'image': d.imageBytes,
