@@ -90,12 +90,35 @@ class Db {
       'ALTER TABLE exams ADD COLUMN term_id INTEGER',
       'ALTER TABLE questions ADD COLUMN tags TEXT',
       'ALTER TABLE study_plans ADD COLUMN term_id INTEGER',
+      'ALTER TABLE exam_questions ADD COLUMN form_id INTEGER',
+      'ALTER TABLE exam_forms ADD COLUMN shuffle_questions INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE exam_forms ADD COLUMN shuffle_options INTEGER NOT NULL DEFAULT 0',
     ]) {
       try {
         await b.execute(ddl);
       } catch (_) {}
     }
     await _migrateTerms(b);
+    await _migrateExamForms(b);
+  }
+
+  /// Every exam gets a first form (Form A) and its questions move into it, so
+  /// an exam made before forms existed keeps exactly the paper it had.
+  static Future<void> _migrateExamForms(Backend b) async {
+    final exams = await b.rawQuery('SELECT id, form FROM exams');
+    for (final e in exams) {
+      final examId = e['id'] as int;
+      final existing = await b.rawQuery('SELECT id FROM exam_forms WHERE exam_id = ? LIMIT 1', [examId]);
+      var formId = existing.isEmpty ? null : existing.first['id'] as int?;
+      if (formId == null) {
+        formId = await b.insert('exam_forms', {
+          'exam_id': examId,
+          'name': 'Form ${(e['form'] ?? 'A')}',
+          'position': 0,
+        });
+      }
+      await b.execute('UPDATE exam_questions SET form_id = $formId WHERE exam_id = $examId AND form_id IS NULL');
+    }
   }
 
   /// Every bank belongs to a term. Existing data goes into the first term so
@@ -206,7 +229,16 @@ class Db {
       exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
       question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
       position INTEGER NOT NULL DEFAULT 0,
-      marks REAL NOT NULL DEFAULT 1
+      marks REAL NOT NULL DEFAULT 1,
+      form_id INTEGER
+    )''',
+    '''CREATE TABLE IF NOT EXISTS exam_forms(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0,
+      shuffle_questions INTEGER NOT NULL DEFAULT 0,
+      shuffle_options INTEGER NOT NULL DEFAULT 0
     )''',
     '''CREATE TABLE IF NOT EXISTS attempts(
       id INTEGER PRIMARY KEY AUTOINCREMENT,

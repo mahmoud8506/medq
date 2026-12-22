@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
@@ -28,6 +30,8 @@ class ExamPaperPage extends StatefulWidget {
 class _ExamPaperPageState extends State<ExamPaperPage> {
   ExamRow? exam;
   List<Question> questions = [];
+  List<Map<String, Object?>> forms = [];
+  int? formId;
   bool loading = true;
   String? message;
 
@@ -39,14 +43,75 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
 
   Future<void> _load() async {
     final e = await Dao.exam(widget.examId);
-    final q = await Dao.examQuestions(widget.examId);
+    final f = await Dao.examForms(widget.examId);
+    formId ??= f.isEmpty ? null : f.first['id'] as int;
+    final q = await Dao.examQuestions(widget.examId, formId: formId);
     if (mounted) {
       setState(() {
         exam = e;
-        questions = q;
+        forms = f;
+        questions = _arranged(q);
         loading = false;
       });
     }
+  }
+
+  Map<String, Object?>? get _form {
+    for (final f in forms) {
+      if (f['id'] == formId) return f;
+    }
+    return forms.isEmpty ? null : forms.first;
+  }
+
+  String get _formName => '${_form?['name'] ?? (exam == null ? 'Form A' : 'Form ${exam!.form}')}';
+
+  /// Shuffle the questions and the options when the form asks for it. The same
+  /// form always produces the same paper, so the answer key always matches it.
+  List<Question> _arranged(List<Question> input) {
+    final shuffleQuestions = (_form?['shuffle_questions'] ?? 0) == 1;
+    final shuffleOptions = (_form?['shuffle_options'] ?? 0) == 1;
+    if (!shuffleQuestions && !shuffleOptions) return input;
+    final seed = formId ?? 1;
+    final list = [...input];
+    if (shuffleQuestions) list.shuffle(Random(seed));
+    if (!shuffleOptions) return list;
+    return [
+      for (final q in list)
+        Question(
+          id: q.id,
+          moduleId: q.moduleId,
+          topicId: q.topicId,
+          type: q.type,
+          code: q.code,
+          text: q.text,
+          textAr: q.textAr,
+          explanation: q.explanation,
+          difficulty: q.difficulty,
+          bloom: q.bloom,
+          marks: q.marks,
+          usedCount: q.usedCount,
+          status: q.status,
+          moduleName: q.moduleName,
+          moduleCode: q.moduleCode,
+          topicName: q.topicName,
+          options: _shuffledOptions(q, seed),
+          subparts: q.subparts,
+          caseText: q.caseText,
+          modelAnswer: q.modelAnswer,
+          rubric: q.rubric,
+          tags: q.tags,
+        ),
+    ];
+  }
+
+  List<QOption> _shuffledOptions(Question q, int seed) {
+    final list = [...q.options];
+    list.shuffle(Random(seed + q.id));
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    return [
+      for (var i = 0; i < list.length; i++)
+        QOption(id: list[i].id, label: i < letters.length ? letters[i] : '${i + 1}', text: list[i].text, isCorrect: list[i].isCorrect),
+    ];
   }
 
   double get totalMarks => questions.fold(0, (s, q) => s + q.marks);
@@ -211,9 +276,28 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (forms.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final f in forms)
+                    ChoiceChip(
+                      label: Text('${f['name']}', style: const TextStyle(fontSize: 12)),
+                      selected: formId == f['id'],
+                      onSelected: (_) async {
+                        formId = f['id'] as int;
+                        await _load();
+                      },
+                    ),
+                ],
+              ),
+            ),
           PageHeader(
             title: 'Paper',
-            subtitle: e == null ? '' : '${e.title} · Form ${e.form} · ${questions.length} questions',
+            subtitle: e == null ? '' : '${e.title} · $_formName · ${questions.length} questions',
             actions: [
               TextButton(onPressed: () => AppState.I.closePaper(), child: const Text('Back')),
               const SizedBox(width: 8),

@@ -1251,13 +1251,75 @@ class Dao {
     return null;
   }
 
-  /// The questions of an exam, in the order they were placed.
-  static Future<List<Question>> examQuestions(int examId) async {
+  /// The forms of an exam. An exam always has at least one.
+  static Future<List<Map<String, Object?>>> examForms(int examId) async {
     final db = await _db;
-    final rows = await db.rawQuery(
-      'SELECT question_id FROM exam_questions WHERE exam_id = ? ORDER BY position ASC, id ASC',
-      [examId],
-    );
+    var rows = await db.select('exam_forms', where: 'exam_id = ?', whereArgs: [examId], orderBy: 'position ASC, id ASC');
+    if (rows.isEmpty) {
+      final e = await db.select('exams', where: 'id = ?', whereArgs: [examId]);
+      final letter = e.isEmpty ? 'A' : '${e.first['form'] ?? 'A'}';
+      await db.insert('exam_forms', {'exam_id': examId, 'name': 'Form $letter', 'position': 0});
+      rows = await db.select('exam_forms', where: 'exam_id = ?', whereArgs: [examId], orderBy: 'position ASC, id ASC');
+    }
+    return rows;
+  }
+
+  static Future<int> addExamForm(int examId, String name) async {
+    final db = await _db;
+    final rows = await db.select('exam_forms', where: 'exam_id = ?', whereArgs: [examId]);
+    return db.insert('exam_forms', {'exam_id': examId, 'name': name, 'position': rows.length});
+  }
+
+  static Future<void> setExamFormShuffle(int id, {bool? questions, bool? options}) async {
+    final db = await _db;
+    final values = <String, Object?>{};
+    if (questions != null) values['shuffle_questions'] = questions ? 1 : 0;
+    if (options != null) values['shuffle_options'] = options ? 1 : 0;
+    if (values.isEmpty) return;
+    await db.update('exam_forms', values, where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> renameExamForm(int id, String name) async {
+    final db = await _db;
+    await db.update('exam_forms', {'name': name}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> deleteExamForm(int id) async {
+    final db = await _db;
+    await db.delete('exam_questions', where: 'form_id = ?', whereArgs: [id]);
+    await db.delete('exam_forms', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Copy a form's question list into a new form, so a second paper starts from
+  /// the first one instead of from nothing.
+  static Future<int> duplicateExamForm(int examId, int formId, String name) async {
+    final db = await _db;
+    final newId = await addExamForm(examId, name);
+    final rows = await db.select('exam_questions', where: 'form_id = ?', whereArgs: [formId], orderBy: 'position ASC, id ASC');
+    for (final r in rows) {
+      await db.insert('exam_questions', {
+        'exam_id': examId,
+        'question_id': r['question_id'],
+        'position': r['position'],
+        'marks': r['marks'],
+        'form_id': newId,
+      });
+    }
+    return newId;
+  }
+
+  /// The questions of an exam, in the order they were placed.
+  static Future<List<Question>> examQuestions(int examId, {int? formId}) async {
+    final db = await _db;
+    final rows = formId == null
+        ? await db.rawQuery(
+            'SELECT question_id FROM exam_questions WHERE exam_id = ? ORDER BY position ASC, id ASC',
+            [examId],
+          )
+        : await db.rawQuery(
+            'SELECT question_id FROM exam_questions WHERE exam_id = ? AND form_id = ? ORDER BY position ASC, id ASC',
+            [examId, formId],
+          );
     final out = <Question>[];
     for (final r in rows) {
       final q = await question(r['question_id'] as int);
@@ -1292,15 +1354,20 @@ class Dao {
     return id;
   }
 
-  static Future<void> setExamQuestions(int examId, List<int> questionIds, {List<double>? marks}) async {
+  static Future<void> setExamQuestions(int examId, List<int> questionIds, {List<double>? marks, int? formId}) async {
     final db = await _db;
-    await db.delete('exam_questions', where: 'exam_id = ?', whereArgs: [examId]);
+    if (formId == null) {
+      await db.delete('exam_questions', where: 'exam_id = ?', whereArgs: [examId]);
+    } else {
+      await db.delete('exam_questions', where: 'form_id = ?', whereArgs: [formId]);
+    }
     for (var i = 0; i < questionIds.length; i++) {
       await db.insert('exam_questions', {
         'exam_id': examId,
         'question_id': questionIds[i],
         'position': i,
         'marks': (marks != null && i < marks.length) ? marks[i] : 1,
+        'form_id': formId,
       });
     }
   }

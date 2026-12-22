@@ -28,6 +28,8 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
   final List<Question> chosen = [];
   final Map<int, double> marks = {};
   String form = 'A';
+  List<Map<String, Object?>> forms = [];
+  int? formId;
   String status = 'draft';
   String type = 'all';
   String difficulty = 'any';
@@ -56,7 +58,9 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
         form = e.form;
         status = e.status;
         savedId = e.id;
-        final qs = await Dao.examQuestions(e.id);
+        forms = await Dao.examForms(e.id);
+        formId = forms.first['id'] as int;
+        final qs = await Dao.examQuestions(e.id, formId: formId);
         chosen.addAll(qs);
         for (final q in qs) {
           marks[q.id] = q.marks;
@@ -64,6 +68,75 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
       }
     }
     if (mounted) setState(() => loading = false);
+  }
+
+  Map<String, Object?>? get _currentForm {
+    for (final f in forms) {
+      if (f['id'] == formId) return f;
+    }
+    return forms.isEmpty ? null : forms.first;
+  }
+
+  Future<void> _selectForm(int id) async {
+    final id0 = savedId;
+    setState(() {
+      formId = id;
+      chosen.clear();
+      marks.clear();
+      results = [];
+    });
+    if (id0 == null) return;
+    final qs = await Dao.examQuestions(id0, formId: id);
+    if (!mounted) return;
+    setState(() {
+      chosen.addAll(qs);
+      for (final q in qs) {
+        marks[q.id] = q.marks;
+      }
+    });
+  }
+
+  Future<void> _addForm({bool copyCurrent = false}) async {
+    final id = savedId ?? await _save();
+    if (id == null) return;
+    final letter = String.fromCharCode(65 + forms.length);
+    final newId = copyCurrent
+        ? await Dao.duplicateExamForm(id, formId ?? forms.first['id'] as int, 'Form $letter')
+        : await Dao.addExamForm(id, 'Form $letter');
+    forms = await Dao.examForms(id);
+    await _selectForm(newId);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _renameForm() async {
+    final id = formId;
+    if (id == null) return;
+    final current = forms.firstWhere((f) => f['id'] == id, orElse: () => forms.first);
+    final c = TextEditingController(text: '${current['name']}');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename this form'),
+        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Form name')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    await Dao.renameExamForm(id, name.trim());
+    forms = await Dao.examForms(savedId!);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _deleteForm() async {
+    final id = formId;
+    if (id == null || forms.length < 2) return;
+    await Dao.deleteExamForm(id);
+    forms = await Dao.examForms(savedId!);
+    await _selectForm(forms.first['id'] as int);
+    if (mounted) setState(() {});
   }
 
   Future<void> _addRandom() async {
@@ -111,7 +184,12 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
       status: status,
       totalMarks: totalMarks,
     );
-    await Dao.setExamQuestions(id, [for (final q in chosen) q.id], marks: [for (final q in chosen) marksOf(q)]);
+    // An exam always has at least one form; a new exam gets Form A.
+    final list = await Dao.examForms(id);
+    formId ??= list.first['id'] as int;
+    forms = list;
+    await Dao.setExamQuestions(id, [for (final q in chosen) q.id],
+        marks: [for (final q in chosen) marksOf(q)], formId: formId);
     savedId = id;
     if (mounted) {
       setState(() {
@@ -229,6 +307,91 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                 ],
               );
             }),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            title: 'Forms',
+            subtitle: 'Each form is its own paper with the same exam details',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final f in forms)
+                      ChoiceChip(
+                        label: Text('${f['name']}', style: const TextStyle(fontSize: 12)),
+                        selected: formId == f['id'],
+                        onSelected: (_) => _selectForm(f['id'] as int),
+                      ),
+                    TextButton.icon(
+                      onPressed: () => _addForm(),
+                      icon: const Icon(Icons.add, size: 15),
+                      label: const Text('Add form'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _addForm(copyCurrent: true),
+                      icon: const Icon(Icons.copy_all_outlined, size: 15),
+                      label: const Text('Duplicate this form'),
+                    ),
+                    if (formId != null) ...[
+                      TextButton(onPressed: _renameForm, child: const Text('Rename')),
+                      if (forms.length > 1)
+                        TextButton(
+                          onPressed: _deleteForm,
+                          child: const Text('Delete form', style: TextStyle(color: T.red)),
+                        ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Questions below belong to ${forms.isEmpty ? 'this form' : forms.firstWhere((f) => f['id'] == formId, orElse: () => forms.first)['name']}.',
+                  style: const TextStyle(fontSize: 12, color: T.muted),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 4,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Checkbox(
+                          value: (_currentForm?['shuffle_questions'] ?? 0) == 1,
+                          onChanged: (v) async {
+                            final id = formId;
+                            if (id == null) return;
+                            await Dao.setExamFormShuffle(id, questions: v == true);
+                            forms = await Dao.examForms(savedId!);
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                        const Text('Shuffle the questions', style: TextStyle(fontSize: 12.5)),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Checkbox(
+                          value: (_currentForm?['shuffle_options'] ?? 0) == 1,
+                          onChanged: (v) async {
+                            final id = formId;
+                            if (id == null) return;
+                            await Dao.setExamFormShuffle(id, options: v == true);
+                            forms = await Dao.examForms(savedId!);
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                        const Text('Shuffle the answer options', style: TextStyle(fontSize: 12.5)),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           AppCard(
