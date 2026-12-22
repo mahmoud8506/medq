@@ -13,3 +13,4 @@ web/sqlite3.wasm
 web/sqflite_sw.js
 build/
 .dart_tool/
+dist/MedQ.exe
