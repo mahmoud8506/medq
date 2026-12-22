@@ -628,4 +628,78 @@ class Dao {
       'marks_awarded': marks,
     });
   }
+
+  // ------------------------------------------------------------- groups
+
+  static Future<List<Map<String, Object?>>> groups() async {
+    final db = await _db;
+    return db.rawQuery('''
+      SELECT g.*, (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
+      FROM groups g ORDER BY g.name COLLATE NOCASE
+    ''');
+  }
+
+  static Future<int> createGroup(String name) async {
+    final db = await _db;
+    return db.insert('groups', {'name': name, 'created_at': DateTime.now().toIso8601String()});
+  }
+
+  static Future<void> deleteGroup(int id) async {
+    final db = await _db;
+    await db.delete('groups', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<List<int>> groupMemberIds(int groupId) async {
+    final db = await _db;
+    final rows = await db.rawQuery('SELECT user_id FROM group_members WHERE group_id = ?', [groupId]);
+    return rows.map((r) => (r['user_id'] as num).toInt()).toList();
+  }
+
+  static Future<void> setGroupMembers(int groupId, List<int> userIds) async {
+    final db = await _db;
+    await db.delete('group_members', where: 'group_id = ?', whereArgs: [groupId]);
+    for (final id in userIds) {
+      await db.insert('group_members', {'group_id': groupId, 'user_id': id});
+    }
+  }
+
+  // -------------------------------------------------------- assignments
+
+  static Future<List<Map<String, Object?>>> assignments() async {
+    final db = await _db;
+    return db.rawQuery('''
+      SELECT a.*, e.title AS exam_title,
+        u.username AS username, g.name AS group_name
+      FROM exam_assignments a
+      LEFT JOIN exams e ON e.id = a.exam_id
+      LEFT JOIN users u ON u.id = a.user_id
+      LEFT JOIN groups g ON g.id = a.group_id
+      ORDER BY a.id DESC
+    ''');
+  }
+
+  static Future<int> createAssignment({
+    required int examId,
+    int? userId,
+    int? groupId,
+    String? availableFrom,
+    String? deadline,
+    int attemptsAllowed = 1,
+  }) async {
+    final db = await _db;
+    return db.insert('exam_assignments', {
+      'exam_id': examId,
+      'user_id': userId,
+      'group_id': groupId,
+      'available_from': availableFrom,
+      'deadline': deadline,
+      'attempts_allowed': attemptsAllowed,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  static Future<void> deleteAssignment(int id) async {
+    final db = await _db;
+    await db.delete('exam_assignments', where: 'id = ?', whereArgs: [id]);
+  }
 }

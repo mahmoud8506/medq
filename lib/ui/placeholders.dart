@@ -7,10 +7,37 @@ import '../db/db.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'groups.dart';
 import 'widgets.dart';
 
-class ExamsPage extends StatelessWidget {
+class ExamsPage extends StatefulWidget {
   const ExamsPage({super.key});
+
+  @override
+  State<ExamsPage> createState() => _ExamsPageState();
+}
+
+class _ExamsPageState extends State<ExamsPage> {
+  int tick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    AppState.I.addListener(_onState);
+  }
+
+  @override
+  void dispose() {
+    AppState.I.removeListener(_onState);
+    super.dispose();
+  }
+
+  void _onState() {
+    if (AppState.I.tick != tick) {
+      tick = AppState.I.tick;
+      if (mounted) setState(() {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -19,51 +46,74 @@ class ExamsPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PageHeader(title: 'Exams', subtitle: 'Build a paper, preview it and export it'),
+          const PageHeader(title: 'Exams', subtitle: 'Build a paper, send it, and export it'),
           FutureBuilder<List<ExamRow>>(
             future: Dao.exams(),
             builder: (context, snap) {
               final list = snap.data ?? [];
-              return AppCard(
-                title: 'Exams in the bank',
-                subtitle: '${list.length} exams',
-                child: Column(
-                  children: [
-                    for (final e in list)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(8)),
-                              child: const Icon(Icons.description_outlined, size: 15, color: T.indigo),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppCard(
+                    title: 'Exams in the bank',
+                    subtitle: '${list.length} exams',
+                    child: Column(
+                      children: [
+                        for (final e in list)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(8)),
+                                  child: const Icon(Icons.description_outlined, size: 15, color: T.indigo),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(e.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                                      Text('${e.code ?? ''} · ${e.questionCount} questions · ${e.durationMin} min',
+                                          style: const TextStyle(fontSize: 10.5, color: T.muted)),
+                                    ],
+                                  ),
+                                ),
+                                Pill(e.status == 'published' ? 'Published' : 'Draft',
+                                    color: e.status == 'published' ? T.green : T.amber,
+                                    bg: e.status == 'published' ? T.greenSoft : T.amberSoft),
+                                const SizedBox(width: 8),
+                                if (AppState.I.canEdit)
+                                  TextButton.icon(
+                                    onPressed: () async {
+                                      final ok = await showAssignDialog(context, e);
+                                      if (ok && mounted) setState(() {});
+                                    },
+                                    icon: const Icon(Icons.send_outlined, size: 15),
+                                    label: const Text('Assign'),
+                                  ),
+                              ],
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(e.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
-                                  Text('${e.code ?? ''} · ${e.questionCount} questions · ${e.durationMin} min',
-                                      style: const TextStyle(fontSize: 10.5, color: T.muted)),
-                                ],
-                              ),
-                            ),
-                            Pill(e.status == 'published' ? 'Published' : 'Draft',
-                                color: e.status == 'published' ? T.green : T.amber,
-                                bg: e.status == 'published' ? T.greenSoft : T.amberSoft),
-                          ],
+                          ),
+                        if (list.isEmpty)
+                          const EmptyState(
+                            icon: Icons.description_outlined,
+                            title: 'No exams yet',
+                            message: 'The exam builder arrives in the next build.',
+                          ),
+                        const Divider(height: 20),
+                        const Text(
+                          'The exam builder, the A4 preview with the university header, and the Word/Excel export come in the next build.',
+                          style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
                         ),
-                      ),
-                    const Divider(height: 20),
-                    const Text(
-                      'The exam builder, the A4 preview with the university header, and the Word/Excel export come in the next build.',
-                      style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 16),
+                  AssignmentsCard(key: ValueKey('assignments-$tick')),
+                ],
               );
             },
           ),

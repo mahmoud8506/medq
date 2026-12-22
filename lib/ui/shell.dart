@@ -11,6 +11,7 @@ import 'placeholders.dart';
 import 'practice.dart';
 import 'question_bank.dart';
 import 'question_editor.dart';
+import 'groups.dart';
 import 'users_page.dart';
 import 'widgets.dart';
 
@@ -111,7 +112,8 @@ class _AppShellState extends State<AppShell> {
       5 => const ImportExportPage(),
       6 => const MaterialsPage(),
       7 => const SettingsPage(),
-      _ => const UsersPage(),
+      8 => const UsersPage(),
+      _ => const GroupsPage(),
     };
   }
 
@@ -174,6 +176,7 @@ class _AppShellState extends State<AppShell> {
                 const _SectionLabel('SYSTEM'),
                 _NavItem(icon: Icons.settings_outlined, label: 'Settings', index: 7),
                 if (AppState.I.isAdmin) _NavItem(icon: Icons.people_outline_rounded, label: 'Users & roles', index: 8),
+                if (AppState.I.isAdmin) _NavItem(icon: Icons.groups_outlined, label: 'Groups', index: 9),
               ],
             ),
           ),
