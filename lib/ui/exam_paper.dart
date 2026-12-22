@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../docx.dart';
+import '../google_form.dart';
 import '../models.dart';
 import '../state.dart';
 import '../pdf.dart';
@@ -355,6 +358,43 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     if (mounted) setState(() => message = 'Word file saved to $where');
   }
 
+  /// A Google Form version of this paper: a script the teacher pastes into a
+  /// Sheet's script editor, which builds the quiz in their own account.
+  Future<void> _exportGoogleForm() async {
+    final e = exam;
+    if (e == null) return;
+    final script = buildFormScript(
+      title: '${e.title} · $_formName',
+      description: [
+        if (university.trim().isNotEmpty) university.trim(),
+        if (faculty.trim().isNotEmpty) faculty.trim(),
+        if (department.trim().isNotEmpty) department.trim(),
+        '${questions.length} questions · ${totalMarks.toStringAsFixed(0)} marks · ${e.durationMin} minutes',
+      ].join('\n'),
+      questions: questions,
+    );
+    final where = await saveBytes('${_fileBase(e)} google form.gs', Uint8List.fromList(utf8.encode(script)));
+    if (!mounted) return;
+    setState(() => message = 'Form script saved to $where');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Make the Google Form', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: const SingleChildScrollView(
+          child: Text(
+            '1. Open sheets.new in your Google account.\n'
+            '2. Extensions > Apps Script. Delete what is there and paste the file MedQ just saved.\n'
+            '3. Press Run and allow the permission it asks for once.\n'
+            '4. The form is created as a quiz with the answers and marks already in it, and its links are written in the sheet.\n\n'
+            'Nothing is installed and no developer account is needed.',
+            style: TextStyle(fontSize: 13, height: 1.6),
+          ),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Got it'))],
+      ),
+    );
+  }
+
   Future<void> _exportExcel() async {
     final e = exam;
     if (e == null) return;
@@ -420,36 +460,43 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
             title: 'Paper',
             subtitle: e == null ? '' : '${e.title} · $_formName · ${questions.length} questions',
             actions: [
-              TextButton(onPressed: () => AppState.I.closePaper(), child: const Text('Back')),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _editHeader,
-                icon: const Icon(Icons.edit_note, size: 17),
-                label: const Text('Edit header'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _exportPdf,
-                icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                label: const Text('PDF paper'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _exportPdfAnswers,
-                icon: const Icon(Icons.fact_check_outlined, size: 17),
-                label: const Text('PDF answers'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _exportWord,
-                icon: const Icon(Icons.description_outlined, size: 17),
-                label: const Text('Export Word'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: _exportExcel,
-                icon: const Icon(Icons.grid_on_outlined, size: 17),
-                label: const Text('Export Excel'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
+                children: [
+                  TextButton(onPressed: () => AppState.I.closePaper(), child: const Text('Back')),
+                  OutlinedButton.icon(
+                    onPressed: _editHeader,
+                    icon: const Icon(Icons.edit_note, size: 17),
+                    label: const Text('Edit header'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _exportPdf,
+                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                    label: const Text('PDF paper'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _exportPdfAnswers,
+                    icon: const Icon(Icons.fact_check_outlined, size: 17),
+                    label: const Text('PDF answers'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _exportWord,
+                    icon: const Icon(Icons.description_outlined, size: 17),
+                    label: const Text('Export Word'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _exportGoogleForm,
+                    icon: const Icon(Icons.quiz_outlined, size: 17),
+                    label: const Text('Google Form'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _exportExcel,
+                    icon: const Icon(Icons.grid_on_outlined, size: 17),
+                    label: const Text('Export Excel'),
+                  ),
+                ],
               ),
             ],
           ),
