@@ -215,3 +215,37 @@ class Stats {
   });
   double get coverage => questions == 0 ? 0 : withExplanation / questions;
 }
+
+/// A named teaching plan holding a weekly timetable.
+class StudyPlan {
+  final int id;
+  final String name;
+  const StudyPlan({required this.id, required this.name});
+}
+
+/// One weekly session: a day, a time window and what it covers.
+class StudySession {
+  final int id;
+  final int planId;
+  final int weekday; // 1 = Monday ... 7 = Sunday
+  final String start; // HH:MM
+  final String end; // HH:MM
+  final String topic;
+  final String? place;
+  final String? university;
+  final int? moduleId;
+  final bool done;
+
+  const StudySession({
+    required this.id,
+    required this.planId,
+    required this.weekday,
+    required this.start,
+    required this.end,
+    required this.topic,
+    this.place,
+    this.university,
+    this.moduleId,
+    this.done = false,
+  });
+}

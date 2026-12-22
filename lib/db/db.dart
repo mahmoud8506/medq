@@ -259,6 +259,24 @@ class Db {
       attempts_allowed INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     )''',
+    '''CREATE TABLE IF NOT EXISTS study_plans(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )''',
+    '''CREATE TABLE IF NOT EXISTS study_sessions(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL REFERENCES study_plans(id) ON DELETE CASCADE,
+      weekday INTEGER NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      topic TEXT NOT NULL,
+      place TEXT,
+      university TEXT,
+      module_id INTEGER REFERENCES modules(id) ON DELETE SET NULL,
+      done INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )''',
     'CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)',
     'CREATE INDEX IF NOT EXISTS idx_questions_module ON questions(module_id)',
     'CREATE INDEX IF NOT EXISTS idx_questions_topic ON questions(topic_id)',

@@ -16,6 +16,7 @@ import 'modules_page.dart';
 import 'import_export.dart';
 import 'placeholders.dart';
 import 'practice.dart';
+import 'study_plan.dart';
 import 'question_bank.dart';
 import 'question_editor.dart';
 import 'groups.dart';
@@ -133,7 +134,7 @@ class _AppShellState extends State<AppShell> {
       6 => const MaterialsPage(),
       7 => const SettingsPage(),
       8 => const UsersPage(),
-      _ => const GroupsPage(),
+      _ => const StudyPlanPage(),
     };
   }
 
@@ -186,6 +187,7 @@ class _AppShellState extends State<AppShell> {
                 _NavItem(icon: Icons.description_outlined, label: 'Exams', index: 4, count: counts['exams']),
                 _NavItem(icon: Icons.swap_horiz_rounded, label: 'Import & Export', index: 5),
                 _NavItem(icon: Icons.folder_outlined, label: 'Materials', index: 6, count: counts['materials']),
+                _NavItem(icon: Icons.calendar_month_outlined, label: 'Study plan', index: 10),
                 const SizedBox(height: 14),
                 const _SectionLabel('SYSTEM'),
                 _NavItem(icon: Icons.settings_outlined, label: 'Settings', index: 7),

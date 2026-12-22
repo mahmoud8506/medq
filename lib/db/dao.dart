@@ -665,6 +665,81 @@ class Dao {
   }
 
   /// Every tag in use in the active term, sorted, for the bank filter.
+  // ------------------------------------------------------------- study plan
+
+  static Future<List<StudyPlan>> studyPlans() async {
+    final b = await _db;
+    final rows = await b.select('study_plans', orderBy: 'id ASC');
+    return [for (final r in rows) StudyPlan(id: r['id'] as int, name: (r['name'] ?? '') as String)];
+  }
+
+  static Future<int> createStudyPlan(String name) async {
+    final b = await _db;
+    return b.insert('study_plans', {'name': name, 'created_at': DateTime.now().toIso8601String()});
+  }
+
+  static Future<void> renameStudyPlan(int id, String name) async {
+    final b = await _db;
+    await b.update('study_plans', {'name': name}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> deleteStudyPlan(int id) async {
+    final b = await _db;
+    await b.delete('study_sessions', where: 'plan_id = ?', whereArgs: [id]);
+    await b.delete('study_plans', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<List<StudySession>> studySessions(int planId) async {
+    final b = await _db;
+    final rows = await b.select('study_sessions', where: 'plan_id = ?', whereArgs: [planId], orderBy: 'weekday ASC, start_time ASC');
+    return [
+      for (final r in rows)
+        StudySession(
+          id: r['id'] as int,
+          planId: (r['plan_id'] ?? planId) as int,
+          weekday: (r['weekday'] ?? 1) as int,
+          start: (r['start_time'] ?? '00:00') as String,
+          end: (r['end_time'] ?? '00:00') as String,
+          topic: (r['topic'] ?? '') as String,
+          place: r['place'] as String?,
+          university: r['university'] as String?,
+          moduleId: r['module_id'] as int?,
+          done: (r['done'] ?? 0) == 1,
+        ),
+    ];
+  }
+
+  static Future<int> saveStudySession(StudySession s) async {
+    final b = await _db;
+    final values = <String, Object?>{
+      'plan_id': s.planId,
+      'weekday': s.weekday,
+      'start_time': s.start,
+      'end_time': s.end,
+      'topic': s.topic,
+      'place': s.place,
+      'university': s.university,
+      'module_id': s.moduleId,
+      'done': s.done ? 1 : 0,
+    };
+    if (s.id == 0) {
+      values['created_at'] = DateTime.now().toIso8601String();
+      return b.insert('study_sessions', values);
+    }
+    await b.update('study_sessions', values, where: 'id = ?', whereArgs: [s.id]);
+    return s.id;
+  }
+
+  static Future<void> setSessionDone(int id, bool done) async {
+    final b = await _db;
+    await b.update('study_sessions', {'done': done ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> deleteStudySession(int id) async {
+    final b = await _db;
+    await b.delete('study_sessions', where: 'id = ?', whereArgs: [id]);
+  }
+
   static Future<List<String>> allTags({int? termId}) async {
     final db = await _db;
     final rows = await db.rawQuery(
