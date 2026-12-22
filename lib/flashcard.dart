@@ -21,8 +21,9 @@ const _paper = Color(0xFFF7FBFA);
 const _card = Color(0xFFFFFFFF);
 const _line = Color(0xFFDCE7E4);
 
-/// The doctor line he can switch off, printed small at the bottom.
-const defaultFlashcardFooter = 'د. محمود أبوالعطا · أستاذ أمراض النساء والتوليد';
+/// The doctor line is optional and off by default: the card carries only the
+/// small MedQ mark unless he switches it on.
+const doctorFooter = 'د. محمود أبو العطا · أستاذ أمراض النساء والتوليد';
 
 /// Draws one card. `showAnswer` false is the question image, true the answer.
 Future<Uint8List> renderFlashcard({
@@ -189,7 +190,7 @@ void _drawPill(Canvas canvas, String label, Offset at, bool answer) {
 Future<List<String>> exportFlashcards(
   Question question, {
   required bool story,
-  String? footer = defaultFlashcardFooter,
+  String? footer,
   String? kicker,
 }) async {
   final size = story ? 'story' : 'post';

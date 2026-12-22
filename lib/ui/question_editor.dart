@@ -228,7 +228,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       return;
     }
     var story = false;
-    var withFooter = true;
+    var withFooter = false;
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -252,7 +252,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
               const SizedBox(height: 10),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Doctor line at the bottom', style: TextStyle(fontSize: 13)),
+                title: const Text('Add the doctor line at the bottom', style: TextStyle(fontSize: 13)),
                 value: withFooter,
                 onChanged: (v) => setLocal(() => withFooter = v),
               ),
@@ -266,7 +266,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       ),
     );
     if (go != true) return;
-    final saved = await exportFlashcards(q, story: story, footer: withFooter ? defaultFlashcardFooter : null);
+    final saved = await exportFlashcards(q, story: story, footer: withFooter ? doctorFooter : null);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved: ${saved.map((s) => s.split('/').last).join(', ')}')));
   }
