@@ -98,6 +98,7 @@ class Db {
       'ALTER TABLE terms ADD COLUMN department TEXT',
       'ALTER TABLE terms ADD COLUMN year TEXT',
       'ALTER TABLE terms ADD COLUMN code TEXT',
+      'ALTER TABLE terms ADD COLUMN start_date TEXT',
     ]) {
       try {
         await b.execute(ddl);
@@ -154,7 +155,8 @@ class Db {
       faculty TEXT,
       department TEXT,
       year TEXT,
-      code TEXT
+      code TEXT,
+      start_date TEXT
     )''',
     '''CREATE TABLE IF NOT EXISTS term_files(
       id INTEGER PRIMARY KEY AUTOINCREMENT,

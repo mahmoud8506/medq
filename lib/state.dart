@@ -95,9 +95,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<int> newTerm(String name,
-      {String? university, String? faculty, String? department, String? year, String? code}) async {
+      {String? university, String? faculty, String? department, String? year, String? code, String? startDate}) async {
     final id = await Dao.addTerm(name,
-        university: university, faculty: faculty, department: department, year: year, code: code);
+        university: university, faculty: faculty, department: department, year: year, code: code, startDate: startDate);
     await setTerm(id);
     return id;
   }

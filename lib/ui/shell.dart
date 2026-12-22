@@ -405,6 +405,7 @@ class _AppShellState extends State<AppShell> {
         text: (inherited['faculty'] ?? '').isNotEmpty ? inherited['faculty']! : (await Dao.setting('paper_faculty') ?? 'Faculty of Medicine'));
     final year = TextEditingController(text: inherited['year'] ?? '');
     final termCode = TextEditingController(text: inherited['code'] ?? '');
+    var startDate = DateTime.tryParse(inherited['start_date'] ?? '') ?? DateTime.now();
     final department = TextEditingController(
         text: (inherited['department'] ?? '').isNotEmpty ? inherited['department']! : (await Dao.setting('paper_department') ?? 'Department of Obstetrics and Gynaecology'));
     if (!mounted) return;
@@ -433,6 +434,28 @@ class _AppShellState extends State<AppShell> {
                 TextField(controller: year, decoration: const InputDecoration(labelText: 'Year', hintText: 'e.g. 2026/2027')),
                 const SizedBox(height: 12),
                 TextField(controller: termCode, decoration: const InputDecoration(labelText: 'Term code', hintText: 'e.g. T1-2026')),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Text('Term starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                    const SizedBox(width: 10),
+                    StatefulBuilder(
+                      builder: (ctx2, setLocal) => OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx2,
+                            initialDate: startDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2040),
+                          );
+                          if (picked != null) setLocal(() => startDate = picked);
+                        },
+                        icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                        label: Text('${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}'),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -451,7 +474,8 @@ class _AppShellState extends State<AppShell> {
         faculty: faculty.text.trim(),
         department: department.text.trim(),
         year: year.text.trim(),
-        code: termCode.text.trim());
+        code: termCode.text.trim(),
+        startDate: '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}');
   }
 
   Future<String?> _askName(String title, String hint, {String? initial}) async {

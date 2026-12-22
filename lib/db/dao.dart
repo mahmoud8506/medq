@@ -152,7 +152,7 @@ class Dao {
   }
 
   static Future<int> addTerm(String name,
-      {String? university, String? faculty, String? department, String? year, String? code}) async {
+      {String? university, String? faculty, String? department, String? year, String? code, String? startDate}) async {
     final db = await _db;
     final rows = await db.rawQuery('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM terms');
     final pos = (rows.first['p'] as num).toInt();
@@ -165,6 +165,7 @@ class Dao {
       'department': department,
       'year': year,
       'code': code,
+      'start_date': startDate,
     });
   }
 
@@ -180,6 +181,7 @@ class Dao {
       'department': '${r['department'] ?? ''}',
       'year': '${r['year'] ?? ''}',
       'code': '${r['code'] ?? ''}',
+      'start_date': '${r['start_date'] ?? ''}',
     };
   }
 
@@ -333,7 +335,8 @@ class Dao {
         faculty: header['faculty'],
         department: header['department'],
         year: header['year'],
-        code: header['code']);
+        code: header['code'],
+        startDate: header['start_date']);
     final modules = await db.rawQuery('SELECT * FROM modules WHERE term_id = ? ORDER BY position, id', [sourceId]);
     final topicMap = <int, int>{};
     for (final m in modules) {

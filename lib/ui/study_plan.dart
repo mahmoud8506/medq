@@ -26,6 +26,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
   int? planId;
   List<StudySession> sessions = const [];
   List<ExamDay> examDays = const [];
+  DateTime? termStart;
   bool loading = true;
   String? message;
   Timer? _reminder;
@@ -94,12 +95,16 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
     if (!list.any((p) => p.id == current)) current = list.first.id;
     final rows = await Dao.studySessions(current!);
     final days = await Dao.examDays();
+    final termId = AppState.I.currentTermId;
+    final header = termId == null ? const <String, String>{} : await Dao.termHeader(termId);
+    final start = DateTime.tryParse(header['start_date'] ?? '');
     if (!mounted) return;
     setState(() {
       plans = list;
       planId = current;
       sessions = rows;
       examDays = days;
+      termStart = start;
       loading = false;
     });
   }
@@ -405,7 +410,103 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
           ],
           if (next != null) _nextCard(next),
           const SizedBox(height: 16),
+          _weeksSection(),
           for (var day = 1; day <= 7; day++) _dayCard(day),
+        ],
+      ),
+    );
+  }
+
+  /// The term laid out week by week: each week with its real dates, the
+  /// sessions that fall in it, and any exam or mock exam day.
+  Widget _weeksSection() {
+    final start = termStart;
+    if (start == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: T.amberSoft, borderRadius: BorderRadius.circular(10)),
+          child: const Text(
+            'Set the term start date when you create the term, and the weeks appear here with their dates.',
+            style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.5),
+          ),
+        ),
+      );
+    }
+    final lastExam = examDays.isEmpty ? null : examDays.map((e) => e.day).whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    var weeks = 16;
+    if (lastExam != null) {
+      final span = lastExam.difference(start).inDays;
+      weeks = (span / 7).ceil() + 1;
+      if (weeks < 4) weeks = 4;
+      if (weeks > 40) weeks = 40;
+    }
+    final cards = <Widget>[];
+    for (var w = 1; w <= weeks; w++) {
+      final weekStart = start.add(Duration(days: (w - 1) * 7));
+      final weekEnd = weekStart.add(const Duration(days: 6));
+      final inWeek = <String>[];
+      for (final s in sessions) {
+        final offset = (s.weekday - weekStart.weekday) % 7;
+        final day = weekStart.add(Duration(days: offset));
+        inWeek.add('${_days[s.weekday - 1].substring(0, 3)} ${day.day}/${day.month} · ${s.start}-${s.end} · ${s.topic}');
+      }
+      final exams = examDays.where((e) {
+        final d = e.day;
+        return d != null && !d.isBefore(DateTime(weekStart.year, weekStart.month, weekStart.day)) && !d.isAfter(DateTime(weekEnd.year, weekEnd.month, weekEnd.day, 23, 59));
+      }).toList();
+      cards.add(Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: AppCard(
+          title: 'Week $w',
+          subtitle: '${weekStart.day}/${weekStart.month} - ${weekEnd.day}/${weekEnd.month}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (inWeek.isEmpty && exams.isEmpty)
+                const Text('Nothing planned', style: TextStyle(fontSize: 12, color: T.faint)),
+              for (final line in inWeek)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.schedule, size: 14, color: T.indigo),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(line, style: const TextStyle(fontSize: 12.5, color: T.ink))),
+                    ],
+                  ),
+                ),
+              for (final e in exams)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(e.isMock ? Icons.assignment_outlined : Icons.event_note_outlined,
+                          size: 14, color: e.isMock ? T.amber : T.red),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('${e.isMock ? 'Mock exam' : 'Exam'} · ${e.title}',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ));
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text('The term, week by week', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
+          ),
+          ...cards,
         ],
       ),
     );
