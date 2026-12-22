@@ -11,22 +11,32 @@ import 'ui/shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // If a page ever throws while it builds, show what went wrong instead of
+  // Flutter's plain grey box, so the message can be read and reported.
+  ErrorWidget.builder = (details) => Material(
+        color: const Color(0xFFF7F2EA),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: SingleChildScrollView(
+            child: Text(
+              'This page could not be drawn.\n\n${details.exception}',
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFF8C2F2F), height: 1.5),
+            ),
+          ),
+        ),
+      );
   try {
     await Db.upgrade();
-    // The theme he picked last time, before the first frame is drawn.
-    try {
-      T.use(paletteById(await Dao.setting('theme')));
-    } catch (_) {}
     await AppState.I.loadTerms();
-    // A copy of the bank on every open (at most twice a day), kept quietly on
-    // the device, so a lost file is never a lost bank.
-    if (!kIsWeb) {
-      try {
-        await backupIfDue();
-      } catch (_) {}
-    }
   } catch (_) {}
   runApp(const MedQApp());
+  // A copy of the database at most once a day, after the first frame: opening
+  // the app is never held up by a full export of every table and image.
+  if (!kIsWeb) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      startAutoBackup();
+    });
+  }
 }
 
 class MedQApp extends StatefulWidget {

@@ -33,8 +33,15 @@ class Reminders {
       requestBadgePermission: false,
       requestSoundPermission: false,
     );
-    await _plugin.initialize(const InitializationSettings(android: android, iOS: ios));
-    _ready = true;
+    try {
+      await _plugin.initialize(const InitializationSettings(android: android, iOS: ios));
+      _ready = true;
+    } catch (e) {
+      // A phone that refuses the notification plugin (some Huawei builds do)
+      // must never break a page: reminders simply stay in-app.
+      debugPrint('REMINDER PLUGIN FAILED: $e');
+      return;
+    }
   }
 
   /// Asks for the two permissions a reminder that lands on time needs: posting

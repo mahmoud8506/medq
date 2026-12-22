@@ -90,7 +90,11 @@ class _TermPageState extends State<TermPage> {
       loading = false;
     });
     // Every reminder is rebuilt from the schedule as it stands now.
-    await Reminders.resync(s, termName: AppState.I.currentTerm?.name);
+    try {
+      await Reminders.resync(s, termName: AppState.I.currentTerm?.name);
+    } catch (_) {
+      // Reminders are a bonus; a failure there never breaks the page.
+    }
   }
 
   DateTime? get _start => DateTime.tryParse(header['start_date'] ?? '');
@@ -793,7 +797,21 @@ class _TermPageState extends State<TermPage> {
   @override
   Widget build(BuildContext context) {
     final term = AppState.I.currentTerm;
-    if (loading) return const Center(child: CircularProgressIndicator());
+    if (loading) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.5)),
+              const SizedBox(height: 14),
+              Text('Loading the plan…', style: TextStyle(fontSize: 12.5, color: T.muted)),
+            ],
+          ),
+        ),
+      );
+    }
     if (term == null) {
       return Center(
         child: EmptyState(

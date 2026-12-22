@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -86,18 +87,67 @@ Future<BackupCopy?> backupNow({int keep = 12}) async {
   }
 }
 
-/// Called when the app opens: a copy every [every] at most, quietly, without
-/// asking and without opening anything.
-Future<void> backupIfDue({Duration every = const Duration(hours: 12)}) async {
+const _freqKey = 'backup_freq';
+const _timeKey = 'backup_time';
+
+/// Daily, weekly or monthly, and the time of day he chose in Settings.
+Future<String> backupFrequency() async => (await Dao.setting(_freqKey)) ?? 'daily';
+Future<String> backupTimeOfDay() async => (await Dao.setting(_timeKey)) ?? '21:00';
+
+/// When the next copy is due, from the last one and the chosen rhythm.
+Future<DateTime?> nextBackupDue() async {
+  if (kIsWeb) return null;
+  final freq = await backupFrequency();
+  final hhmm = await backupTimeOfDay();
+  final bits = hhmm.split(':');
+  final hour = int.tryParse(bits.first) ?? 21;
+  final minute = bits.length > 1 ? (int.tryParse(bits[1]) ?? 0) : 0;
+  final lastRaw = await Dao.setting(_lastRunKey);
+  final last = lastRaw == null ? null : DateTime.tryParse(lastRaw);
+  final now = DateTime.now();
+  if (last == null) return DateTime(now.year, now.month, now.day, hour, minute);
+  switch (freq) {
+    case 'weekly':
+      return DateTime(last.year, last.month, last.day + 7, hour, minute);
+    case 'monthly':
+      return DateTime(last.year, last.month + 1, last.day, hour, minute);
+    default:
+      return DateTime(last.year, last.month, last.day + 1, hour, minute);
+  }
+}
+
+/// Takes a copy when one is due: at the chosen time if the app is open then,
+/// or right after the first frame when the app is opened later than that.
+Future<void> backupIfDue() async {
   if (kIsWeb) return;
   try {
-    final last = await Dao.setting(_lastRunKey);
-    final at = last == null ? null : DateTime.tryParse(last);
-    if (at != null && DateTime.now().difference(at) < every) return;
+    final due = await nextBackupDue();
+    if (due == null || DateTime.now().isBefore(due)) return;
     await backupNow();
   } catch (e) {
     debugPrint('BACKUP CHECK FAILED: $e');
   }
+}
+
+Timer? _timer;
+
+/// Starts the schedule: one catch-up check now, then a timer for the next one.
+Future<void> startAutoBackup() async {
+  if (kIsWeb) return;
+  await backupIfDue();
+  await _arm();
+}
+
+Future<void> _arm() async {
+  _timer?.cancel();
+  final due = await nextBackupDue();
+  if (due == null) return;
+  var wait = due.difference(DateTime.now());
+  if (wait.isNegative) wait = Duration.zero;
+  _timer = Timer(wait, () async {
+    await backupNow();
+    await _arm();
+  });
 }
 
 /// One-tap restore: puts the rows of that copy back and reports how many.

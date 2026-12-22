@@ -15,7 +15,15 @@ Future<List<BackupCopy>> listBackups() async => const [];
 
 Future<BackupCopy?> backupNow({int keep = 12}) async => null;
 
-Future<void> backupIfDue({Duration every = const Duration(hours: 12)}) async {}
+Future<void> backupIfDue() async {}
+
+Future<DateTime?> nextBackupDue() async => null;
+
+Future<void> startAutoBackup() async {}
+
+Future<String> backupFrequency() async => 'daily';
+
+Future<String> backupTimeOfDay() async => '21:00';
 
 Future<int> restoreCopy(String path) async => 0;
 
