@@ -206,7 +206,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         const SizedBox(width: 10),
         Expanded(
           child: Text('${(bytes.length / 1024).round()} KB',
-              style: const TextStyle(fontSize: 11.5, color: T.muted)),
+              style: TextStyle(fontSize: 11.5, color: T.muted)),
         ),
         TextButton(onPressed: onPick, child: const Text('Replace')),
         TextButton(onPressed: onClear, child: const Text('Remove')),
@@ -513,7 +513,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                       }),
                       activeColor: T.indigo,
                     ),
-                    Text(i == 0 ? 'True' : 'False', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.inkSoft)),
+                    Text(i == 0 ? 'True' : 'False', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.inkSoft)),
                   ],
                 ),
               ),
@@ -612,7 +612,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(7)),
                       child: Text('${i + 1}',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigoDeep)),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -661,7 +661,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(7)),
                       child: Text('${i + 1}',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigoDeep)),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -738,7 +738,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                 children: [
                   Row(
                     children: [
-                      Text('${i + 1}.', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
+                      Text('${i + 1}.', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
@@ -760,7 +760,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                           subMarks.removeAt(i).dispose();
                           subAnswers.removeAt(i).dispose();
                         }),
-                        icon: const Icon(Icons.delete_outline, size: 16, color: T.muted),
+                        icon: Icon(Icons.delete_outline, size: 16, color: T.muted),
                       ),
                     ],
                   ),
@@ -912,7 +912,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
 
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+        child: Text(text, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
       );
 }
 

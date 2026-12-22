@@ -154,7 +154,7 @@ class _TermPageState extends State<TermPage> {
         label: const Text('Upload'),
       ),
       child: files.isEmpty
-          ? const Text('Attach the course specification and any term-level document here.',
+          ? Text('Attach the course specification and any term-level document here.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5))
           : Column(
               children: [
@@ -165,13 +165,13 @@ class _TermPageState extends State<TermPage> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Row(
                         children: [
-                          const Icon(Icons.description_outlined, size: 16, color: T.indigo),
+                          Icon(Icons.description_outlined, size: 16, color: T.indigo),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text('${f['filename'] ?? f['title']}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12.5, color: T.ink)),
+                                style: TextStyle(fontSize: 12.5, color: T.ink)),
                           ),
                           IconButton(
                             tooltip: 'Remove',
@@ -179,7 +179,7 @@ class _TermPageState extends State<TermPage> {
                               await Dao.deleteTermFile(f['id'] as int);
                               await _load();
                             },
-                            icon: const Icon(Icons.close, size: 15, color: T.muted),
+                            icon: Icon(Icons.close, size: 15, color: T.muted),
                             visualDensity: VisualDensity.compact,
                           ),
                         ],
@@ -214,8 +214,8 @@ class _TermPageState extends State<TermPage> {
       rows.add(Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(children: [
-          Expanded(child: Text(m.name, style: const TextStyle(fontSize: 12.5, color: T.ink))),
-          Text('$topics topics · $count questions', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+          Expanded(child: Text(m.name, style: TextStyle(fontSize: 12.5, color: T.ink))),
+          Text('$topics topics · $count questions', style: TextStyle(fontSize: 11.5, color: T.muted)),
         ]),
       ));
     }
@@ -232,7 +232,7 @@ class _TermPageState extends State<TermPage> {
         child: const Text('Exams'),
       ),
       child: blueprint.isEmpty
-          ? const Text(
+          ? Text(
               'No blueprint yet. Open an exam, press Fill from blueprint, and the counts you set are kept for this term.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             )
@@ -249,7 +249,7 @@ class _TermPageState extends State<TermPage> {
         title: 'Modules',
         subtitle: 'Modules and their topics',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('No modules in this term yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+          Text('No modules in this term yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
           const SizedBox(height: 8),
           OutlinedButton(onPressed: () => AppState.I.go(1), child: const Text('Modules')),
         ]),
@@ -266,24 +266,24 @@ class _TermPageState extends State<TermPage> {
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(left: 6, bottom: 8),
-                title: Text(m.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                title: Text(m.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
                 subtitle: Text('${m.code} · ${m.topicCount} topics · ${m.questionCount} questions',
-                    style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                    style: TextStyle(fontSize: 11.5, color: T.muted)),
                 children: [
                   for (final t in topicsByModule[m.id] ?? const <Topic>[])
                     ListTile(
                       dense: true,
                       contentPadding: const EdgeInsets.only(left: 8, right: 4),
-                      title: Text(t.name, style: const TextStyle(fontSize: 12.5, color: T.inkSoft)),
-                      subtitle: Text('${t.questionCount} questions', style: const TextStyle(fontSize: 11, color: T.muted)),
-                      trailing: const Icon(Icons.chevron_right, size: 16, color: T.faint),
+                      title: Text(t.name, style: TextStyle(fontSize: 12.5, color: T.inkSoft)),
+                      subtitle: Text('${t.questionCount} questions', style: TextStyle(fontSize: 11, color: T.muted)),
+                      trailing: Icon(Icons.chevron_right, size: 16, color: T.faint),
                       onTap: () {
                         AppState.I.closeTermPage();
                         AppState.I.openTopic(t.id);
                       },
                     ),
                   if ((topicsByModule[m.id] ?? const <Topic>[]).isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(left: 8, bottom: 4),
                       child: Align(
                         alignment: Alignment.centerLeft,
@@ -314,7 +314,7 @@ class _TermPageState extends State<TermPage> {
               mock
                   ? 'No mock exam yet. Mark an exam as a mock in the exam editor, or add a mock exam day in the study plan.'
                   : 'No exam yet. Build one in Exams, or add an exam day in the study plan.',
-              style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+              style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,8 +325,8 @@ class _TermPageState extends State<TermPage> {
                     child: Row(children: [
                       Icon(e.isMock ? Icons.science_outlined : Icons.event_outlined, size: 15, color: e.isMock ? T.amber : T.indigo),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(e.title, style: const TextStyle(fontSize: 12.5, color: T.ink))),
-                      Text(e.day == null ? 'Day' : 'Day · ${_d(e.day!)}', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                      Expanded(child: Text(e.title, style: TextStyle(fontSize: 12.5, color: T.ink))),
+                      Text(e.day == null ? 'Day' : 'Day · ${_d(e.day!)}', style: TextStyle(fontSize: 11.5, color: T.muted)),
                     ]),
                   ),
                 for (final e in list)
@@ -342,9 +342,9 @@ class _TermPageState extends State<TermPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text('${e.title} · Form ${e.form}',
-                              style: const TextStyle(fontSize: 12.5, color: T.indigo)),
+                              style: TextStyle(fontSize: 12.5, color: T.indigo)),
                         ),
-                        Text('${e.questionCount} questions · open', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                        Text('${e.questionCount} questions · open', style: TextStyle(fontSize: 11.5, color: T.muted)),
                       ]),
                     ),
                   ),
@@ -410,7 +410,7 @@ class _TermPageState extends State<TermPage> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      const Text('Day', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                      Text('Day', style: TextStyle(fontSize: 12.5, color: T.muted)),
                       const SizedBox(width: 10),
                       OutlinedButton.icon(
                         onPressed: () async {
@@ -529,7 +529,7 @@ class _TermPageState extends State<TermPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Set the term start date in Term settings, and the schedule appears here week by week.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             ),
@@ -584,25 +584,25 @@ class _TermPageState extends State<TermPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (inWeek.isEmpty && exams.isEmpty)
-                const Text('Nothing planned', style: TextStyle(fontSize: 12, color: T.faint)),
+                Text('Nothing planned', style: TextStyle(fontSize: 12, color: T.faint)),
               for (final s in inWeek)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(
                     children: [
-                      const Icon(Icons.schedule, size: 14, color: T.indigo),
+                      Icon(Icons.schedule, size: 14, color: T.indigo),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           '${_dayNames[_sessionDate(s, weekStart).weekday - 1].substring(0, 3)} ${_d(_sessionDate(s, weekStart))} · ${s.start}-${s.end} · ${s.topic}${(s.place ?? '').isEmpty ? '' : ' · ${s.place}'}',
-                          style: const TextStyle(fontSize: 12.5, color: T.ink),
+                          style: TextStyle(fontSize: 12.5, color: T.ink),
                         ),
                       ),
                       if (s.date != null)
                         IconButton(
                           tooltip: 'Remove',
                           onPressed: () => _deleteSession(s),
-                          icon: const Icon(Icons.close, size: 14, color: T.faint),
+                          icon: Icon(Icons.close, size: 14, color: T.faint),
                           visualDensity: VisualDensity.compact,
                         ),
                     ],
@@ -618,7 +618,7 @@ class _TermPageState extends State<TermPage> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text('${e.isMock ? 'Mock exam' : 'Exam'} · ${e.title}',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
                       ),
                     ],
                   ),
@@ -749,7 +749,7 @@ class _TermPageState extends State<TermPage> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      const Text('Term starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                      Text('Term starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
                       const SizedBox(width: 10),
                       OutlinedButton.icon(
                         onPressed: () async {

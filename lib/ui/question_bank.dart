@@ -86,7 +86,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
+            Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
             const SizedBox(height: 12),
             ...children,
           ],
@@ -113,7 +113,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               child: Text(label,
                   style: TextStyle(fontSize: 13, color: active ? T.indigo : T.inkSoft, fontWeight: active ? FontWeight.w600 : FontWeight.w500)),
             ),
-            if (active) const Icon(Icons.check, size: 16, color: T.indigo),
+            if (active) Icon(Icons.check, size: 16, color: T.indigo),
           ],
         ),
       ),
@@ -357,7 +357,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
       child: Row(
         children: [
-          Text('${selected.length} selected', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
+          Text('${selected.length} selected', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
           const SizedBox(width: 12),
           TextButton(onPressed: () => _changeModule(), child: const Text('Change module')),
           TextButton(onPressed: () => _changeModule(copy: true), child: const Text('Copy to topic')),
@@ -368,7 +368,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               AppState.I.refresh();
               await _load();
             }),
-            child: const Text('Delete', style: TextStyle(color: T.red)),
+            child: Text('Delete', style: TextStyle(color: T.red)),
           ),
           const Spacer(),
           TextButton(onPressed: () => setState(() => selected.clear()), child: const Text('Clear selection')),
@@ -387,7 +387,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             style: TextStyle(fontSize: 13)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: T.red))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Delete', style: TextStyle(color: T.red))),
         ],
       ),
     );
@@ -461,7 +461,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   }
 
   Widget _headerRow() {
-    const style = TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.muted, letterSpacing: 0.4);
+    final style = TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.muted, letterSpacing: 0.4);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       child: Row(
@@ -478,12 +478,12 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               },
             ),
           ),
-          const SizedBox(width: 78, child: Text('CODE', style: style)),
-          const Expanded(flex: 5, child: Text('QUESTION', style: style)),
-          const Expanded(flex: 2, child: Text('MODULE', style: style)),
-          const SizedBox(width: 96, child: Text('TYPE', style: style)),
-          const SizedBox(width: 80, child: Text('LEVEL', style: style)),
-          const SizedBox(width: 54, child: Text('USED', style: style)),
+          SizedBox(width: 78, child: Text('CODE', style: style)),
+          Expanded(flex: 5, child: Text('QUESTION', style: style)),
+          Expanded(flex: 2, child: Text('MODULE', style: style)),
+          SizedBox(width: 96, child: Text('TYPE', style: style)),
+          SizedBox(width: 80, child: Text('LEVEL', style: style)),
+          SizedBox(width: 54, child: Text('USED', style: style)),
           const SizedBox(width: 34),
         ],
       ),
@@ -496,7 +496,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       onTap: () => AppState.I.openQuestion(q.id),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
         child: Row(
           children: [
             SizedBox(
@@ -514,29 +514,29 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             ),
             SizedBox(
               width: 78,
-              child: Text(q.code ?? '—', style: const TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+              child: Text(q.code ?? '—', style: TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
             ),
             Expanded(
               flex: 5,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(questionSnippet(q), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.8, color: T.ink, height: 1.35)),
+                  Text(questionSnippet(q), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.8, color: T.ink, height: 1.35)),
                   const SizedBox(height: 3),
                   Row(
                     children: [
                       if (!q.hasExplanation)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(right: 6),
                           child: Pill('No explanation', color: T.amber, bg: T.amberSoft, small: true),
                         ),
                       if (q.textAr != null && q.textAr!.isNotEmpty)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(right: 6),
                           child: Pill('AR', color: T.teal, bg: T.tealSoft, small: true),
                         ),
                       Text('${q.marks.toStringAsFixed(q.marks % 1 == 0 ? 0 : 1)} mark${q.marks == 1 ? '' : 's'}',
-                          style: const TextStyle(fontSize: 10.5, color: T.faint)),
+                          style: TextStyle(fontSize: 10.5, color: T.faint)),
                     ],
                   ),
                 ],
@@ -544,7 +544,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             ),
             Expanded(
               flex: 2,
-              child: Text(q.moduleCode ?? '—', style: const TextStyle(fontSize: 11.5, color: T.muted, fontWeight: FontWeight.w600)),
+              child: Text(q.moduleCode ?? '—', style: TextStyle(fontSize: 11.5, color: T.muted, fontWeight: FontWeight.w600)),
             ),
             SizedBox(width: 96, child: Align(alignment: Alignment.centerLeft, child: Pill.type(q.type))),
             SizedBox(width: 80, child: DiffDot(q.difficulty)),
@@ -561,12 +561,12 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                   IconButton(
                     tooltip: 'Delete question',
                     onPressed: () => _deleteOne(q),
-                    icon: const Icon(Icons.delete_outline, size: 17, color: T.faint),
+                    icon: Icon(Icons.delete_outline, size: 17, color: T.faint),
                     visualDensity: VisualDensity.compact,
                   ),
                   IconButton(
                     onPressed: () => AppState.I.openQuestion(q.id),
-                    icon: const Icon(Icons.chevron_right, size: 17, color: T.faint),
+                    icon: Icon(Icons.chevron_right, size: 17, color: T.faint),
                     visualDensity: VisualDensity.compact,
                   ),
                 ],
@@ -595,12 +595,12 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             children: [
               Pill.type(q.type),
               const SizedBox(width: 8),
-              if (q.code != null) Text(q.code!, style: const TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+              if (q.code != null) Text(q.code!, style: TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
               const Spacer(),
               IconButton(
                 tooltip: 'Delete question',
                 onPressed: () => _deleteOne(q),
-                icon: const Icon(Icons.delete_outline, size: 18, color: T.faint),
+                icon: Icon(Icons.delete_outline, size: 18, color: T.faint),
                 visualDensity: VisualDensity.compact,
               ),
               Checkbox(
@@ -618,16 +618,16 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
           const SizedBox(height: 6),
           InkWell(
             onTap: () => AppState.I.openQuestion(q.id),
-            child: Text(questionSnippet(q), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
+            child: Text(questionSnippet(q), maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
           ),
           const SizedBox(height: 8),
           Row(
             children: [
               DiffDot(q.difficulty),
               const SizedBox(width: 10),
-              Text(q.usedCount == 0 ? 'Never used' : 'Used ${q.usedCount}x', style: const TextStyle(fontSize: 11, color: T.faint)),
+              Text(q.usedCount == 0 ? 'Never used' : 'Used ${q.usedCount}x', style: TextStyle(fontSize: 11, color: T.faint)),
               const Spacer(),
-              if (!q.hasExplanation) const Pill('No explanation', color: T.amber, bg: T.amberSoft, small: true),
+              if (!q.hasExplanation) Pill('No explanation', color: T.amber, bg: T.amberSoft, small: true),
             ],
           ),
         ],

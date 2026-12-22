@@ -101,7 +101,7 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'MedQ keeps its own copies of the whole bank on this device: one when the app opens, at most twice a day, '
           'and the newest twelve are kept. Restoring one is a single tap, and the state it replaces is saved first.',
           style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
@@ -121,7 +121,7 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
             child: Container(
               padding: const EdgeInsets.all(11),
               decoration: BoxDecoration(color: T.greenSoft, borderRadius: BorderRadius.circular(10)),
-              child: Text(message!, style: const TextStyle(fontSize: 12, color: T.green)),
+              child: Text(message!, style: TextStyle(fontSize: 12, color: T.green)),
             ),
           ),
         const SizedBox(height: 14),
@@ -131,22 +131,22 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
             child: Center(child: CircularProgressIndicator()),
           )
         else if (list.isEmpty)
-          const Text('No copies yet.', style: TextStyle(fontSize: 12.5, color: T.muted))
+          Text('No copies yet.', style: TextStyle(fontSize: 12.5, color: T.muted))
         else
           for (final c in list)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              decoration: const BoxDecoration(border: Border(top: BorderSide(color: T.borderSoft))),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: T.borderSoft))),
               child: Row(
                 children: [
-                  const Icon(Icons.history, size: 16, color: T.faint),
+                  Icon(Icons.history, size: 16, color: T.faint),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_when(c.at), style: const TextStyle(fontSize: 12.5, color: T.ink)),
-                        Text(c.sizeLabel, style: const TextStyle(fontSize: 11, color: T.muted)),
+                        Text(_when(c.at), style: TextStyle(fontSize: 12.5, color: T.ink)),
+                        Text(c.sizeLabel, style: TextStyle(fontSize: 11, color: T.muted)),
                       ],
                     ),
                   ),

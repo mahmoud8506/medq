@@ -149,7 +149,7 @@ class _BackupButtonsState extends State<BackupButtons> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'A backup holds every module, question, exam, account and result in one file. Keep it on a flash drive or send it to your new machine, then restore it there.',
           style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
         ),
@@ -175,7 +175,7 @@ class _BackupButtonsState extends State<BackupButtons> {
             child: Container(
               padding: const EdgeInsets.all(11),
               decoration: BoxDecoration(color: T.greenSoft, borderRadius: BorderRadius.circular(10)),
-              child: Text(message!, style: const TextStyle(fontSize: 12, color: T.green)),
+              child: Text(message!, style: TextStyle(fontSize: 12, color: T.green)),
             ),
           ),
       ],

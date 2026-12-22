@@ -89,7 +89,7 @@ class _GroupsPageState extends State<GroupsPage> {
                       }
                     }),
                   ),
-                if (users.isEmpty) const Text('No accounts yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                if (users.isEmpty) Text('No accounts yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
               ],
             ),
           ),
@@ -146,15 +146,15 @@ class _GroupsPageState extends State<GroupsPage> {
                                   width: 30,
                                   height: 30,
                                   decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(8)),
-                                  child: const Icon(Icons.groups_outlined, size: 16, color: T.indigo),
+                                  child: Icon(Icons.groups_outlined, size: 16, color: T.indigo),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(g['name'] as String, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
-                                      Text('${g['member_count']} accounts', style: const TextStyle(fontSize: 10.5, color: T.muted)),
+                                      Text(g['name'] as String, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                                      Text('${g['member_count']} accounts', style: TextStyle(fontSize: 10.5, color: T.muted)),
                                     ],
                                   ),
                                 ),
@@ -164,7 +164,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                     await Dao.deleteGroup((g['id'] as num).toInt());
                                     _load();
                                   },
-                                  icon: const Icon(Icons.delete_outline, size: 17, color: T.muted),
+                                  icon: Icon(Icons.delete_outline, size: 17, color: T.muted),
                                 ),
                               ],
                             ),
@@ -325,19 +325,19 @@ class _AssignmentsCardState extends State<AssignmentsCard> {
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
-                        const Icon(Icons.send_outlined, size: 15, color: T.faint),
+                        Icon(Icons.send_outlined, size: 15, color: T.faint),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text((a['exam_title'] ?? 'Exam') as String,
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
                               Text(
                                 '${a['group_name'] != null ? 'Group: ${a['group_name']}' : 'Account: ${a['username']}'}'
                                 ' · ${a['attempts_allowed']} attempt(s)'
                                 '${a['deadline'] != null ? ' · due ${(a['deadline'] as String).substring(0, 10)}' : ''}',
-                                style: const TextStyle(fontSize: 10.5, color: T.muted),
+                                style: TextStyle(fontSize: 10.5, color: T.muted),
                               ),
                             ],
                           ),
@@ -347,7 +347,7 @@ class _AssignmentsCardState extends State<AssignmentsCard> {
                             await Dao.deleteAssignment((a['id'] as num).toInt());
                             _load();
                           },
-                          icon: const Icon(Icons.delete_outline, size: 16, color: T.muted),
+                          icon: Icon(Icons.delete_outline, size: 16, color: T.muted),
                         ),
                       ],
                     ),

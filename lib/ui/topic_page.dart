@@ -279,7 +279,7 @@ class _TopicPageState extends State<TopicPage> {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
                       'No files or links in this topic yet. Add the lecture slides, a PDF or a reference link.',
-                      style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+                      style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
                     ),
                   )
                 : LayoutBuilder(builder: (context, c) {
@@ -336,13 +336,13 @@ class _TopicPageState extends State<TopicPage> {
                 mat.filename ?? mat.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5, color: T.ink),
+                style: TextStyle(fontSize: 12.5, color: T.ink),
               ),
             ),
             const SizedBox(width: 8),
-            Text(materialSizeLabel(mat), style: const TextStyle(fontSize: 11, color: T.muted)),
+            Text(materialSizeLabel(mat), style: TextStyle(fontSize: 11, color: T.muted)),
             const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, size: 16, color: T.faint),
+            Icon(Icons.chevron_right, size: 16, color: T.faint),
           ],
         ),
       ),
@@ -354,7 +354,7 @@ class _TopicPageState extends State<TopicPage> {
     return AppCard(
       title: 'Questions',
       subtitle: 'Every question filed under this topic',
-      trailing: Text('${questions.length}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.muted)),
+      trailing: Text('${questions.length}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.muted)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -369,7 +369,7 @@ class _TopicPageState extends State<TopicPage> {
           ),
           const SizedBox(height: 6),
           if (shown.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 18),
               child: Text('No questions in this topic yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
             )
@@ -386,7 +386,7 @@ class _TopicPageState extends State<TopicPage> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFFDCCDB4)),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(Icons.add, size: 15, color: T.indigo),
                   SizedBox(width: 7),
@@ -435,7 +435,7 @@ class _TopicPageState extends State<TopicPage> {
       onTap: () => AppState.I.openQuestion(q.id),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -454,12 +454,12 @@ class _TopicPageState extends State<TopicPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(questionSnippet(q),
-                      maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
                   const SizedBox(height: 4),
                   Row(
                     children: [
                       if (!q.hasExplanation)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(right: 6),
                           child: Pill('No explanation', color: T.amber, bg: T.amberSoft, small: true),
                         ),
@@ -471,14 +471,14 @@ class _TopicPageState extends State<TopicPage> {
                           if ((stats[q.id]?.first ?? 0) > 0)
                             'answered ${stats[q.id]!.first} · ${((stats[q.id]!.last / stats[q.id]!.first) * 100).round()}% correct',
                         ].join(' · '),
-                        style: const TextStyle(fontSize: 10.5, color: T.faint),
+                        style: TextStyle(fontSize: 10.5, color: T.faint),
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, size: 16, color: T.faint),
+            Icon(Icons.chevron_right, size: 16, color: T.faint),
           ],
         ),
       ),
@@ -511,8 +511,8 @@ class _TopicPageState extends State<TopicPage> {
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5, color: T.muted))),
-          Text(value, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
+          Expanded(child: Text(label, style: TextStyle(fontSize: 12.5, color: T.muted))),
+          Text(value, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
         ],
       ),
     );

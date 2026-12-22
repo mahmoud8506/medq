@@ -156,7 +156,7 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
             child: loading
                 ? const Padding(padding: EdgeInsets.symmetric(vertical: 30), child: Center(child: CircularProgressIndicator()))
                 : objectives.isEmpty
-                    ? const Text(
+                    ? Text(
                         'No objectives yet. Add the ones from the course specification, then link each question to one in the question editor.',
                         style: TextStyle(fontSize: 13, color: T.muted, height: 1.55),
                       )
@@ -178,7 +178,7 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
     final color = count == 0 ? T.red : (count < 3 ? T.amber : T.green);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 11),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -192,19 +192,19 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(6)),
-                        child: Text(code, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.indigo)),
+                        child: Text(code, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.indigo)),
                       ),
                       const SizedBox(width: 8),
                     ],
                     Expanded(
                       child: Text('${o['text']}',
-                          style: const TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
+                          style: TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(_moduleName(o['module_id'] as int?),
-                    style: const TextStyle(fontSize: 11, color: T.muted)),
+                    style: TextStyle(fontSize: 11, color: T.muted)),
                 const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -223,7 +223,7 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text('$count', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
-              const Text('questions', style: TextStyle(fontSize: 10, color: T.muted)),
+              Text('questions', style: TextStyle(fontSize: 10, color: T.muted)),
             ],
           ),
           PopupMenuButton<String>(

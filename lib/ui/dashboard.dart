@@ -172,13 +172,13 @@ class _DashboardPageState extends State<DashboardPage> {
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: const BoxDecoration(color: T.indigo, shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: T.indigo, shape: BoxShape.circle),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(m.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                          child: Text(m.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
                         ),
-                        Text('${m.questionCount} q', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                        Text('${m.questionCount} q', style: TextStyle(fontSize: 11.5, color: T.muted)),
                         const SizedBox(width: 10),
                         SizedBox(
                           width: 40,
@@ -220,10 +220,10 @@ class _DashboardPageState extends State<DashboardPage> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(labels[t]!, style: const TextStyle(fontSize: 12.5, color: T.inkSoft, fontWeight: FontWeight.w500))),
-                      Text('${s.byType[t] ?? 0}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
+                      Expanded(child: Text(labels[t]!, style: TextStyle(fontSize: 12.5, color: T.inkSoft, fontWeight: FontWeight.w500))),
+                      Text('${s.byType[t] ?? 0}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
                       const SizedBox(width: 6),
-                      Text('${(((s.byType[t] ?? 0) / total) * 100).round()}%', style: const TextStyle(fontSize: 11, color: T.faint)),
+                      Text('${(((s.byType[t] ?? 0) / total) * 100).round()}%', style: TextStyle(fontSize: 11, color: T.faint)),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -234,7 +234,7 @@ class _DashboardPageState extends State<DashboardPage> {
           const Divider(height: 18),
           Row(
             children: [
-              const Text('Difficulty', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.muted)),
+              Text('Difficulty', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.muted)),
               const Spacer(),
               for (final d in ['easy', 'medium', 'hard'])
                 Padding(
@@ -250,7 +250,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Text('${s.byDifficulty[d] ?? 0}', style: const TextStyle(fontSize: 11.5, color: T.inkSoft, fontWeight: FontWeight.w600)),
+                      Text('${s.byDifficulty[d] ?? 0}', style: TextStyle(fontSize: 11.5, color: T.inkSoft, fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),
@@ -296,17 +296,17 @@ class _DashboardPageState extends State<DashboardPage> {
                                   questionSnippet(q),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.4),
+                                  style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.4),
                                 ),
                                 const SizedBox(height: 4),
                                 Row(
                                   children: [
                                     if (q.code != null)
-                                      Text(q.code!, style: const TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+                                      Text(q.code!, style: TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
                                     const SizedBox(width: 8),
                                     Text(
                                       !q.hasExplanation ? 'No explanation' : 'No topic',
-                                      style: const TextStyle(fontSize: 10.5, color: T.amber, fontWeight: FontWeight.w600),
+                                      style: TextStyle(fontSize: 10.5, color: T.amber, fontWeight: FontWeight.w600),
                                     ),
                                   ],
                                 ),
@@ -314,7 +314,7 @@ class _DashboardPageState extends State<DashboardPage> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const Icon(Icons.chevron_right, size: 18, color: T.faint),
+                          Icon(Icons.chevron_right, size: 18, color: T.faint),
                         ],
                       ),
                     ),

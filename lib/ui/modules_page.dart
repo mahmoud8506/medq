@@ -136,16 +136,16 @@ class _ModulesPageState extends State<ModulesPage> {
                   child: Text(m.code, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color, letterSpacing: 0.3)),
                 ),
                 const Spacer(),
-                Text('${m.questionCount} questions', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                Text('${m.questionCount} questions', style: TextStyle(fontSize: 11.5, color: T.muted)),
                 const SizedBox(width: 6),
-                const Icon(Icons.chevron_right, size: 18, color: T.faint),
+                Icon(Icons.chevron_right, size: 18, color: T.faint),
               ],
             ),
             const SizedBox(height: 10),
-            Text(m.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.2)),
+            Text(m.name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.2)),
             if ((m.description ?? '').isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(m.description!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.45)),
+              Text(m.description!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45)),
             ],
             const SizedBox(height: 14),
             Row(
@@ -174,7 +174,7 @@ class _ModulesPageState extends State<ModulesPage> {
       children: [
         Icon(icon, size: 13, color: T.faint),
         const SizedBox(width: 4),
-        Text(text, style: const TextStyle(fontSize: 11.5, color: T.muted)),
+        Text(text, style: TextStyle(fontSize: 11.5, color: T.muted)),
       ],
     );
   }

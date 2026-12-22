@@ -171,7 +171,7 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'The sheet needs a name column and one column per question, headed 1, 2, 3 ... or Q1, Q2 ... '
                   'Each cell holds the letters the student chose: A, or A,C for a multiple-response question.',
                   style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.55),
@@ -206,7 +206,7 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
                     child: Container(
                       padding: const EdgeInsets.all(11),
                       decoration: BoxDecoration(color: T.greenSoft, borderRadius: BorderRadius.circular(10)),
-                      child: Text(message!, style: const TextStyle(fontSize: 12, color: T.green)),
+                      child: Text(message!, style: TextStyle(fontSize: 12, color: T.green)),
                     ),
                   ),
               ],
@@ -216,7 +216,7 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
           if (loading)
             const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator()))
           else if (result == null)
-            const AppCard(
+            AppCard(
               title: 'Nothing marked yet',
               child: Text('Choose the answers file and the marks appear here, question by question.',
                   style: TextStyle(fontSize: 13, color: T.muted, height: 1.5)),
@@ -259,9 +259,9 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(t.$1, style: const TextStyle(fontSize: 11, color: T.muted)),
+                    Text(t.$1, style: TextStyle(fontSize: 11, color: T.muted)),
                     const SizedBox(height: 4),
-                    Text(t.$2, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
+                    Text(t.$2, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
                   ],
                 ),
               ),
@@ -281,14 +281,14 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
           for (final s in sorted.take(40))
             Container(
               padding: const EdgeInsets.symmetric(vertical: 9),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(s.name, style: const TextStyle(fontSize: 12.8, color: T.ink)),
+                    child: Text(s.name, style: TextStyle(fontSize: 12.8, color: T.ink)),
                   ),
                   Text('${s.score.toStringAsFixed(s.score % 1 == 0 ? 0 : 1)} / ${s.total.toStringAsFixed(0)}',
-                      style: const TextStyle(fontSize: 12, color: T.inkSoft)),
+                      style: TextStyle(fontSize: 12, color: T.inkSoft)),
                   const SizedBox(width: 10),
                   Container(
                     width: 54,
@@ -311,7 +311,7 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text('Showing the first 40; the export has all ${r.students.length}.',
-                  style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                  style: TextStyle(fontSize: 11.5, color: T.muted)),
             ),
         ],
       ),
@@ -327,7 +327,7 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
           for (final item in r.items)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -339,7 +339,7 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
                         padding: const EdgeInsets.symmetric(vertical: 3),
                         decoration: BoxDecoration(color: const Color(0xFFF3E7D3), borderRadius: BorderRadius.circular(7)),
                         child: Text('${item.number}',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.indigo)),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.indigo)),
                       ),
                       const SizedBox(width: 9),
                       Expanded(
@@ -347,11 +347,11 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
                           item.text,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12.5, color: T.ink, height: 1.4),
+                          style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.4),
                         ),
                       ),
                       Text('${(item.facility * 100).round()}%',
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.inkSoft)),
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.inkSoft)),
                     ],
                   ),
                   const SizedBox(height: 5),
@@ -360,9 +360,9 @@ class _ItemAnalysisPageState extends State<ItemAnalysisPage> {
                     runSpacing: 4,
                     children: [
                       Text('Key: ${item.key.isEmpty ? '-' : item.key.join(', ')}',
-                          style: const TextStyle(fontSize: 11, color: T.muted)),
+                          style: TextStyle(fontSize: 11, color: T.muted)),
                       Text('correct ${item.correct} of ${item.answered}',
-                          style: const TextStyle(fontSize: 11, color: T.muted)),
+                          style: TextStyle(fontSize: 11, color: T.muted)),
                       Text('discrimination ${item.discrimination.toStringAsFixed(2)}',
                           style: TextStyle(
                               fontSize: 11,

@@ -178,7 +178,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Set how many questions each topic gives to the exam. Saved with the term, and the exam can be filled from it in one click.',
                   style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
                 ),
@@ -190,7 +190,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                       children: [
                         Expanded(child: Text('${r['label']}', style: const TextStyle(fontSize: 12.5))),
                         Text('${r['available']} in bank',
-                            style: const TextStyle(fontSize: 10.5, color: T.faint)),
+                            style: TextStyle(fontSize: 10.5, color: T.faint)),
                         const SizedBox(width: 10),
                         SizedBox(
                           width: 64,
@@ -344,7 +344,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
               child: Container(
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(color: T.greenSoft, borderRadius: BorderRadius.circular(10)),
-                child: Text(message!, style: const TextStyle(fontSize: 12, color: T.green)),
+                child: Text(message!, style: TextStyle(fontSize: 12, color: T.green)),
               ),
             ),
           AppCard(
@@ -464,7 +464,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                       if (forms.length > 1)
                         TextButton(
                           onPressed: _deleteForm,
-                          child: const Text('Delete form', style: TextStyle(color: T.red)),
+                          child: Text('Delete form', style: TextStyle(color: T.red)),
                         ),
                     ],
                   ],
@@ -472,7 +472,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                 const SizedBox(height: 6),
                 Text(
                   'Questions below belong to ${forms.isEmpty ? 'this form' : forms.firstWhere((f) => f['id'] == formId, orElse: () => forms.first)['name']}.',
-                  style: const TextStyle(fontSize: 12, color: T.muted),
+                  style: TextStyle(fontSize: 12, color: T.muted),
                 ),
                 const SizedBox(height: 6),
                 Wrap(
@@ -637,11 +637,11 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: Text(q.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: T.ink)),
+                                    child: Text(q.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: T.ink)),
                                   ),
                                   Pill.type(q.type),
                                   const SizedBox(width: 8),
-                                  const Icon(Icons.add, size: 16, color: T.indigo),
+                                  Icon(Icons.add, size: 16, color: T.indigo),
                                 ],
                               ),
                             ),
@@ -669,10 +669,10 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Row(
                             children: [
-                              SizedBox(width: 26, child: Text('${i + 1}', style: const TextStyle(fontSize: 11.5, color: T.faint))),
+                              SizedBox(width: 26, child: Text('${i + 1}', style: TextStyle(fontSize: 11.5, color: T.faint))),
                               Expanded(
                                 child: Text(chosen[i].text,
-                                    maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: T.ink, height: 1.4)),
+                                    maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.4)),
                               ),
                               const SizedBox(width: 8),
                               Pill.type(chosen[i].type),
@@ -711,7 +711,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                               IconButton(
                                 tooltip: 'Remove',
                                 onPressed: () => setState(() => chosen.removeAt(i)),
-                                icon: const Icon(Icons.close, size: 16, color: T.muted),
+                                icon: Icon(Icons.close, size: 16, color: T.muted),
                               ),
                             ],
                           ),

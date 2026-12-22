@@ -160,7 +160,7 @@ class _AppShellState extends State<AppShell> {
     };
     return Container(
       width: 236,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [T.sidebarTop, T.sidebarBottom]),
       ),
       child: Column(
@@ -255,7 +255,7 @@ class _AppShellState extends State<AppShell> {
               onSelected: (v) async {
                 if (v == 'out') await AppState.I.signOut();
               },
-              itemBuilder: (ctx) => const [
+              itemBuilder: (ctx) => [
                 PopupMenuItem(
                   value: 'out',
                   child: Row(
@@ -384,7 +384,7 @@ class _AppShellState extends State<AppShell> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.calendar_month_outlined, size: 15, color: T.indigoDeep),
+            Icon(Icons.calendar_month_outlined, size: 15, color: T.indigoDeep),
             const SizedBox(width: 6),
             Flexible(
               child: Text(current?.name ?? 'All terms',
@@ -392,7 +392,7 @@ class _AppShellState extends State<AppShell> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: compact ? 11.5 : 12, fontWeight: FontWeight.w600, color: T.inkSoft)),
             ),
-            const Icon(Icons.expand_more, size: 15, color: T.faint),
+            Icon(Icons.expand_more, size: 15, color: T.faint),
           ],
         ),
       ),
@@ -444,7 +444,7 @@ class _AppShellState extends State<AppShell> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Text('Term starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                    Text('Term starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
                     const SizedBox(width: 10),
                     StatefulBuilder(
                       builder: (ctx2, setLocal) => OutlinedButton.icon(
@@ -519,24 +519,24 @@ class _AppShellState extends State<AppShell> {
     return Container(
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: T.border))),
+      decoration: BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: T.border))),
       child: Row(
         children: [
           if (crumbs.length > 1) ...[
             InkWell(
               onTap: s.closeEditor,
-              child: Text(crumbs.first, style: const TextStyle(fontSize: 12.5, color: T.muted)),
+              child: Text(crumbs.first, style: TextStyle(fontSize: 12.5, color: T.muted)),
             ),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Text('/', style: TextStyle(fontSize: 12.5, color: T.faint))),
-            Text(crumbs.last, style: const TextStyle(fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
+            Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Text('/', style: TextStyle(fontSize: 12.5, color: T.faint))),
+            Text(crumbs.last, style: TextStyle(fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
           ] else
-            Text(crumbs.first, style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
+            Text(crumbs.first, style: TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
           const Spacer(),
           _termSwitcher(s),
           IconButton(
             tooltip: 'New term',
             onPressed: _newTermDialog,
-            icon: const Icon(Icons.add, size: 18, color: T.indigo),
+            icon: Icon(Icons.add, size: 18, color: T.indigo),
             visualDensity: VisualDensity.compact,
           ),
           const SizedBox(width: 8),
@@ -550,7 +550,7 @@ class _AppShellState extends State<AppShell> {
               style: const TextStyle(fontSize: 12.5),
               decoration: InputDecoration(
                 hintText: 'Search modules, questions, exams...',
-                prefixIcon: const Icon(Icons.search, size: 16, color: T.faint),
+                prefixIcon: Icon(Icons.search, size: 16, color: T.faint),
                 prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                 contentPadding: const EdgeInsets.symmetric(vertical: 9),
                 fillColor: const Color(0xFFF7F1E6),
@@ -559,7 +559,7 @@ class _AppShellState extends State<AppShell> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5), border: Border.all(color: T.border)),
-                  child: const Text('⌘K', style: TextStyle(fontSize: 9.5, color: T.faint, fontWeight: FontWeight.w600)),
+                  child: Text('⌘K', style: TextStyle(fontSize: 9.5, color: T.faint, fontWeight: FontWeight.w600)),
                 ),
                 suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 30),
               ),
@@ -606,7 +606,7 @@ class _AppShellState extends State<AppShell> {
         children: [
           if (editing)
             IconButton(
-              icon: const Icon(Icons.arrow_back, size: 20, color: T.ink),
+              icon: Icon(Icons.arrow_back, size: 20, color: T.ink),
               onPressed: s.closeEditor,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
@@ -627,7 +627,7 @@ class _AppShellState extends State<AppShell> {
               _barTitle(s),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink),
             ),
           ),
         ],
@@ -637,7 +637,7 @@ class _AppShellState extends State<AppShell> {
           padding: const EdgeInsets.only(right: 6),
           child: _termSwitcher(s, compact: true),
         ),
-        IconButton(icon: const Icon(Icons.search, size: 20, color: T.muted), onPressed: () => s.go(2)),
+        IconButton(icon: Icon(Icons.search, size: 20, color: T.muted), onPressed: () => s.go(2)),
         Padding(
           padding: const EdgeInsets.only(right: 12),
           child: PopupMenuButton<String>(
@@ -661,7 +661,7 @@ class _AppShellState extends State<AppShell> {
           ),
         ),
       ],
-      bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: T.border)),
+      bottom: PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: T.border)),
     );
   }
 
@@ -676,7 +676,7 @@ class _AppShellState extends State<AppShell> {
       (Icons.more_horiz_rounded, 'More', 11),
     ];
     return Container(
-      decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: T.border))),
+      decoration: BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: T.border))),
       child: SafeArea(
         top: false,
         child: SizedBox(

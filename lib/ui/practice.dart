@@ -180,12 +180,12 @@ class _PracticePageState extends State<PracticePage> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.account_tree_outlined, size: 16, color: T.indigo),
+                  Icon(Icons.account_tree_outlined, size: 16, color: T.indigo),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Practising only: ${AppState.I.practiceTopicName ?? 'this topic'}',
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink),
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink),
                     ),
                   ),
                   TextButton(
@@ -239,15 +239,15 @@ class _PracticePageState extends State<PracticePage> {
                                   },
                                 ),
                                 Expanded(
-                                  child: Text(m.name, style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
+                                  child: Text(m.name, style: TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
                                 ),
-                                Text('${m.questionCount} q', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                                Text('${m.questionCount} q', style: TextStyle(fontSize: 11.5, color: T.muted)),
                               ],
                             ),
                           ),
                         ),
                       if (modules.isEmpty)
-                        const Text('No modules yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                        Text('No modules yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
                     ],
                   ),
                 ),
@@ -278,7 +278,7 @@ class _PracticePageState extends State<PracticePage> {
               children: [
                 AppCard(
                   title: 'Your session',
-                  trailing: const Pill('Practice', color: T.indigo, bg: T.indigoSoft),
+                  trailing: Pill('Practice', color: T.indigo, bg: T.indigoSoft),
                   child: Column(
                     children: [
                       _row('Questions', '$count'),
@@ -298,7 +298,7 @@ class _PracticePageState extends State<PracticePage> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      const Text('Nothing is saved to the bank and no score is shared.',
+                      Text('Nothing is saved to the bank and no score is shared.',
                           style: TextStyle(fontSize: 11, color: T.faint)),
                     ],
                   ),
@@ -309,7 +309,7 @@ class _PracticePageState extends State<PracticePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Types', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+                      Text('Types', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
@@ -331,7 +331,7 @@ class _PracticePageState extends State<PracticePage> {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      const Text('Difficulty', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+                      Text('Difficulty', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
@@ -355,7 +355,7 @@ class _PracticePageState extends State<PracticePage> {
                       const Divider(height: 22),
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -395,8 +395,8 @@ class _PracticePageState extends State<PracticePage> {
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5, color: T.muted))),
-            Text(value, style: const TextStyle(fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
+            Expanded(child: Text(label, style: TextStyle(fontSize: 12.5, color: T.muted))),
+            Text(value, style: TextStyle(fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
           ],
         ),
       );
@@ -415,7 +415,7 @@ class _PracticePageState extends State<PracticePage> {
           Row(
             children: [
               Text('Question ${index + 1} of ${questions.length}',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
               const SizedBox(width: 12),
               Pill.type(q.type),
               const Spacer(),
@@ -434,11 +434,11 @@ class _PracticePageState extends State<PracticePage> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(color: const Color(0xFFF7F8FC), borderRadius: BorderRadius.circular(10)),
-                    child: Text(q.caseText!, style: const TextStyle(fontSize: 12.5, height: 1.6, color: T.inkSoft)),
+                    child: Text(q.caseText!, style: TextStyle(fontSize: 12.5, height: 1.6, color: T.inkSoft)),
                   ),
                   const SizedBox(height: 12),
                 ],
-                Text(q.text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink, height: 1.5)),
+                Text(q.text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink, height: 1.5)),
                 if (q.image != null) ...[
                   const SizedBox(height: 12),
                   ClipRRect(
@@ -450,7 +450,7 @@ class _PracticePageState extends State<PracticePage> {
                   const SizedBox(height: 8),
                   Directionality(
                     textDirection: TextDirection.rtl,
-                    child: Text(q.textAr!, style: const TextStyle(fontSize: 13.5, color: T.muted, height: 1.6)),
+                    child: Text(q.textAr!, style: TextStyle(fontSize: 13.5, color: T.muted, height: 1.6)),
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -499,7 +499,7 @@ class _PracticePageState extends State<PracticePage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(q.options[i].text, style: const TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
+                                  Text(q.options[i].text, style: TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
                                   if (q.options[i].image != null)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 8),
@@ -525,9 +525,9 @@ class _PracticePageState extends State<PracticePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Explanation', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigo)),
+                        Text('Explanation', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigo)),
                         const SizedBox(height: 4),
-                        Text(q.explanation!, style: const TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.5)),
+                        Text(q.explanation!, style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.5)),
                       ],
                     ),
                   ),
@@ -593,9 +593,9 @@ class _PracticePageState extends State<PracticePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('$_score / ${questions.length} correct',
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
                     const SizedBox(height: 2),
-                    Text('${wrong.length} to review', style: const TextStyle(fontSize: 12.5, color: T.muted)),
+                    Text('${wrong.length} to review', style: TextStyle(fontSize: 12.5, color: T.muted)),
                   ],
                 ),
               ],
@@ -624,14 +624,14 @@ class _PracticePageState extends State<PracticePage> {
                                   Pill.type(q.type),
                                   const SizedBox(width: 8),
                                   if (q.moduleCode != null)
-                                    Text(q.moduleCode!, style: const TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+                                    Text(q.moduleCode!, style: TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              Text(q.text, style: const TextStyle(fontSize: 12.5, color: T.ink, height: 1.45)),
+                              Text(q.text, style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.45)),
                               if (q.hasExplanation) ...[
                                 const SizedBox(height: 4),
-                                Text(q.explanation!, style: const TextStyle(fontSize: 11.5, color: T.muted, height: 1.45)),
+                                Text(q.explanation!, style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.45)),
                               ],
                             ],
                           ),

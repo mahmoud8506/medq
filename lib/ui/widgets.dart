@@ -43,10 +43,10 @@ class AppCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(title!, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: T.ink)),
+                        Text(title!, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: T.ink)),
                         if (subtitle != null) ...[
                           const SizedBox(height: 3),
-                          Text(subtitle!, style: const TextStyle(fontSize: 12.5, color: T.muted)),
+                          Text(subtitle!, style: TextStyle(fontSize: 12.5, color: T.muted)),
                         ],
                       ],
                     ),
@@ -69,7 +69,9 @@ class Pill extends StatelessWidget {
   final IconData? icon;
   final bool small;
 
-  const Pill(this.text, {super.key, this.color = T.indigo, this.bg = T.indigoSoft, this.icon, this.small = false});
+  Pill(this.text, {super.key, Color? color, Color? bg, this.icon, this.small = false})
+      : color = color ?? T.indigo,
+        bg = bg ?? T.indigoSoft;
 
   factory Pill.type(String type) {
     final (c, b) = switch (type) {
@@ -124,7 +126,7 @@ class DiffDot extends StatelessWidget {
       children: [
         Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 5),
-        Text(difficulty[0].toUpperCase() + difficulty.substring(1), style: const TextStyle(fontSize: 12, color: T.muted)),
+        Text(difficulty[0].toUpperCase() + difficulty.substring(1), style: TextStyle(fontSize: 12, color: T.muted)),
       ],
     );
   }
@@ -138,15 +140,16 @@ class StatCard extends StatelessWidget {
   final Color accent;
   final Color accentBg;
 
-  const StatCard({
+  StatCard({
     super.key,
     required this.label,
     required this.value,
     this.sub,
     required this.icon,
-    this.accent = T.indigo,
-    this.accentBg = T.indigoSoft,
-  });
+    Color? accent,
+    Color? accentBg,
+  })  : accent = accent ?? T.indigo,
+        accentBg = accentBg ?? T.indigoSoft;
 
   @override
   Widget build(BuildContext context) {
@@ -173,12 +176,12 @@ class StatCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.6)),
+          Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.6)),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 12.5, color: T.muted, fontWeight: FontWeight.w500)),
+          Text(label, style: TextStyle(fontSize: 12.5, color: T.muted, fontWeight: FontWeight.w500)),
           if (sub != null) ...[
             const SizedBox(height: 2),
-            Text(sub!, style: const TextStyle(fontSize: 11, color: T.faint)),
+            Text(sub!, style: TextStyle(fontSize: 11, color: T.faint)),
           ],
         ],
       ),
@@ -190,7 +193,7 @@ class CoverageBar extends StatelessWidget {
   final double value;
   final Color color;
   final double height;
-  const CoverageBar(this.value, {super.key, this.color = T.indigo, this.height = 6});
+  CoverageBar(this.value, {super.key, Color? color, this.height = 6}) : color = color ?? T.indigo;
 
   @override
   Widget build(BuildContext context) {
@@ -226,10 +229,10 @@ class PageHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(title, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.5)),
+              Text(title, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.5)),
               if (subtitle != null) ...[
                 const SizedBox(height: 4),
-                Text(subtitle!, style: const TextStyle(fontSize: 13, color: T.muted)),
+                Text(subtitle!, style: TextStyle(fontSize: 13, color: T.muted)),
               ],
             ],
           ),
@@ -258,13 +261,13 @@ class SearchField extends StatelessWidget {
         style: const TextStyle(fontSize: 13),
         decoration: InputDecoration(
           hintText: hint,
-          prefixIcon: const Icon(Icons.search, size: 17, color: T.faint),
+          prefixIcon: Icon(Icons.search, size: 17, color: T.faint),
           prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
           contentPadding: const EdgeInsets.symmetric(vertical: 11),
           suffixIcon: controller.text.isEmpty
               ? null
               : IconButton(
-                  icon: const Icon(Icons.close, size: 15, color: T.faint),
+                  icon: Icon(Icons.close, size: 15, color: T.faint),
                   onPressed: () {
                     controller.clear();
                     onChanged?.call('');
@@ -331,9 +334,9 @@ class EmptyState extends StatelessWidget {
             child: Icon(icon, color: T.indigo, size: 22),
           ),
           const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
+          Text(title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
           const SizedBox(height: 4),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.45)),
+          Text(message, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45)),
           if (action != null) ...[const SizedBox(height: 14), action!],
         ],
       ),

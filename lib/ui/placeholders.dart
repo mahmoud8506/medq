@@ -87,7 +87,7 @@ class _ExamsPageState extends State<ExamsPage> {
                             message: 'Use New exam to build your first paper.',
                           ),
                         const Divider(height: 20),
-                        const Text(
+                        Text(
                           'New exam builds a paper: pick the modules, pull in questions, set the marks, then open the paper for the A4 preview and the Word/Excel export.',
                           style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
                         ),
@@ -113,16 +113,16 @@ class _ExamsPageState extends State<ExamsPage> {
           width: 30,
           height: 30,
           decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(8)),
-          child: const Icon(Icons.description_outlined, size: 15, color: T.indigo),
+          child: Icon(Icons.description_outlined, size: 15, color: T.indigo),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(e.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+              Text(e.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
               Text('${e.code ?? ''} · ${e.questionCount} questions · ${e.durationMin} min',
-                  style: const TextStyle(fontSize: 10.5, color: T.muted)),
+                  style: TextStyle(fontSize: 10.5, color: T.muted)),
             ],
           ),
         ),
@@ -273,13 +273,13 @@ class _MaterialsPageState extends State<MaterialsPage> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Text(m.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                                          Text(m.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
                                           Text('${m.moduleName ?? ''} · ${m.topicName ?? 'Module level'} · ${_materialSize(m)}',
-                                              style: const TextStyle(fontSize: 10.5, color: T.muted)),
+                                              style: TextStyle(fontSize: 10.5, color: T.muted)),
                                         ],
                                       ),
                                     ),
-                                    const Icon(Icons.chevron_right, size: 18, color: T.faint),
+                                    Icon(Icons.chevron_right, size: 18, color: T.faint),
                                   ],
                                 ),
                               ),
@@ -347,7 +347,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Everything lives in a single SQLite database on this device.',
                   style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
                 ),
@@ -359,10 +359,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Database location', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.muted)),
+                      Text('Database location', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.muted)),
                       const SizedBox(height: 4),
                       SelectableText(location ?? 'Loading...',
-                          style: const TextStyle(fontSize: 12.5, color: T.ink, fontFamily: 'monospace')),
+                          style: TextStyle(fontSize: 12.5, color: T.ink, fontFamily: 'monospace')),
                     ],
                   ),
                 ),
@@ -389,10 +389,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Folder', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.muted)),
+                      Text('Folder', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.muted)),
                       const SizedBox(height: 4),
                       SelectableText(filesDir ?? 'Loading...',
-                          style: const TextStyle(fontSize: 12.5, color: T.ink, fontFamily: 'monospace')),
+                          style: TextStyle(fontSize: 12.5, color: T.ink, fontFamily: 'monospace')),
                     ],
                   ),
                 ),
@@ -424,12 +424,18 @@ class _SettingsPageState extends State<SettingsPage> {
             child: AutoBackupCard(),
           ),
           const SizedBox(height: 16),
+          const AppCard(
+            title: 'Theme',
+            subtitle: 'Five looks for the whole app, on the phone and on the desktop',
+            child: ThemePicker(),
+          ),
+          const SizedBox(height: 16),
           AppCard(
             title: 'This device',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'On Windows the whole database is the medq.db file that sits next to MedQ.exe, so copying that file is also a full backup.',
                   style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.55),
                 ),
@@ -475,7 +481,7 @@ class _TrashListState extends State<TrashList> {
   Widget build(BuildContext context) {
     if (loading) return const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator());
     if (items.isEmpty) {
-      return const Text('Nothing in the trash.', style: TextStyle(fontSize: 12.5, color: T.muted));
+      return Text('Nothing in the trash.', style: TextStyle(fontSize: 12.5, color: T.muted));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -485,14 +491,14 @@ class _TrashListState extends State<TrashList> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
-                const Icon(Icons.delete_outline, size: 16, color: T.muted),
+                Icon(Icons.delete_outline, size: 16, color: T.muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     (row['title'] ?? '') as String,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, color: T.ink),
+                    style: TextStyle(fontSize: 12.5, color: T.ink),
                   ),
                 ),
                 TextButton(
@@ -509,7 +515,7 @@ class _TrashListState extends State<TrashList> {
                     await Dao.purgeTrash(row['id'] as int);
                     await _load();
                   },
-                  icon: const Icon(Icons.close, size: 16, color: T.muted),
+                  icon: Icon(Icons.close, size: 16, color: T.muted),
                   visualDensity: VisualDensity.compact,
                 ),
               ],
@@ -563,12 +569,12 @@ class MorePage extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(it.$2, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: T.ink)),
-                                Text(it.$3, style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                                Text(it.$2, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: T.ink)),
+                                Text(it.$3, style: TextStyle(fontSize: 11.5, color: T.muted)),
                               ],
                             ),
                           ),
-                          const Icon(Icons.chevron_right, size: 18, color: T.faint),
+                          Icon(Icons.chevron_right, size: 18, color: T.faint),
                         ],
                       ),
                     ),
@@ -579,5 +585,79 @@ class MorePage extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+
+/// The five colour themes, each shown as a small strip of its own colours.
+class ThemePicker extends StatefulWidget {
+  const ThemePicker({super.key});
+
+  @override
+  State<ThemePicker> createState() => _ThemePickerState();
+}
+
+class _ThemePickerState extends State<ThemePicker> {
+  Future<void> _pick(MedQPalette p) async {
+    T.use(p);
+    await Dao.setSetting('theme', p.id);
+    AppState.I.refresh();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = T.palette;
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 640;
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final p in medqPalettes)
+            InkWell(
+              onTap: () => _pick(p),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                width: wide ? (c.maxWidth - 40) / 5 : (c.maxWidth - 10) / 2,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: p.canvas,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: active.id == p.id ? p.indigo : p.border, width: active.id == p.id ? 2 : 1),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(width: 18, height: 18, decoration: BoxDecoration(color: p.indigo, borderRadius: BorderRadius.circular(5))),
+                        const SizedBox(width: 6),
+                        Container(width: 12, height: 18, decoration: BoxDecoration(color: p.sidebarTop, borderRadius: BorderRadius.circular(4))),
+                        const Spacer(),
+                        if (active.id == p.id) Icon(Icons.check_circle, size: 16, color: p.indigo),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(p.name, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.ink)),
+                    const SizedBox(height: 6),
+                    Container(height: 5, decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(3), border: Border.all(color: p.border))),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Container(width: 22, height: 5, decoration: BoxDecoration(color: p.green, borderRadius: BorderRadius.circular(3))),
+                        const SizedBox(width: 4),
+                        Container(width: 14, height: 5, decoration: BoxDecoration(color: p.amber, borderRadius: BorderRadius.circular(3))),
+                        const SizedBox(width: 4),
+                        Container(width: 14, height: 5, decoration: BoxDecoration(color: p.red, borderRadius: BorderRadius.circular(3))),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    });
   }
 }

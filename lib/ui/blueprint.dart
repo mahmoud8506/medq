@@ -200,9 +200,9 @@ class _BlueprintPageState extends State<BlueprintPage> {
                       if (message.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(message, style: const TextStyle(fontSize: 11.5, color: T.green)),
+                          child: Text(message, style: TextStyle(fontSize: 11.5, color: T.green)),
                         ),
-                      const Text('Table of specifications for this exam.',
+                      Text('Table of specifications for this exam.',
                           style: TextStyle(fontSize: 12.5, color: T.muted)),
                     ],
                   ),
@@ -278,7 +278,7 @@ class _BlueprintPageState extends State<BlueprintPage> {
                         value: total == 0 ? 0 : data.values.elementAt(i).count / total,
                         minHeight: 7,
                         backgroundColor: const Color(0xFFF1EADE),
-                        valueColor: const AlwaysStoppedAnimation(T.indigo),
+                        valueColor: AlwaysStoppedAnimation(T.indigo),
                       ),
                     ),
                   ),

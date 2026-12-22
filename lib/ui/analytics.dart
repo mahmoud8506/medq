@@ -128,7 +128,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                   title: 'Weakest ten questions',
                   subtitle: 'Lowest accuracy first',
                   child: weak.isEmpty
-                      ? const Text('Answer some questions and this fills in.',
+                      ? Text('Answer some questions and this fills in.',
                           style: TextStyle(fontSize: 12.5, color: T.muted))
                       : Column(
                           children: [
@@ -141,14 +141,14 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                                       child: Text('${r['text']}',
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 12.5, color: T.ink, height: 1.35)),
+                                          style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.35)),
                                     ),
                                     const SizedBox(width: 8),
                                     Text('${r['correct']}/${r['n']}',
-                                        style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                                        style: TextStyle(fontSize: 11.5, color: T.muted)),
                                     const SizedBox(width: 8),
                                     Text('${_pct(r)}%',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 11.5, fontWeight: FontWeight.w700, color: T.red)),
                                   ],
                                 ),
@@ -166,7 +166,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       title: title,
       subtitle: '${rows.length} rows',
       child: rows.isEmpty
-          ? const Text('No answers recorded yet.', style: TextStyle(fontSize: 12.5, color: T.muted))
+          ? Text('No answers recorded yet.', style: TextStyle(fontSize: 12.5, color: T.muted))
           : Column(
               children: [
                 for (final r in rows)
@@ -179,13 +179,13 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                           children: [
                             Expanded(
                               child: Text(_label(r, type: type),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 12.5, fontWeight: FontWeight.w600, color: T.inkSoft)),
                             ),
-                            Text('${r['correct']}/${r['n']}', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                            Text('${r['correct']}/${r['n']}', style: TextStyle(fontSize: 11.5, color: T.muted)),
                             const SizedBox(width: 8),
                             Text('${_pct(r)}%',
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 11.5, fontWeight: FontWeight.w700, color: T.indigoDeep)),
                           ],
                         ),
@@ -196,7 +196,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                             value: _pct(r) / 100,
                             minHeight: 6,
                             backgroundColor: const Color(0xFFF1EADE),
-                            valueColor: const AlwaysStoppedAnimation(T.indigo),
+                            valueColor: AlwaysStoppedAnimation(T.indigo),
                           ),
                         ),
                       ],

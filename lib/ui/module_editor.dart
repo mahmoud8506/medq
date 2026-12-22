@@ -278,7 +278,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
     final topicMaterials = materials.where((m) => m.topicId == t.id).toList();
     return Container(
       decoration: BoxDecoration(
-        border: i == topics.length - 1 ? null : const Border(bottom: BorderSide(color: T.borderSoft)),
+        border: i == topics.length - 1 ? null : Border(bottom: BorderSide(color: T.borderSoft)),
       ),
       child: InkWell(
         onTap: () => AppState.I.openTopic(t.id),
@@ -291,19 +291,19 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                 height: 22,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(6)),
-                child: Text('${i + 1}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.indigo)),
+                child: Text('${i + 1}', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.indigo)),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(t.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
+                    style: TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
               ),
               const SizedBox(width: 8),
-              Text('${t.questionCount} q', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+              Text('${t.questionCount} q', style: TextStyle(fontSize: 11.5, color: T.muted)),
               const SizedBox(width: 10),
-              Text('${topicMaterials.length} files', style: const TextStyle(fontSize: 11.5, color: T.muted)),
+              Text('${topicMaterials.length} files', style: TextStyle(fontSize: 11.5, color: T.muted)),
               IconButton(
                 tooltip: 'Move up',
                 onPressed: i == 0
@@ -342,10 +342,10 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                   AppState.I.refresh();
                   setState(() {});
                 },
-                icon: const Icon(Icons.delete_outline, size: 16, color: T.muted),
+                icon: Icon(Icons.delete_outline, size: 16, color: T.muted),
                 visualDensity: VisualDensity.compact,
               ),
-              const Icon(Icons.chevron_right, size: 17, color: T.faint),
+              Icon(Icons.chevron_right, size: 17, color: T.faint),
             ],
           ),
         ),
@@ -420,9 +420,9 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(m.title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                              Text(m.title, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
                               Text('${m.topicName ?? 'Module level'} · ${_sizeLabel(m)}',
-                                  style: const TextStyle(fontSize: 10.5, color: T.muted)),
+                                  style: TextStyle(fontSize: 10.5, color: T.muted)),
                             ],
                           ),
                         ),
@@ -432,7 +432,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                             materials = await Dao.materials(moduleId: widget.moduleId);
                             setState(() {});
                           },
-                          icon: const Icon(Icons.delete_outline, size: 16, color: T.muted),
+                          icon: Icon(Icons.delete_outline, size: 16, color: T.muted),
                           visualDensity: VisualDensity.compact,
                         ),
                       ],
@@ -446,7 +446,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
 
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+        child: Text(text, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
       );
 }
 

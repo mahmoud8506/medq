@@ -535,12 +535,12 @@ class _ImportExportPageState extends State<ImportExportPage> {
                 decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
                 child: Row(
                   children: [
-                    const Icon(Icons.filter_alt_outlined, size: 16, color: T.indigo),
+                    Icon(Icons.filter_alt_outlined, size: 16, color: T.indigo),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Rows imported from here go into ${AppState.I.importTopicName}. The Module code and Topic columns can stay empty.',
-                        style: const TextStyle(fontSize: 12, color: T.indigo),
+                        style: TextStyle(fontSize: 12, color: T.indigo),
                       ),
                     ),
                     TextButton(
@@ -557,7 +557,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'The sheet keeps the layout you already use: the question in column A, the number of the correct answer in column B (1 = A ... 5 = E), '
                   'and the options in columns C to G. Three optional columns make the import richer: H module code, I topic, J explanation. '
                   'A row with no options is imported as an essay question.',
@@ -592,9 +592,9 @@ class _ImportExportPageState extends State<ImportExportPage> {
                     decoration: BoxDecoration(color: T.greenSoft, borderRadius: BorderRadius.circular(10)),
                     child: Row(
                       children: [
-                        const Icon(Icons.check_circle_outline, size: 16, color: T.green),
+                        Icon(Icons.check_circle_outline, size: 16, color: T.green),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(message!, style: const TextStyle(fontSize: 12, color: T.green))),
+                        Expanded(child: Text(message!, style: TextStyle(fontSize: 12, color: T.green))),
                       ],
                     ),
                   ),
@@ -609,7 +609,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'A Word file written the usual way is read as it stands: a numbered stem, lettered options, and the correct answer either in bold, '
                   'marked with *, or on an "Answer: B" line. An "Explanation:" line becomes the explanation. A numbered question with no options is '
                   'imported as an essay question. Everything is shown for review first, and only the rows you keep are saved.',
@@ -633,7 +633,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'A PDF works when its text can be selected. A scanned paper is pictures, and MedQ says so rather than reading nothing.',
                   style: TextStyle(fontSize: 12, color: T.muted, height: 1.5),
                 ),
@@ -657,7 +657,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
                         children: [
                           SizedBox(
                             width: 34,
-                            child: Text('${r.line}', style: const TextStyle(fontSize: 11, color: T.faint)),
+                            child: Text('${r.line}', style: TextStyle(fontSize: 11, color: T.faint)),
                           ),
                           Expanded(
                             child: Column(
@@ -667,7 +667,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
                                   r.text.isEmpty ? '(empty)' : r.text,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5, color: T.ink, height: 1.4),
+                                  style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.4),
                                 ),
                                 if (r.note.isNotEmpty)
                                   Padding(
@@ -695,7 +695,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
                           bad > 0
                               ? '$bad rows will be skipped. ${ready + warn} questions will be added.'
                               : 'All ${ready + warn} questions will be added.',
-                          style: const TextStyle(fontSize: 12.5, color: T.muted),
+                          style: TextStyle(fontSize: 12.5, color: T.muted),
                         ),
                       ),
                       if (dups > 0) ...[

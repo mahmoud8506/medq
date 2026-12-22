@@ -539,7 +539,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
               child: Container(
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(color: T.greenSoft, borderRadius: BorderRadius.circular(10)),
-                child: Text(message!, style: const TextStyle(fontSize: 12, color: T.green)),
+                child: Text(message!, style: TextStyle(fontSize: 12, color: T.green)),
               ),
             ),
           if (e != null)
@@ -580,28 +580,28 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (pageNo == 1) ...[
-            Text(university, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
-            Text(faculty, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink)),
-            Text(department, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: T.muted)),
+            Text(university, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
+            Text(faculty, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink)),
+            Text(department, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: T.muted)),
             if (termYear.trim().isNotEmpty || termCode.trim().isNotEmpty)
               Text(
                 [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join('  ·  '),
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11.5, color: T.muted),
+                style: TextStyle(fontSize: 11.5, color: T.muted),
               ),
             const SizedBox(height: 18),
-            Text(e.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
+            Text(e.title, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
             const SizedBox(height: 4),
             Text(
               '${e.code ?? ''}   ·   Form ${e.form}   ·   ${e.durationMin} minutes   ·   ${totalMarks.toStringAsFixed(0)} marks',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11.5, color: T.muted),
+              style: TextStyle(fontSize: 11.5, color: T.muted),
             ),
             const SizedBox(height: 16),
-            const Text('Student name: ______________________________     ID: ______________',
+            Text('Student name: ______________________________     ID: ______________',
                 style: TextStyle(fontSize: 11, color: T.inkSoft)),
             const SizedBox(height: 6),
-            const Text('Answer all questions.', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: T.muted)),
+            Text('Answer all questions.', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: T.muted)),
             const Divider(height: 28),
           ],
           for (final q in page) ...[
@@ -614,12 +614,12 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                   children: [
                     Text(
                       '$number. ${q.text}  (${q.marks.toStringAsFixed(0)})',
-                      style: const TextStyle(fontSize: 11.5, height: 1.5, fontWeight: FontWeight.w600, color: T.ink),
+                      style: TextStyle(fontSize: 11.5, height: 1.5, fontWeight: FontWeight.w600, color: T.ink),
                     ),
                     if (q.caseText != null && q.caseText!.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(q.caseText!, style: const TextStyle(fontSize: 11, height: 1.5, fontStyle: FontStyle.italic, color: T.inkSoft)),
+                        child: Text(q.caseText!, style: TextStyle(fontSize: 11, height: 1.5, fontStyle: FontStyle.italic, color: T.inkSoft)),
                       ),
                     if (q.image != null)
                       Padding(
@@ -632,7 +632,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                     for (final o in q.options) ...[
                       Padding(
                         padding: const EdgeInsets.only(top: 3, left: 10),
-                        child: Text('${o.label}. ${o.text}', style: const TextStyle(fontSize: 11, height: 1.45, color: T.inkSoft)),
+                        child: Text('${o.label}. ${o.text}', style: TextStyle(fontSize: 11, height: 1.45, color: T.inkSoft)),
                       ),
                       if (o.image != null)
                         Padding(
@@ -647,10 +647,10 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                       Padding(
                         padding: const EdgeInsets.only(top: 3, left: 10),
                         child: Text('${i + 1}) ${q.subparts[i].prompt}  (${q.subparts[i].marks.toStringAsFixed(0)})',
-                            style: const TextStyle(fontSize: 11, height: 1.45, color: T.inkSoft)),
+                            style: TextStyle(fontSize: 11, height: 1.45, color: T.inkSoft)),
                       ),
                     if (q.options.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(top: 8),
                         child: Text('Answer: ______________________________________________________',
                             style: TextStyle(fontSize: 11, color: T.faint)),
@@ -661,7 +661,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
             }),
           ],
           const Spacer(),
-          Text('Page $pageNo of $pageCount', textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, color: T.faint)),
+          Text('Page $pageNo of $pageCount', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: T.faint)),
         ],
       ),
     );

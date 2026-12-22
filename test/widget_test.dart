@@ -7,7 +7,7 @@ void main() {
   testWidgets('stat card renders its value', (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: buildTheme(),
-      home: const Scaffold(
+      home: Scaffold(
         body: StatCard(label: 'Questions', value: '1,284', icon: Icons.help_outline_rounded),
       ),
     ));

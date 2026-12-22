@@ -42,15 +42,15 @@ class _UsersPageState extends State<UsersPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Username', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+                Text('Username', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
                 const SizedBox(height: 6),
                 TextField(controller: username, decoration: const InputDecoration(hintText: 'e.g. dr.ahmed')),
                 const SizedBox(height: 12),
-                const Text('Password', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+                Text('Password', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
                 const SizedBox(height: 6),
                 TextField(controller: password, obscureText: true, decoration: const InputDecoration(hintText: 'At least 6 characters')),
                 const SizedBox(height: 12),
-                const Text('Role', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+                Text('Role', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   initialValue: role,
@@ -136,7 +136,7 @@ class _UsersPageState extends State<UsersPage> {
                       for (final u in list)
                         Container(
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
                           child: Row(
                             children: [
                               Container(
@@ -161,10 +161,10 @@ class _UsersPageState extends State<UsersPage> {
                                     Row(
                                       children: [
                                         Text(u.username,
-                                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
                                         if (me != null && me.id == u.id) ...[
                                           const SizedBox(width: 6),
-                                          const Pill('You', color: T.teal, bg: T.tealSoft, small: true),
+                                          Pill('You', color: T.teal, bg: T.tealSoft, small: true),
                                         ],
                                       ],
                                     ),
@@ -176,7 +176,7 @@ class _UsersPageState extends State<UsersPage> {
                               DropdownButton<String>(
                                 value: u.role,
                                 underline: const SizedBox.shrink(),
-                                style: const TextStyle(fontSize: 12.5, color: T.inkSoft, fontWeight: FontWeight.w600),
+                                style: TextStyle(fontSize: 12.5, color: T.inkSoft, fontWeight: FontWeight.w600),
                                 items: const [
                                   DropdownMenuItem(value: 'admin', child: Text('Admin')),
                                   DropdownMenuItem(value: 'editor', child: Text('Editor')),
@@ -200,7 +200,7 @@ class _UsersPageState extends State<UsersPage> {
                               IconButton(
                                 tooltip: 'Change password',
                                 onPressed: () => _resetPassword(u),
-                                icon: const Icon(Icons.key_outlined, size: 17, color: T.muted),
+                                icon: Icon(Icons.key_outlined, size: 17, color: T.muted),
                               ),
                             ],
                           ),

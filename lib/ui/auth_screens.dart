@@ -87,14 +87,14 @@ class _AuthCard extends StatelessWidget {
                         child: Image.asset('assets/icon/medq.png', width: 36, height: 36, fit: BoxFit.cover),
                       ),
                       const SizedBox(width: 10),
-                      const Text('MedQ',
+                      Text('MedQ',
                           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.3)),
                     ],
                   ),
                   const SizedBox(height: 22),
-                  Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.3)),
+                  Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.3)),
                   const SizedBox(height: 4),
-                  Text(subtitle, style: const TextStyle(fontSize: 12.5, color: T.muted, height: 1.5)),
+                  Text(subtitle, style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5)),
                   const SizedBox(height: 20),
                   ...children,
                 ],
@@ -162,7 +162,7 @@ class _AdminSetupScreenState extends State<AdminSetupScreen> {
         TextField(controller: _confirm, obscureText: true, onSubmitted: (_) => _create(), decoration: const InputDecoration(hintText: 'Repeat the password')),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(error!, style: const TextStyle(fontSize: 12, color: T.red)),
+          Text(error!, style: TextStyle(fontSize: 12, color: T.red)),
         ],
         const SizedBox(height: 20),
         FilledButton(onPressed: busy ? null : _create, child: Text(busy ? 'Creating...' : 'Create account and continue')),
@@ -218,7 +218,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(error!, style: const TextStyle(fontSize: 12, color: T.red)),
+          Text(error!, style: TextStyle(fontSize: 12, color: T.red)),
         ],
         const SizedBox(height: 20),
         FilledButton(onPressed: busy ? null : _login, child: Text(busy ? 'Signing in...' : 'Sign in')),
@@ -229,5 +229,5 @@ class _LoginScreenState extends State<LoginScreen> {
 
 Widget _label(String text) => Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
+      child: Text(text, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
     );

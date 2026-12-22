@@ -108,7 +108,7 @@ class MaterialViewerPage extends StatelessWidget {
           child: SingleChildScrollView(
             child: SelectableText(
               utf8.decode(bytes, allowMalformed: true),
-              style: const TextStyle(fontSize: 13, height: 1.7, fontFamily: 'monospace', color: T.ink),
+              style: TextStyle(fontSize: 13, height: 1.7, fontFamily: 'monospace', color: T.ink),
             ),
           ),
         );
@@ -147,13 +147,13 @@ class _Unsupported extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.insert_drive_file_outlined, size: 34, color: T.muted),
+            Icon(Icons.insert_drive_file_outlined, size: 34, color: T.muted),
             const SizedBox(height: 12),
             Text(ext.isEmpty ? 'This file cannot be previewed' : '.$ext files cannot be previewed inside MedQ',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: T.ink)),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: T.ink)),
             const SizedBox(height: 6),
-            const Text('Download it and open it with the program that made it.',
+            Text('Download it and open it with the program that made it.',
                 textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5)),
             const SizedBox(height: 16),
             FilledButton.icon(

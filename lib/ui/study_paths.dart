@@ -106,7 +106,7 @@ class _TryPageState extends State<TryPage> {
 
   Widget _listView() {
     if (list.isEmpty) {
-      return const Center(child: Text('No questions yet.', style: TextStyle(color: T.muted)));
+      return Center(child: Text('No questions yet.', style: TextStyle(color: T.muted)));
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -130,9 +130,9 @@ class _TryPageState extends State<TryPage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(q.text, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, color: T.ink, height: 1.35)),
+                      style: TextStyle(fontSize: 13, color: T.ink, height: 1.35)),
                 ),
-                const Icon(Icons.chevron_right, size: 18, color: T.faint),
+                Icon(Icons.chevron_right, size: 18, color: T.faint),
               ],
             ),
           ),
@@ -150,7 +150,7 @@ class _TryPageState extends State<TryPage> {
           children: [
             Pill.type(q.type),
             const SizedBox(width: 8),
-            Text('${openIndex! + 1} / ${list.length}', style: const TextStyle(fontSize: 12, color: T.muted)),
+            Text('${openIndex! + 1} / ${list.length}', style: TextStyle(fontSize: 12, color: T.muted)),
             const Spacer(),
             TextButton(onPressed: () => setState(() => openIndex = null), child: const Text('Back to list')),
           ],
@@ -158,7 +158,7 @@ class _TryPageState extends State<TryPage> {
         const SizedBox(height: 12),
         AppCard(
           title: 'Question',
-          child: Text(q.text, style: const TextStyle(fontSize: 14.5, color: T.ink, height: 1.5)),
+          child: Text(q.text, style: TextStyle(fontSize: 14.5, color: T.ink, height: 1.5)),
         ),
         if (hasOptions) ...[
           const SizedBox(height: 12),
@@ -193,14 +193,14 @@ class _TryPageState extends State<TryPage> {
                         child: Row(
                           children: [
                             Text(q.options[i].label,
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.muted)),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.muted)),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(q.options[i].text,
-                                  style: const TextStyle(fontSize: 13, color: T.ink, height: 1.35)),
+                                  style: TextStyle(fontSize: 13, color: T.ink, height: 1.35)),
                             ),
                             if (revealed && q.options[i].isCorrect)
-                              const Icon(Icons.check_circle, size: 16, color: T.green),
+                              Icon(Icons.check_circle, size: 16, color: T.green),
                           ],
                         ),
                       ),
@@ -391,7 +391,7 @@ class _SimulationPageState extends State<SimulationPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Questions', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
+              Text('Questions', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -405,7 +405,7 @@ class _SimulationPageState extends State<SimulationPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text('Time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
+              Text('Time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -419,7 +419,7 @@ class _SimulationPageState extends State<SimulationPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text('Modules', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
+              Text('Modules', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -443,7 +443,7 @@ class _SimulationPageState extends State<SimulationPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text('Question type', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
+              Text('Question type', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -457,7 +457,7 @@ class _SimulationPageState extends State<SimulationPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text('Difficulty', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
+              Text('Difficulty', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.inkSoft)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -475,7 +475,7 @@ class _SimulationPageState extends State<SimulationPage> {
               ),
               const SizedBox(height: 18),
               Text('$available questions in the bank match this filter. Auto-marked types only: MCQ, MR, True/False.',
-                  style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                  style: TextStyle(fontSize: 11.5, color: T.muted)),
               const SizedBox(height: 14),
               FilledButton.icon(
                 onPressed: _start,
@@ -502,27 +502,27 @@ class _SimulationPageState extends State<SimulationPage> {
               decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(8)),
               child: Row(
                 children: [
-                  const Icon(Icons.timer_outlined, size: 15, color: T.indigoDeep),
+                  Icon(Icons.timer_outlined, size: 15, color: T.indigoDeep),
                   const SizedBox(width: 6),
                   Text(fmtClock(secondsLeft),
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: T.indigoDeep)),
                 ],
               ),
             ),
             const SizedBox(width: 10),
             Text('Question ${index + 1} of ${questions.length}',
-                style: const TextStyle(fontSize: 12.5, color: T.muted, fontWeight: FontWeight.w600)),
+                style: TextStyle(fontSize: 12.5, color: T.muted, fontWeight: FontWeight.w600)),
             const Spacer(),
             TextButton(
               onPressed: _finish,
-              child: const Text('Finish now', style: TextStyle(color: T.red)),
+              child: Text('Finish now', style: TextStyle(color: T.red)),
             ),
           ],
         ),
         const SizedBox(height: 10),
         AppCard(
           title: 'Question',
-          child: Text(q.text, style: const TextStyle(fontSize: 14.5, color: T.ink, height: 1.5)),
+          child: Text(q.text, style: TextStyle(fontSize: 14.5, color: T.ink, height: 1.5)),
         ),
         const SizedBox(height: 12),
         AppCard(
@@ -546,11 +546,11 @@ class _SimulationPageState extends State<SimulationPage> {
                       child: Row(
                         children: [
                           Text(q.options[i].label,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.muted)),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.muted)),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(q.options[i].text,
-                                style: const TextStyle(fontSize: 13, color: T.ink, height: 1.35)),
+                                style: TextStyle(fontSize: 13, color: T.ink, height: 1.35)),
                           ),
                         ],
                       ),
@@ -579,7 +579,7 @@ class _SimulationPageState extends State<SimulationPage> {
               child: Text(index + 1 >= questions.length ? 'Finish' : 'Next'),
             ),
             const Spacer(),
-            Text('${answers.length} answered', style: const TextStyle(fontSize: 12, color: T.muted)),
+            Text('${answers.length} answered', style: TextStyle(fontSize: 12, color: T.muted)),
           ],
         ),
       ],
@@ -597,10 +597,10 @@ class _SimulationPageState extends State<SimulationPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('$_score / ${questions.length}',
-                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: T.ink)),
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: T.ink)),
               const SizedBox(height: 4),
               Text('$pct% correct · ${minutes - (secondsLeft ~/ 60)} min used',
-                  style: const TextStyle(fontSize: 12.5, color: T.muted)),
+                  style: TextStyle(fontSize: 12.5, color: T.muted)),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -646,20 +646,20 @@ class _SimulationPageState extends State<SimulationPage> {
             children: [
               Icon(ok ? Icons.check_circle : Icons.cancel, size: 16, color: ok ? T.green : T.red),
               const SizedBox(width: 8),
-              Text('Q${i + 1}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.muted)),
+              Text('Q${i + 1}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.muted)),
               const Spacer(),
               Pill.type(q.type),
             ],
           ),
           const SizedBox(height: 8),
-          Text(q.text, style: const TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
+          Text(q.text, style: TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
           const SizedBox(height: 8),
-          Text('Correct: $correctText', style: const TextStyle(fontSize: 12, color: T.green, height: 1.4)),
+          Text('Correct: $correctText', style: TextStyle(fontSize: 12, color: T.green, height: 1.4)),
           if (chosen != null && !ok)
-            Text('You chose: ${q.options[chosen].text}', style: const TextStyle(fontSize: 12, color: T.red, height: 1.4)),
+            Text('You chose: ${q.options[chosen].text}', style: TextStyle(fontSize: 12, color: T.red, height: 1.4)),
           if (q.hasExplanation) ...[
             const SizedBox(height: 6),
-            Text(q.explanation!, style: const TextStyle(fontSize: 12, color: T.inkSoft, height: 1.4)),
+            Text(q.explanation!, style: TextStyle(fontSize: 12, color: T.inkSoft, height: 1.4)),
           ],
         ],
       ),

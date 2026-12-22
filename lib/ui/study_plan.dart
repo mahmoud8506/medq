@@ -231,10 +231,10 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(d.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                        Text(d.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
                         Text(
                           '${d.isMock ? 'Mock exam' : 'Exam'} · ${_daysLeftLabel(d.daysLeft)}',
-                          style: const TextStyle(fontSize: 11.5, color: T.muted),
+                          style: TextStyle(fontSize: 11.5, color: T.muted),
                         ),
                       ],
                     ),
@@ -245,7 +245,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
                       await Dao.deleteExamDay(d.id);
                       await _reload();
                     },
-                    icon: const Icon(Icons.close, size: 16, color: T.muted),
+                    icon: Icon(Icons.close, size: 16, color: T.muted),
                     visualDensity: VisualDensity.compact,
                   ),
                 ],
@@ -319,7 +319,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: T.red)),
+            child: Text('Delete', style: TextStyle(color: T.red)),
           ),
         ],
       ),
@@ -430,7 +430,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: T.amberSoft, borderRadius: BorderRadius.circular(10)),
-          child: const Text(
+          child: Text(
             'Set the term start date when you create the term, and the weeks appear here with their dates.',
             style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.5),
           ),
@@ -468,15 +468,15 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (inWeek.isEmpty && exams.isEmpty)
-                const Text('Nothing planned', style: TextStyle(fontSize: 12, color: T.faint)),
+                Text('Nothing planned', style: TextStyle(fontSize: 12, color: T.faint)),
               for (final line in inWeek)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(
                     children: [
-                      const Icon(Icons.schedule, size: 14, color: T.indigo),
+                      Icon(Icons.schedule, size: 14, color: T.indigo),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(line, style: const TextStyle(fontSize: 12.5, color: T.ink))),
+                      Expanded(child: Text(line, style: TextStyle(fontSize: 12.5, color: T.ink))),
                     ],
                   ),
                 ),
@@ -490,7 +490,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text('${e.isMock ? 'Mock exam' : 'Exam'} · ${e.title}',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
                       ),
                     ],
                   ),
@@ -505,7 +505,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text('The term, week by week', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
           ),
@@ -527,7 +527,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [T.indigo, T.indigoDeep]),
+        gradient: LinearGradient(colors: [T.indigo, T.indigoDeep]),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -572,7 +572,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
             ? Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(6)),
-                child: const Text('Today', style: TextStyle(fontSize: 11, color: T.indigo, fontWeight: FontWeight.w700)),
+                child: Text('Today', style: TextStyle(fontSize: 11, color: T.indigo, fontWeight: FontWeight.w700)),
               )
             : null,
         child: Column(
@@ -582,7 +582,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text('No session on ${_days[day - 1].toLowerCase()}.',
-                    style: const TextStyle(fontSize: 12.5, color: T.muted)),
+                    style: TextStyle(fontSize: 12.5, color: T.muted)),
               ),
             for (final s in todays) _sessionRow(s),
           ],
@@ -605,7 +605,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
           SizedBox(
             width: 108,
             child: Text('${_fmt(s.start)} - ${_fmt(s.end)}',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.indigo)),
           ),
           Expanded(
             child: Column(
@@ -622,7 +622,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text([if (s.place!.isNotEmpty) s.place!, if (s.university!.isNotEmpty) s.university!].join(' · '),
-                        style: const TextStyle(fontSize: 11.5, color: T.muted)),
+                        style: TextStyle(fontSize: 11.5, color: T.muted)),
                   ),
               ],
             ),
@@ -639,7 +639,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
           IconButton(
             tooltip: 'Edit',
             onPressed: () => _addSession(edit: s),
-            icon: const Icon(Icons.edit_outlined, size: 17, color: T.faint),
+            icon: Icon(Icons.edit_outlined, size: 17, color: T.faint),
           ),
           IconButton(
             tooltip: 'Remove',
@@ -647,7 +647,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
               await Dao.deleteStudySession(s.id);
               await _reload();
             },
-            icon: const Icon(Icons.delete_outline, size: 17, color: T.faint),
+            icon: Icon(Icons.delete_outline, size: 17, color: T.faint),
           ),
         ],
       ),
