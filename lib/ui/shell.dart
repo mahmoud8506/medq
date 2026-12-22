@@ -143,6 +143,7 @@ class _AppShellState extends State<AppShell> {
       7 => const SettingsPage(),
       8 => const UsersPage(),
       10 => const StudyPlanPage(),
+      12 => const TermPage(planOnly: true),
       _ => const MorePage(),
     };
   }
@@ -197,6 +198,7 @@ class _AppShellState extends State<AppShell> {
                 _NavItem(icon: Icons.swap_horiz_rounded, label: 'Import & Export', index: 5),
                 _NavItem(icon: Icons.folder_outlined, label: 'Materials', index: 6, count: counts['materials']),
                 _NavItem(icon: Icons.calendar_month_outlined, label: 'Study plan', index: 10),
+                _NavItem(icon: Icons.event_note_outlined, label: 'Plan', index: 12),
                 const SizedBox(height: 14),
                 const _SectionLabel('SYSTEM'),
                 _NavItem(icon: Icons.settings_outlined, label: 'Settings', index: 7),
@@ -667,6 +669,7 @@ class _AppShellState extends State<AppShell> {
     final s = AppState.I;
     final items = [
       (Icons.grid_view_rounded, 'Home', 0),
+      (Icons.event_note_outlined, 'Plan', 12),
       (Icons.layers_outlined, 'Modules', 1),
       (Icons.help_outline_rounded, 'Bank', 2),
       (Icons.track_changes_outlined, 'Practice', 3),

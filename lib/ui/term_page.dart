@@ -21,7 +21,11 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 /// The term page: everything that belongs to one term in one place, with the
 /// teaching schedule laid out week by week and edited from here.
 class TermPage extends StatefulWidget {
-  const TermPage({super.key});
+  const TermPage({super.key, this.planOnly = false});
+
+  /// True when the page is opened as the Plan tab: the teaching schedule
+  /// fills the screen and the term's files stay on the term page.
+  final bool planOnly;
 
   @override
   State<TermPage> createState() => _TermPageState();
@@ -604,6 +608,33 @@ class _TermPageState extends State<TermPage> {
       if ((header['year'] ?? '').isNotEmpty) 'Year ${header['year']}',
       if ((header['code'] ?? '').isNotEmpty) 'Term ${header['code']}',
     ].join(' · ');
+    if (widget.planOnly) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageHeader(
+              title: 'Plan',
+              subtitle: 'Teaching schedule · ${term.name}',
+              actions: [
+                OutlinedButton.icon(
+                  onPressed: _exportCalendar,
+                  icon: const Icon(Icons.event_available_outlined, size: 16),
+                  label: const Text('Export to calendar'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _editTerm,
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Term settings'),
+                ),
+              ],
+            ),
+            _schedule(),
+          ],
+        ),
+      );
+    }
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
