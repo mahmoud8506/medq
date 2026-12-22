@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'study_paths.dart';
+import '../slides_export.dart';
 import 'widgets.dart';
 
 class QuestionBankPage extends StatefulWidget {
@@ -150,6 +151,25 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                     MaterialPageRoute(builder: (_) => const SimulationPage())),
                 icon: const Icon(Icons.timer_outlined, size: 17),
                 label: const Text('Simulate exam'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: (list == null || list!.isEmpty)
+                    ? null
+                    : () async {
+                        final where = await exportQuestionsToSlides(
+                          list!.take(60).toList(),
+                          fileName: 'MedQ slides ${list!.length} questions.pptx',
+                          header: [
+                            'Question bank',
+                            '${list!.length} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
+                          ],
+                        );
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Slides saved to $where')));
+                      },
+                icon: const Icon(Icons.slideshow_outlined, size: 17),
+                label: const Text('Slides'),
               ),
               const SizedBox(width: 8),
               if (AppState.I.canEdit)

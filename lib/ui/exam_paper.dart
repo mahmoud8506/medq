@@ -12,6 +12,7 @@ import '../state.dart';
 import '../pdf.dart';
 import '../theme.dart';
 import '../xlsx.dart';
+import '../slides_export.dart';
 import 'item_analysis.dart';
 import 'save_file.dart';
 import 'widgets.dart';
@@ -396,6 +397,23 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     );
   }
 
+  /// The paper as a teaching deck: a question slide, then its answer slide.
+  Future<void> _exportSlides() async {
+    final e = exam;
+    if (e == null) return;
+    final header = <String>[
+      '${e.title} · $_formName',
+      if (university.trim().isNotEmpty) university.trim(),
+      if (faculty.trim().isNotEmpty) faculty.trim(),
+      if (department.trim().isNotEmpty) department.trim(),
+      if (termYear.trim().isNotEmpty || termCode.trim().isNotEmpty)
+        [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join(' · '),
+      '${questions.length} questions · ${totalMarks.toStringAsFixed(0)} marks',
+    ];
+    final where = await exportQuestionsToSlides(questions, fileName: '${_fileBase(e)} slides.pptx', header: header);
+    if (mounted) setState(() => message = 'Slides saved to $where');
+  }
+
   Future<void> _exportExcel() async {
     final e = exam;
     if (e == null) return;
@@ -495,6 +513,11 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                     },
                     icon: const Icon(Icons.grading_outlined, size: 17),
                     label: const Text('Mark students'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _exportSlides,
+                    icon: const Icon(Icons.slideshow_outlined, size: 17),
+                    label: const Text('PowerPoint'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _exportGoogleForm,

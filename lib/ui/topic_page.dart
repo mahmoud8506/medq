@@ -8,6 +8,7 @@ import '../theme.dart';
 import 'import_export.dart';
 import 'material_actions.dart';
 import 'save_file.dart';
+import '../slides_export.dart';
 import 'widgets.dart';
 
 /// One topic on its own page: the material for it first, then its questions.
@@ -123,6 +124,25 @@ class _TopicPageState extends State<TopicPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported ${questions.length} questions to $saved')));
   }
 
+  /// This topic as a deck: one question a slide, the answer next and in the notes.
+  Future<void> _exportSlides() async {
+    if (questions.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions yet.')));
+      return;
+    }
+    final where = await exportQuestionsToSlides(
+      questions,
+      fileName: '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'} slides.pptx',
+      header: [
+        '${topic?.name ?? 'Topic'}',
+        if ((module?.name ?? '').isNotEmpty) module!.name,
+        '${questions.length} questions',
+      ],
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Slides saved to $where')));
+  }
+
   Future<void> _template() async {
     final saved = await saveQuestionTemplate();
     if (!mounted) return;
@@ -214,6 +234,11 @@ class _TopicPageState extends State<TopicPage> {
                 onPressed: _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
                 label: const Text('PDF'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _exportSlides,
+                icon: const Icon(Icons.slideshow_outlined, size: 16),
+                label: const Text('Slides'),
               ),
               if (AppState.I.canEdit)
                 FilledButton.icon(
