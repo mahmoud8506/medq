@@ -445,6 +445,9 @@ Future<void> seedDatabase(Backend db) async {
       'marks': q.marks,
       'used_count': q.used,
       'status': 'published',
+      'tags': counter % 3 == 0
+          ? 'high-yield'
+          : (counter % 3 == 1 ? 'revision' : 'high-yield, revision'),
       'case_text': q.caseText,
       'model_answer': q.modelAnswer,
       'rubric': q.rubric,

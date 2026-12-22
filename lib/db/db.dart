@@ -88,6 +88,7 @@ class Db {
       'ALTER TABLE modules ADD COLUMN term_id INTEGER',
       'ALTER TABLE questions ADD COLUMN term_id INTEGER',
       'ALTER TABLE exams ADD COLUMN term_id INTEGER',
+      'ALTER TABLE questions ADD COLUMN tags TEXT',
     ]) {
       try {
         await b.execute(ddl);
@@ -167,6 +168,7 @@ class Db {
       rubric TEXT,
       used_count INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'published',
+      tags TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT
     )''',

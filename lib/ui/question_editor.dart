@@ -18,6 +18,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   final _text = TextEditingController();
   final _textAr = TextEditingController();
   final _explanation = TextEditingController();
+  final _tags = TextEditingController();
   final _caseText = TextEditingController();
   final _modelAnswer = TextEditingController();
   final _rubric = TextEditingController();
@@ -47,7 +48,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
 
   @override
   void dispose() {
-    for (final c in [_text, _textAr, _explanation, _caseText, _modelAnswer, _rubric, _code, _marks]) {
+    for (final c in [_text, _textAr, _explanation, _tags, _caseText, _modelAnswer, _rubric, _code, _marks]) {
       c.dispose();
     }
     for (final c in [...optionTexts, ...subPrompts, ...subMarks, ...subAnswers]) {
@@ -76,6 +77,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         _text.text = q.text;
         _textAr.text = q.textAr ?? '';
         _explanation.text = q.explanation ?? '';
+        _tags.text = q.tags ?? '';
         _caseText.text = q.caseText ?? '';
         _modelAnswer.text = q.modelAnswer ?? '';
         _rubric.text = q.rubric ?? '';
@@ -160,6 +162,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       text: type == 'case' && _text.text.trim().isEmpty ? 'Case scenario' : _text.text.trim(),
       textAr: _textAr.text.trim().isEmpty ? null : _textAr.text.trim(),
       explanation: _explanation.text.trim().isEmpty ? null : _explanation.text.trim(),
+      tags: _normaliseTags(_tags.text),
       difficulty: difficulty,
       bloom: bloom,
       marks: double.tryParse(_marks.text.trim()) ?? 1,
@@ -667,10 +670,25 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     return AppCard(
       title: 'Explanation',
       subtitle: 'Shown after answering in practice mode',
-      child: TextField(
-        controller: _explanation,
-        maxLines: 4,
-        decoration: const InputDecoration(hintText: 'Why the correct answer is correct, and why the others are not'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _explanation,
+            maxLines: 4,
+            decoration: const InputDecoration(hintText: 'Why the correct answer is correct, and why the others are not'),
+          ),
+          const SizedBox(height: 14),
+          _label('Tags'),
+          TextField(
+            controller: _tags,
+            decoration: const InputDecoration(
+              hintText: 'Comma separated, e.g. high-yield, exam 2024, difficult',
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text('Used to group questions and to filter the question bank.', style: TextStyle(fontSize: 12)),
+        ],
       ),
     );
   }
@@ -763,4 +781,16 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         padding: const EdgeInsets.only(bottom: 6),
         child: Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
       );
+}
+
+/// Trims tags, drops blanks and repeats, keeps one comma-separated string.
+String? _normaliseTags(String raw) {
+  final seen = <String>{};
+  final out = <String>[];
+  for (final part in raw.split(',')) {
+    final t = part.trim();
+    if (t.isEmpty) continue;
+    if (seen.add(t.toLowerCase())) out.add(t);
+  }
+  return out.isEmpty ? null : out.join(', ');
 }

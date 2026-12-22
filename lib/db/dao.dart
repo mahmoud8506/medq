@@ -11,6 +11,7 @@ class QuestionFilter {
   final String? type;
   final String? difficulty;
   final String? bloom;
+  final String? tag;
   final bool onlyUnused;
   final bool onlyMissingExplanation;
   final int limit;
@@ -22,6 +23,7 @@ class QuestionFilter {
     this.type,
     this.difficulty,
     this.bloom,
+    this.tag,
     this.onlyUnused = false,
     this.onlyMissingExplanation = false,
     this.limit = 400,
@@ -34,6 +36,7 @@ class QuestionFilter {
     String? type,
     String? difficulty,
     String? bloom,
+    String? tag,
     bool? onlyUnused,
     bool? onlyMissingExplanation,
     bool clearModule = false,
@@ -41,6 +44,7 @@ class QuestionFilter {
     bool clearType = false,
     bool clearDifficulty = false,
     bool clearBloom = false,
+    bool clearTag = false,
   }) {
     return QuestionFilter(
       query: query ?? this.query,
@@ -49,6 +53,7 @@ class QuestionFilter {
       type: clearType ? null : (type ?? this.type),
       difficulty: clearDifficulty ? null : (difficulty ?? this.difficulty),
       bloom: clearBloom ? null : (bloom ?? this.bloom),
+      tag: clearTag ? null : (tag ?? this.tag),
       onlyUnused: onlyUnused ?? this.onlyUnused,
       onlyMissingExplanation: onlyMissingExplanation ?? this.onlyMissingExplanation,
       limit: limit,
@@ -62,6 +67,7 @@ class QuestionFilter {
     if (type != null) n++;
     if (difficulty != null) n++;
     if (bloom != null) n++;
+    if (tag != null) n++;
     if (onlyUnused) n++;
     if (onlyMissingExplanation) n++;
     return n;
@@ -83,6 +89,7 @@ class QuestionDraft {
   String? caseText;
   String? modelAnswer;
   String? rubric;
+  String? tags;
   List<DraftOption> options;
   List<DraftSubpart> subparts;
   List<int>? imageBytes;
@@ -102,6 +109,7 @@ class QuestionDraft {
     this.caseText,
     this.modelAnswer,
     this.rubric,
+    this.tags,
     List<DraftOption>? options,
     List<DraftSubpart>? subparts,
     this.imageBytes,
@@ -555,6 +563,10 @@ class Dao {
       where.add('q.bloom = ?');
       args.add(f.bloom);
     }
+    if (f.tag != null) {
+      where.add("(',' || REPLACE(COALESCE(q.tags,''), ' ', '') || ',') LIKE ?");
+      args.add('%,${f.tag},');
+    }
     if (activeTermId != null) {
       where.add('q.term_id = ?');
       args.add(activeTermId);
@@ -607,6 +619,7 @@ class Dao {
       caseText: q.caseText,
       modelAnswer: q.modelAnswer,
       rubric: q.rubric,
+      tags: q.tags,
       options: optionRows
           .map((r) => QOption(
                 id: r['id'] as int,
@@ -647,7 +660,26 @@ class Dao {
       caseText: r['case_text'] as String?,
       modelAnswer: r['model_answer'] as String?,
       rubric: r['rubric'] as String?,
+      tags: r['tags'] as String?,
     );
+  }
+
+  /// Every tag in use in the active term, sorted, for the bank filter.
+  static Future<List<String>> allTags({int? termId}) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+        "SELECT tags FROM questions WHERE TRIM(COALESCE(tags,'')) <> '' AND (? IS NULL OR term_id = ?)",
+        [termId, termId]);
+    final set = <String>{};
+    for (final r in rows) {
+      final raw = (r['tags'] ?? '') as String;
+      for (final t in raw.split(',')) {
+        final v = t.trim();
+        if (v.isNotEmpty) set.add(v);
+      }
+    }
+    final list = set.toList()..sort();
+    return list;
   }
 
   static Future<int> saveQuestion(QuestionDraft d, {List<int>? image}) async {
@@ -667,6 +699,7 @@ class Dao {
       'case_text': d.caseText,
       'model_answer': d.modelAnswer,
       'rubric': d.rubric,
+      'tags': d.tags,
       'updated_at': now,
       if (image != null) 'image': image,
     };

@@ -47,10 +47,12 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   }
 
   int dueCount = 0;
+  List<String> tagOptions = const [];
 
   Future<void> _load() async {
     modules = await Dao.modules_();
     dueCount = await Dao.dueCount();
+    tagOptions = await Dao.allTags(termId: Dao.activeTermId);
     if (filter.moduleId != null) {
       topics = await Dao.topics(filter.moduleId!);
     } else {
@@ -254,6 +256,27 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                           _option(b, filter.bloom == b, () {
                             Navigator.pop(context);
                             _setFilter(filter.copyWith(bloom: b));
+                          }),
+                      ]),
+                    ),
+                    FilterButton(
+                      label: filter.tag == null ? 'Tag' : filter.tag!,
+                      active: filter.tag != null,
+                      icon: Icons.label_outline,
+                      onTap: () => _pickFilter('Filter by tag', [
+                        _option('All tags', filter.tag == null, () {
+                          Navigator.pop(context);
+                          _setFilter(filter.copyWith(clearTag: true));
+                        }),
+                        if (tagOptions.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Text('No tags yet. Add tags in the question editor.', style: TextStyle(fontSize: 12.5)),
+                          ),
+                        for (final t in tagOptions)
+                          _option(t, filter.tag == t, () {
+                            Navigator.pop(context);
+                            _setFilter(filter.copyWith(tag: t));
                           }),
                       ]),
                     ),

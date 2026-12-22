@@ -77,6 +77,7 @@ class Question {
   final String? caseText;
   final String? modelAnswer;
   final String? rubric;
+  final String? tags;
 
   const Question({
     required this.id,
@@ -100,6 +101,7 @@ class Question {
     this.caseText,
     this.modelAnswer,
     this.rubric,
+    this.tags,
   });
 
   bool get hasExplanation => (explanation ?? '').trim().isNotEmpty;
