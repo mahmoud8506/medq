@@ -31,24 +31,45 @@ const _tables = [
   'settings',
 ];
 
-/// Writes every table into one JSON file the user can keep or move to another
-/// machine. The desktop launcher also keeps the real medq.db beside the exe;
-/// this is the portable copy that works on the phone and in the browser too.
-Future<String> exportBackup() async {
+/// Every table the database actually has, parents first so a restore can
+/// write them back in order. Tables added later are picked up automatically
+/// instead of being silently left out of the backup.
+Future<List<String>> allTables() async {
+  final db = await Db.backend();
+  final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%'");
+  final names = rows.map((r) => '${r['name']}').toList();
+  final ordered = <String>[for (final t in _tables) if (names.contains(t)) t];
+  for (final n in names) {
+    if (!ordered.contains(n)) ordered.add(n);
+  }
+  return ordered;
+}
+
+/// The whole bank as one map: every table, every row, binary columns kept as
+/// base64. Both the saved backup file and the automatic copies use this.
+Future<Map<String, Object?>> backupPayload() async {
   final db = await Db.backend();
   final data = <String, Object?>{};
-  for (final t in _tables) {
+  for (final t in await allTables()) {
     final rows = await db.rawQuery('SELECT * FROM $t');
     data[t] = rows
         .map((r) => r.map((k, v) => MapEntry(k, v is List<int> ? {'\$b64': base64Encode(v)} : v)))
         .toList();
   }
-  final payload = {
+  return {
     'app': 'MedQ',
     'version': 1,
     'exported_at': DateTime.now().toIso8601String(),
     'tables': data,
   };
+}
+
+/// Writes every table into one JSON file the user can keep or move to another
+/// machine. The desktop launcher also keeps the real medq.db beside the exe;
+/// this is the portable copy that works on the phone and in the browser too.
+Future<String> exportBackup() async {
+  final payload = await backupPayload();
   final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(payload)));
   final stamp = DateTime.now().toIso8601String().substring(0, 10);
   return saveBytes('MedQ backup $stamp.json', bytes);
@@ -60,14 +81,23 @@ Future<int> importBackup(List<int> bytes) async {
   if (decoded is! Map || decoded['tables'] is! Map) {
     throw const FormatException('Not a MedQ backup');
   }
+  return restorePayload(decoded as Map);
+}
+
+/// Puts a backup's rows back in place, replacing what is on this device.
+Future<int> restorePayload(Map decoded) async {
+  if (decoded['tables'] is! Map) {
+    throw const FormatException('Not a MedQ backup');
+  }
   final tables = decoded['tables'] as Map;
   final db = await Db.backend();
+  final order = await allTables();
   var total = 0;
   // Delete children first, then write parents first.
-  for (final t in _tables.reversed) {
+  for (final t in order.reversed) {
     await db.execute('DELETE FROM $t');
   }
-  for (final t in _tables) {
+  for (final t in order) {
     final rows = tables[t];
     if (rows is! List) continue;
     for (final row in rows) {

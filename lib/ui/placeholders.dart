@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../backup.dart';
+import 'auto_backup_card.dart';
 import '../db/dao.dart';
 import '../material_store.dart';
 import '../db/db.dart';
@@ -415,6 +416,12 @@ class _SettingsPageState extends State<SettingsPage> {
             title: 'Backup',
             subtitle: 'One file with everything inside it',
             child: BackupButtons(),
+          ),
+          const SizedBox(height: 16),
+          const AppCard(
+            title: 'Automatic backups',
+            subtitle: 'Copies MedQ keeps by itself, one tap to go back to one',
+            child: AutoBackupCard(),
           ),
           const SizedBox(height: 16),
           AppCard(
