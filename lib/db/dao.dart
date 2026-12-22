@@ -151,7 +151,8 @@ class Dao {
         .toList();
   }
 
-  static Future<int> addTerm(String name, {String? university, String? faculty, String? department}) async {
+  static Future<int> addTerm(String name,
+      {String? university, String? faculty, String? department, String? year, String? code}) async {
     final db = await _db;
     final rows = await db.rawQuery('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM terms');
     final pos = (rows.first['p'] as num).toInt();
@@ -162,6 +163,8 @@ class Dao {
       'university': university,
       'faculty': faculty,
       'department': department,
+      'year': year,
+      'code': code,
     });
   }
 
@@ -175,15 +178,20 @@ class Dao {
       'university': '${r['university'] ?? ''}',
       'faculty': '${r['faculty'] ?? ''}',
       'department': '${r['department'] ?? ''}',
+      'year': '${r['year'] ?? ''}',
+      'code': '${r['code'] ?? ''}',
     };
   }
 
-  static Future<void> setTermHeader(int termId, {String? university, String? faculty, String? department}) async {
+  static Future<void> setTermHeader(int termId,
+      {String? university, String? faculty, String? department, String? year, String? code}) async {
     final b = await _db;
     await b.update('terms', {
       'university': university,
       'faculty': faculty,
       'department': department,
+      'year': year,
+      'code': code,
     }, where: 'id = ?', whereArgs: [termId]);
   }
 
@@ -321,7 +329,11 @@ class Dao {
     final db = await _db;
     final header = await termHeader(sourceId);
     final newId = await addTerm(name,
-        university: header['university'], faculty: header['faculty'], department: header['department']);
+        university: header['university'],
+        faculty: header['faculty'],
+        department: header['department'],
+        year: header['year'],
+        code: header['code']);
     final modules = await db.rawQuery('SELECT * FROM modules WHERE term_id = ? ORDER BY position, id', [sourceId]);
     final topicMap = <int, int>{};
     for (final m in modules) {

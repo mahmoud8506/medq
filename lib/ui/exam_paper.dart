@@ -42,6 +42,8 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
   String faculty = _defaultFaculty;
   String department = _defaultDepartment;
   String doctors = '';
+  String termYear = '';
+  String termCode = '';
   bool loading = true;
   String? message;
 
@@ -72,6 +74,8 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
           ? th['department']!
           : ((d ?? '').trim().isEmpty ? _defaultDepartment : d!);
       doctors = doc ?? '';
+      termYear = th['year'] ?? '';
+      termCode = th['code'] ?? '';
     });
   }
 
@@ -80,6 +84,8 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     final f = TextEditingController(text: faculty);
     final d = TextEditingController(text: department);
     final docs = TextEditingController(text: doctors);
+    final yr = TextEditingController(text: termYear);
+    final cd = TextEditingController(text: termCode);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -95,6 +101,10 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                 TextField(controller: f, decoration: const InputDecoration(labelText: 'Faculty')),
                 const SizedBox(height: 12),
                 TextField(controller: d, decoration: const InputDecoration(labelText: 'Department')),
+                const SizedBox(height: 12),
+                TextField(controller: yr, decoration: const InputDecoration(labelText: 'Year')),
+                const SizedBox(height: 12),
+                TextField(controller: cd, decoration: const InputDecoration(labelText: 'Term code')),
                 const SizedBox(height: 12),
                 TextField(
                   controller: docs,
@@ -125,7 +135,8 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     if (ok != true) return;
     final termId = AppState.I.currentTermId;
     if (termId != null) {
-      await Dao.setTermHeader(termId, university: u.text.trim(), faculty: f.text.trim(), department: d.text.trim());
+      await Dao.setTermHeader(termId,
+          university: u.text.trim(), faculty: f.text.trim(), department: d.text.trim(), year: yr.text.trim(), code: cd.text.trim());
     }
     await Dao.setSetting(_keyUniversity, u.text.trim());
     await Dao.setSetting(_keyFaculty, f.text.trim());
@@ -235,6 +246,8 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     doc.text(university, size: 11);
     doc.text(faculty, size: 11);
     doc.text(department, size: 10);
+    final termLine = [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join('  ·  ');
+    if (termLine.isNotEmpty) doc.text(termLine, size: 10);
     doc.space(6);
     doc.heading(exam?.title ?? 'Exam', size: 16);
     doc.text('${exam?.code ?? ''} - ${questions.length} questions - '
@@ -290,7 +303,14 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     final blocks = <DocBlock>[
       DocBlock(university, bold: true, size: 28, align: DocAlign.center, spaceAfter: 20),
       DocBlock(faculty, bold: true, size: 26, align: DocAlign.center, spaceAfter: 20),
-      DocBlock(department, size: 22, align: DocAlign.center, spaceAfter: 120),
+      DocBlock(department, size: 22, align: DocAlign.center, spaceAfter: 40),
+      if (termYear.trim().isNotEmpty || termCode.trim().isNotEmpty)
+        DocBlock(
+          [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join('   ·   '),
+          size: 20,
+          align: DocAlign.center,
+          spaceAfter: 120,
+        ),
       DocBlock(e.title, bold: true, size: 28, align: DocAlign.center, spaceAfter: 60),
       DocBlock(
         '${e.code ?? ''}   ·   Form ${e.form}   ·   ${e.durationMin} minutes   ·   ${totalMarks.toStringAsFixed(0)} marks',
@@ -483,6 +503,12 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
             Text(university, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.ink)),
             Text(faculty, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: T.ink)),
             Text(department, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: T.muted)),
+            if (termYear.trim().isNotEmpty || termCode.trim().isNotEmpty)
+              Text(
+                [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join('  ·  '),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11.5, color: T.muted),
+              ),
             const SizedBox(height: 18),
             Text(e.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
             const SizedBox(height: 4),

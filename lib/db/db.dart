@@ -96,6 +96,8 @@ class Db {
       'ALTER TABLE terms ADD COLUMN university TEXT',
       'ALTER TABLE terms ADD COLUMN faculty TEXT',
       'ALTER TABLE terms ADD COLUMN department TEXT',
+      'ALTER TABLE terms ADD COLUMN year TEXT',
+      'ALTER TABLE terms ADD COLUMN code TEXT',
     ]) {
       try {
         await b.execute(ddl);
@@ -150,7 +152,9 @@ class Db {
       created_at TEXT NOT NULL,
       university TEXT,
       faculty TEXT,
-      department TEXT
+      department TEXT,
+      year TEXT,
+      code TEXT
     )''',
     '''CREATE TABLE IF NOT EXISTS modules(
       id INTEGER PRIMARY KEY AUTOINCREMENT,

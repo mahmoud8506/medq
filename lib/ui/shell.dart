@@ -403,6 +403,8 @@ class _AppShellState extends State<AppShell> {
         text: (inherited['university'] ?? '').isNotEmpty ? inherited['university']! : (await Dao.setting('paper_university') ?? 'Mansoura University'));
     final faculty = TextEditingController(
         text: (inherited['faculty'] ?? '').isNotEmpty ? inherited['faculty']! : (await Dao.setting('paper_faculty') ?? 'Faculty of Medicine'));
+    final year = TextEditingController(text: inherited['year'] ?? '');
+    final termCode = TextEditingController(text: inherited['code'] ?? '');
     final department = TextEditingController(
         text: (inherited['department'] ?? '').isNotEmpty ? inherited['department']! : (await Dao.setting('paper_department') ?? 'Department of Obstetrics and Gynaecology'));
     if (!mounted) return;
@@ -427,6 +429,10 @@ class _AppShellState extends State<AppShell> {
                 TextField(controller: faculty, decoration: const InputDecoration(labelText: 'Faculty')),
                 const SizedBox(height: 12),
                 TextField(controller: department, decoration: const InputDecoration(labelText: 'Department')),
+                const SizedBox(height: 12),
+                TextField(controller: year, decoration: const InputDecoration(labelText: 'Year', hintText: 'e.g. 2026/2027')),
+                const SizedBox(height: 12),
+                TextField(controller: termCode, decoration: const InputDecoration(labelText: 'Term code', hintText: 'e.g. T1-2026')),
               ],
             ),
           ),
@@ -441,7 +447,11 @@ class _AppShellState extends State<AppShell> {
     final termName = name.text.trim();
     if (termName.isEmpty) return;
     await s.newTerm(termName,
-        university: university.text.trim(), faculty: faculty.text.trim(), department: department.text.trim());
+        university: university.text.trim(),
+        faculty: faculty.text.trim(),
+        department: department.text.trim(),
+        year: year.text.trim(),
+        code: termCode.text.trim());
   }
 
   Future<String?> _askName(String title, String hint, {String? initial}) async {
