@@ -19,7 +19,16 @@ class AppState extends ChangeNotifier {
     'Import & Export',
     'Materials',
     'Settings',
+    'Users & roles',
+    'Groups',
+    'Study plan',
+    'More',
+    'Plan',
   ];
+
+  /// The title for a navigation index. A value that is not a page (an old
+  /// stored index, a tab added later) must never throw, so it is guarded.
+  static String pageTitle(int nav) => nav >= 0 && nav < pages.length ? pages[nav] : 'MedQ';
 
   User? user;
   bool get canEdit => user?.canEdit ?? true;

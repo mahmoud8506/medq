@@ -514,7 +514,7 @@ class _AppShellState extends State<AppShell> {
     } else if (s.questionEditorId != null) {
       crumbs.addAll(['Question bank', s.questionEditorId == 0 ? 'New question' : 'Edit question']);
     } else {
-      crumbs.add(AppState.pages[s.nav]);
+      crumbs.add(AppState.pageTitle(s.nav));
     }
     return Container(
       height: 60,
@@ -583,14 +583,14 @@ class _AppShellState extends State<AppShell> {
   }
 
   String _barTitle(AppState s) {
-    if (!s.inEditor) return AppState.pages[s.nav];
+    if (!s.inEditor) return AppState.pageTitle(s.nav);
     if (s.termPageOpen) return 'Term';
     if (s.topicPageId != null) return 'Topic';
     if (s.moduleEditorId != null) return 'Module';
     if (s.paperExamId != null) return 'Exam paper';
     if (s.examEditorId != null) return 'Exam';
     if (s.questionEditorId != null) return 'Question';
-    return AppState.pages[s.nav];
+    return AppState.pageTitle(s.nav);
   }
 
   AppBar _mobileBar(BuildContext context) {
