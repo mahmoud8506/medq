@@ -10,9 +10,15 @@ import 'package:pdf/widgets.dart' as pw;
 /// real table with the copper palette and a bar that shows each row's share.
 class PdfDoc {
   final String title;
+  final bool landscape;
   final List<Object> _items = [];
+  /// Indexes in [_items] where a new page starts, so a document can put one
+  /// week (or one station) on each page and still flow inside a page.
+  final List<int> _breaks = [];
 
-  PdfDoc({required this.title});
+  PdfDoc({required this.title, this.landscape = false});
+
+  void pageBreak() => _breaks.add(_items.length);
 
   void heading(String text, {double size = 14}) => _items.add(_Line(text, size, true, gapAfter: 6));
   void text(String value, {double size = 10}) => _items.add(_Line(value, size, false));
@@ -42,16 +48,26 @@ class PdfDoc {
     final data = await rootBundle.load('assets/fonts/Amiri-Regular.ttf');
     final font = pw.Font.ttf(data);
     final doc = pw.Document(title: title);
-    doc.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.fromLTRB(44, 44, 44, 44),
-        theme: pw.ThemeData.withFont(base: font, bold: font, italic: font, boldItalic: font),
-        build: (ctx) => [
-          for (final item in _items) _widget(font, item),
-        ],
-      ),
-    );
+    final pageFormat = landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4;
+    final chunks = <List<Object>>[];
+    var start = 0;
+    for (final b in _breaks) {
+      if (b > start) chunks.add(_items.sublist(start, b));
+      start = b;
+    }
+    if (start < _items.length || chunks.isEmpty) chunks.add(_items.sublist(start));
+    for (final chunk in chunks) {
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: pageFormat,
+          margin: const pw.EdgeInsets.fromLTRB(36, 36, 36, 36),
+          theme: pw.ThemeData.withFont(base: font, bold: font, italic: font, boldItalic: font),
+          build: (ctx) => [
+            for (final item in chunk) _widget(font, item),
+          ],
+        ),
+      );
+    }
     return doc.save();
   }
 

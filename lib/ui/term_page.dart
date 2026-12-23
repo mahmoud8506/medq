@@ -10,6 +10,7 @@ import '../ics.dart';
 import '../material_store.dart';
 import '../models.dart';
 import '../notifications.dart';
+import '../pdf.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'material_viewer.dart';
@@ -679,6 +680,123 @@ class _TermPageState extends State<TermPage> {
     return DateTime(day.year, day.month, day.day, h, m);
   }
 
+  // ------------------------------------------------------------ print
+
+  /// Prints the timetable: this week or every week of the semester, one week
+  /// per A4 landscape page, with the module, topic, room and group of each
+  /// session, saved as a PDF in the export folder.
+  Future<void> _printSchedule() async {
+    final start = _start;
+    if (start == null) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Print the schedule', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, 'week'),
+            child: const Text('This week'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, 'all'),
+            child: const Text('All weeks of the semester'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    try {
+      final doc = _scheduleDoc(all: choice == 'all');
+      final bytes = await doc.build();
+      final name = 'MedQ schedule ${(AppState.I.currentTerm?.name ?? 'semester').replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}.pdf';
+      final saved = await saveBytes(name, bytes);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved to $saved')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not build the PDF: $e')));
+    }
+  }
+
+  PdfDoc _scheduleDoc({required bool all}) {
+    final doc = PdfDoc(title: 'MedQ schedule', landscape: true);
+    final start = _start!;
+    final first = DateTime(start.year, start.month, start.day)
+        .subtract(Duration(days: (start.weekday - DateTime.sunday) % 7));
+    var weeks = 16;
+    final lastExam = examDays.map((e) => e.day).whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    if (lastExam != null) weeks = (lastExam.difference(first).inDays / 7).ceil() + 1;
+    weeks = weeks.clamp(4, 40);
+    final moduleCode = {for (final m in modules) m.id: m.code};
+    final groupName = {for (final g in classGroups) g.id: g.name};
+    final weeksToPrint = all ? [for (var w = 1; w <= weeks; w++) w] : [_currentWeek(first, weeks)];
+
+    for (var i = 0; i < weeksToPrint.length; i++) {
+      final w = weeksToPrint[i];
+      if (i > 0) doc.pageBreak();
+      final from = first.add(Duration(days: (w - 1) * 7));
+      final to = from.add(const Duration(days: 4));
+      doc.heading('${AppState.I.currentTerm?.name ?? 'Semester'} · Week $w'
+          '${(weekNames[w] ?? '').isEmpty ? '' : ' · ${weekNames[w]}'}', size: 15);
+      doc.text('${_d(from)} - ${_d(to)} · ${weekKinds[w] ?? 'teaching'}', size: 9);
+      doc.space(6);
+      final rows = <List<String>>[];
+      final inWeek = <StudySession>[];
+      for (final s in sessions) {
+        final raw = s.date;
+        if (raw == null) {
+          inWeek.add(s);
+          continue;
+        }
+        final d = DateTime.tryParse(raw);
+        if (d == null) continue;
+        if (!d.isBefore(from) && !d.isAfter(to.add(const Duration(hours: 23, minutes: 59)))) inWeek.add(s);
+      }
+      inWeek.sort((a, b) {
+        final da = a.date == null ? from.add(Duration(days: (a.weekday - DateTime.sunday) % 7)) : DateTime.parse(a.date!);
+        final db = b.date == null ? from.add(Duration(days: (b.weekday - DateTime.sunday) % 7)) : DateTime.parse(b.date!);
+        final c = da.compareTo(db);
+        return c != 0 ? c : a.start.compareTo(b.start);
+      });
+      for (final s in inWeek) {
+        final day = s.date == null ? from.add(Duration(days: (s.weekday - DateTime.sunday) % 7)) : DateTime.parse(s.date!);
+        rows.add([
+          _dayNames[(day.weekday - 1) % 7].substring(0, 3),
+          '${s.start}-${s.end}',
+          s.moduleId == null ? '' : (moduleCode[s.moduleId] ?? ''),
+          s.topic,
+          s.place ?? '',
+          s.groupId == null ? '' : (groupName[s.groupId] ?? ''),
+        ]);
+      }
+      if (rows.isEmpty) {
+        doc.text('No sessions this week.', size: 10);
+      } else {
+        doc.table(const ['Day', 'Time', 'Module', 'Topic', 'Room', 'Group'], rows,
+            flex: const [2, 3, 3, 8, 4, 4]);
+      }
+      final exams = examDays.where((e) {
+        final d = e.day;
+        return d != null && !d.isBefore(from) && !d.isAfter(to.add(const Duration(hours: 23, minutes: 59)));
+      }).toList();
+      if (exams.isNotEmpty) {
+        doc.space(6);
+        for (final e in exams) {
+          doc.text('${e.isMock ? 'Mock exam' : 'Exam'}: ${e.title} · ${_d(e.day!)}', size: 10);
+        }
+      }
+    }
+    return doc;
+  }
+
+  /// The week of the semester that contains today, or week one.
+  int _currentWeek(DateTime first, int weeks) {
+    final now = DateTime.now();
+    final diff = now.difference(first).inDays;
+    if (diff < 0) return 1;
+    return (diff ~/ 7 + 1).clamp(1, weeks);
+  }
+
   // ---------------------------------------------------------- term settings
 
   Future<void> _editTerm() async {
@@ -806,6 +924,11 @@ class _TermPageState extends State<TermPage> {
               title: 'Schedule',
               subtitle: 'Teaching schedule · ${term.name}',
               actions: [
+                OutlinedButton.icon(
+                  onPressed: _start == null ? null : _printSchedule,
+                  icon: const Icon(Icons.print_outlined, size: 16),
+                  label: const Text('Print'),
+                ),
                 OutlinedButton.icon(
                   onPressed: _exportCalendar,
                   icon: const Icon(Icons.event_available_outlined, size: 16),
