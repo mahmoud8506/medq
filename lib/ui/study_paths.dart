@@ -42,15 +42,28 @@ class _TryPageState extends State<TryPage> {
     _load();
   }
 
+  String? error;
+
   Future<void> _load() async {
-    final q = widget.onlyDue
-        ? await Dao.dueQuestions()
-        : await Dao.randomQuestions(moduleIds: const [], count: 200);
-    if (mounted) {
-      setState(() {
-        list = q;
-        loading = false;
-      });
+    try {
+      final q = widget.onlyDue
+          ? await Dao.dueQuestions()
+          : await Dao.randomQuestions(moduleIds: const [], count: 200);
+      if (mounted) {
+        setState(() {
+          list = q;
+          loading = false;
+          error = null;
+        });
+      }
+    } catch (e) {
+      // A failed query must say so, never leave a spinner turning forever.
+      if (mounted) {
+        setState(() {
+          loading = false;
+          error = '$e';
+        });
+      }
     }
   }
 
@@ -98,15 +111,49 @@ class _TryPageState extends State<TryPage> {
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
-          : openIndex == null
-              ? _listView()
-              : _questionView(list[openIndex!]),
+          : error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Text('Could not load the questions: $error',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: const Color(0xFFB3261E), height: 1.5)),
+                  ),
+                )
+              : openIndex == null
+                  ? _listView()
+                  : _questionView(list[openIndex!]),
     );
   }
 
   Widget _listView() {
     if (list.isEmpty) {
-      return Center(child: Text('No questions yet.', style: TextStyle(color: T.muted)));
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(widget.onlyDue ? Icons.event_available_outlined : Icons.help_outline_rounded,
+                  size: 30, color: T.faint),
+              const SizedBox(height: 10),
+              Text(
+                widget.onlyDue ? 'Nothing is due today' : 'No questions yet.',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: T.ink),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                widget.onlyDue
+                    ? 'A question comes back for review after you answer it in practice or in a simulated exam. '
+                        'Answer a few, and they will appear here on the day they are due.'
+                    : 'Add a question to the bank and it appears here.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+              ),
+            ],
+          ),
+        ),
+      );
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),

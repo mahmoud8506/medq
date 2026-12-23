@@ -16,3 +16,11 @@ Future<String> saveBytes(String name, Uint8List bytes, {List<String> folders = c
   html.Url.revokeObjectUrl(url);
   return 'your Downloads folder';
 }
+
+const medqRootFolder = '';
+
+Future<String> exportFolderPath() async => '';
+
+Future<void> setExportFolderPath(String? path) async {}
+
+Future<void> allowAllFilesAgain() async {}

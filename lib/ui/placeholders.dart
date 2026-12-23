@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'package:url_launcher/url_launcher.dart';
@@ -16,6 +17,7 @@ import '../theme.dart';
 import 'blueprint.dart';
 import 'groups.dart';
 import 'material_viewer.dart';
+import 'save_file.dart';
 import 'widgets.dart';
 
 class ExamsPage extends StatefulWidget {
@@ -425,6 +427,12 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 16),
           const AppCard(
+            title: 'Export folder',
+            subtitle: 'Where every exported file goes',
+            child: ExportFolderCard(),
+          ),
+          const SizedBox(height: 16),
+          const AppCard(
             title: 'Theme',
             subtitle: 'Five looks for the whole app, on the phone and on the desktop',
             child: ThemePicker(),
@@ -659,5 +667,90 @@ class _ThemePickerState extends State<ThemePicker> {
         ],
       );
     });
+  }
+}
+
+
+/// Where exports land: the MedQ folder at the root of the phone's storage by
+/// default, or any folder he picks. Shows the real path so there is no doubt.
+class ExportFolderCard extends StatefulWidget {
+  const ExportFolderCard({super.key});
+
+  @override
+  State<ExportFolderCard> createState() => _ExportFolderCardState();
+}
+
+class _ExportFolderCardState extends State<ExportFolderCard> {
+  String? path;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final p = await exportFolderPath();
+    if (mounted) setState(() => path = p);
+  }
+
+  Future<void> _choose() async {
+    try {
+      final picked = await FilePicker.getDirectoryPath(dialogTitle: 'Where should MedQ save exported files?');
+      if (picked == null || picked.trim().isEmpty) return;
+      await setExportFolderPath(picked.trim());
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exports now go to ${picked.trim()}')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Could not use that folder: $e'),
+        backgroundColor: const Color(0xFFB3261E),
+      ));
+    }
+  }
+
+  Future<void> _reset() async {
+    await setExportFolderPath(null);
+    await allowAllFilesAgain();
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Exports go back to the MedQ folder')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = path;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          p == null
+              ? 'Reading the folder…'
+              : (p.isEmpty ? 'The browser always downloads to its own folder.' : p),
+          style: TextStyle(fontSize: 13, color: T.ink, height: 1.5),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'The first export asks once for All files access, which is what lets MedQ write to the root of the phone storage. '
+          'If it is refused, files go to Download/MedQ instead and the message says so.',
+          style: TextStyle(fontSize: 12, color: T.muted, height: 1.5),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _choose,
+              icon: const Icon(Icons.folder_open_outlined, size: 16),
+              label: const Text('Choose another folder'),
+            ),
+            TextButton(onPressed: _reset, child: const Text('Use the MedQ folder')),
+          ],
+        ),
+      ],
+    );
   }
 }
