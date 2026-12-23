@@ -472,19 +472,58 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _dueCard() {
+    final total = stats?.questions ?? 0;
+    final ratio = total == 0 ? 0.0 : (dueCount / total).clamp(0.0, 1.0);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
         title: 'Due for review',
         subtitle: 'Questions whose review day has come',
-        trailing: Text('$dueCount', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: T.indigoDeep)),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TryPage(onlyDue: true))),
-            icon: const Icon(Icons.play_arrow_rounded, size: 18),
-            label: const Text('Start review'),
-          ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 74,
+              height: 74,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: 74,
+                    height: 74,
+                    child: CircularProgressIndicator(
+                      value: ratio,
+                      strokeWidth: 7,
+                      backgroundColor: T.borderSoft,
+                      valueColor: AlwaysStoppedAnimation<Color>(T.indigo),
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('$dueCount', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+                      Text('DUE', style: TextStyle(fontSize: 8, letterSpacing: 0.6, color: T.muted)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$dueCount of $total questions are due today',
+                      style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.4)),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TryPage(onlyDue: true))),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                    label: const Text('Start review'),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
