@@ -7,7 +7,6 @@ import '../theme.dart';
 import '../auto_backup.dart';
 import 'analytics.dart';
 import 'blueprint_overview.dart';
-import 'course_spec.dart';
 import 'study_paths.dart';
 import 'widgets.dart';
 
@@ -122,8 +121,7 @@ class _DashboardPageState extends State<DashboardPage> {
           _upNextCard(),
           _dueCard(),
           _qualityCard(),
-          const BlueprintCard(),
-          const CourseSpecCard(),
+          _semesterCard2(),
           _backupCard(),
           if (s == null)
             const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: CircularProgressIndicator()))
@@ -558,6 +556,20 @@ class _DashboardPageState extends State<DashboardPage> {
               Text('Every question is complete.', style: TextStyle(fontSize: 12, color: T.green)),
           ],
         ),
+      ),
+    );
+  }
+
+  /// One card for the semester page, where the specifications and the
+  /// blueprint live together module by module.
+  Widget _semesterCard2() {
+    return AppCard(
+      title: 'Semester',
+      subtitle: 'Course specifications and the blueprint, module by module',
+      trailing: TextButton(onPressed: () => AppState.I.go(14), child: const Text('Open')),
+      child: Text(
+        'What each module promises to teach and how it is marked, next to what the bank actually holds for it.',
+        style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45),
       ),
     );
   }

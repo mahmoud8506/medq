@@ -196,6 +196,8 @@ class _SemesterPageState extends State<SemesterPage> {
             const SizedBox(height: 10),
           ],
           const SizedBox(height: 4),
+          _totalsCard(),
+          const SizedBox(height: 10),
           _groupsCard(),
         ],
       ),
@@ -222,10 +224,8 @@ class _SemesterPageState extends State<SemesterPage> {
     final specMarks = specMarkTotal(spec['assessment'] ?? '');
     final expanded = open.contains(m.id);
 
-    final blooms = <String, int>{};
-    for (final t in topicsByModule[m.id] ?? const <Topic>[]) {
-      // Bloom is per question; the module level numbers come from the bank.
-    }
+    final blooms = blueprint.bloomByModule[m.id] ?? const <String, int>{};
+    final bloomTotal = blooms.values.fold<int>(0, (a, b) => a + b);
 
     return AppCard(
       title: '${m.code} · ${m.name}',
@@ -311,7 +311,28 @@ class _SemesterPageState extends State<SemesterPage> {
                   ],
                 ),
               ),
-            if (blooms.isEmpty) const SizedBox.shrink(),
+            if (bloomTotal > 0) ...[
+              const SizedBox(height: 8),
+              Text('Bloom', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.muted)),
+              const SizedBox(height: 4),
+              for (final b in const ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'])
+                if ((blooms[b] ?? 0) > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 84, child: Text(b, style: TextStyle(fontSize: 11.5, color: T.inkSoft))),
+                        Expanded(child: CoverageBar((blooms[b] ?? 0) / bloomTotal, height: 5, color: T.amber)),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 26,
+                          child: Text('${blooms[b]}',
+                              textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: T.muted)),
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
           ],
         ],
       ),
@@ -337,6 +358,43 @@ class _SemesterPageState extends State<SemesterPage> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, color: T.inkSoft, height: 1.35),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _totalsCard() {
+    final total = blueprint.marks <= 0 ? 1.0 : blueprint.marks;
+    return AppCard(
+      title: 'Semester totals',
+      subtitle: '${blueprint.questions} questions · ${_fmt(blueprint.marks)} marks · ${modules.length} modules',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final m in modules)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('${m.code} · ${m.name}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: T.inkSoft)),
+                  ),
+                  Text(
+                    '${_fmt(blueprint.marksByModule[m.id] ?? 0)} m · '
+                    '${((blueprint.marksByModule[m.id] ?? 0) / total * 100).round()}%',
+                    style: TextStyle(fontSize: 11, color: T.muted),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(child: Text('Total', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink))),
+              Text('${_fmt(blueprint.marks)} marks', style: TextStyle(fontSize: 12, color: T.ink)),
+            ],
           ),
         ],
       ),

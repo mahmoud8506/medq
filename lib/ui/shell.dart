@@ -15,6 +15,7 @@ import 'module_editor.dart';
 import 'modules_page.dart';
 import 'import_export.dart';
 import 'placeholders.dart';
+import 'semester_page.dart';
 import 'semesters_page.dart';
 import 'practice.dart';
 import 'study_plan.dart';
@@ -164,6 +165,7 @@ class _AppShellState extends State<AppShell> {
       10 => const StudyPlanPage(),
       12 => const TermPage(planOnly: true),
       13 => const SemestersPage(),
+      14 => const SemesterPage(),
       _ => const MorePage(),
     };
   }
@@ -211,6 +213,7 @@ class _AppShellState extends State<AppShell> {
               children: [
                 const _SectionLabel('WORKSPACE'),
                 _NavItem(icon: Icons.grid_view_rounded, label: 'Dashboard', index: 0),
+                _NavItem(icon: Icons.school_outlined, label: 'Semester', index: 14),
                 _NavItem(icon: Icons.layers_outlined, label: 'Modules', index: 1, count: counts['modules']),
                 _NavItem(icon: Icons.help_outline_rounded, label: 'Question bank', index: 2, count: counts['questions']),
                 _NavItem(icon: Icons.track_changes_outlined, label: 'Practice', index: 3),
@@ -739,6 +742,7 @@ class _AppShellState extends State<AppShell> {
     final s = AppState.I;
     final items = [
       (Icons.grid_view_rounded, 'Home', 0),
+      (Icons.school_outlined, 'Semester', 14),
       (Icons.event_note_outlined, 'Plan', 12),
       (Icons.layers_outlined, 'Modules', 1),
       (Icons.help_outline_rounded, 'Bank', 2),

@@ -28,6 +28,7 @@ class BlueprintData {
   final Map<String, int> countByBloom;
   final Map<String, double> marksByBloom;
   final Map<String, int> countByType;
+  final Map<int, Map<String, int>> bloomByModule;
   final Map<int, int> targets;
   final int questions;
   final double marks;
@@ -41,6 +42,7 @@ class BlueprintData {
     required this.countByBloom,
     required this.marksByBloom,
     required this.countByType,
+    required this.bloomByModule,
     required this.targets,
     required this.questions,
     required this.marks,
@@ -55,6 +57,7 @@ class BlueprintData {
     countByBloom: {},
     marksByBloom: {},
     countByType: {},
+    bloomByModule: {},
     targets: {},
     questions: 0,
     marks: 0,
@@ -74,6 +77,7 @@ class BlueprintData {
     final byBloom = <String, int>{};
     final marksBloom = <String, double>{};
     final byType = <String, int>{};
+    final bloomByModule = <int, Map<String, int>>{};
     var totalMarks = 0.0;
     for (final q in questions) {
       final marks = q.marks <= 0 ? 1.0 : q.marks;
@@ -90,6 +94,10 @@ class BlueprintData {
       byBloom[bloom] = (byBloom[bloom] ?? 0) + 1;
       marksBloom[bloom] = (marksBloom[bloom] ?? 0) + marks;
       byType[q.type] = (byType[q.type] ?? 0) + 1;
+      if (q.moduleId != null) {
+        final m = bloomByModule.putIfAbsent(q.moduleId!, () => <String, int>{});
+        m[bloom] = (m[bloom] ?? 0) + 1;
+      }
     }
     return BlueprintData(
       modules: modules,
@@ -100,6 +108,7 @@ class BlueprintData {
       countByBloom: byBloom,
       marksByBloom: marksBloom,
       countByType: byType,
+      bloomByModule: bloomByModule,
       targets: targets,
       questions: questions.length,
       marks: totalMarks,
