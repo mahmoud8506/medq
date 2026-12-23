@@ -938,9 +938,63 @@ class Dao {
 
   static Future<void> setWeekName(int termId, int weekNo, String name) async {
     final b = await _db;
+    final rows = await b.select('week_names', where: 'term_id = ? AND week_no = ?', whereArgs: [termId, weekNo]);
+    if (rows.isEmpty) {
+      if (name.trim().isEmpty) return;
+      await b.insert('week_names', {'term_id': termId, 'week_no': weekNo, 'name': name.trim()});
+      return;
+    }
+    await b.update('week_names', {'name': name.trim()}, where: 'id = ?', whereArgs: [rows.first['id']]);
+  }
+
+  /// The weeks whose dates were moved by hand, week number -> yyyy-mm-dd.
+  static Future<Map<int, String>> weekStarts(int termId) async {
+    final b = await _db;
+    final rows = await b.select('week_names', where: 'term_id = ?', whereArgs: [termId]);
+    return {
+      for (final r in rows)
+        if (((r['start_date'] as String?) ?? '').isNotEmpty) (r['week_no'] as int): r['start_date'] as String,
+    };
+  }
+
+  /// Saves a week's own name and start date without touching the other weeks.
+  static Future<void> setWeek(int termId, int weekNo, {String? name, String? startDate}) async {
+    final b = await _db;
+    final rows = await b.select('week_names', where: 'term_id = ? AND week_no = ?', whereArgs: [termId, weekNo]);
+    if (rows.isEmpty) {
+      await b.insert('week_names', {
+        'term_id': termId,
+        'week_no': weekNo,
+        'name': (name ?? '').trim(),
+        'start_date': startDate,
+      });
+      return;
+    }
+    await b.update(
+      'week_names',
+      {
+        if (name != null) 'name': name.trim(),
+        if (startDate != null) 'start_date': startDate,
+      },
+      where: 'id = ?',
+      whereArgs: [rows.first['id']],
+    );
+  }
+
+  /// Removes a week's own name and date, so it goes back to following the
+  /// semester start date.
+  static Future<void> clearWeek(int termId, int weekNo) async {
+    final b = await _db;
     await b.delete('week_names', where: 'term_id = ? AND week_no = ?', whereArgs: [termId, weekNo]);
-    if (name.trim().isEmpty) return;
-    await b.insert('week_names', {'term_id': termId, 'week_no': weekNo, 'name': name.trim()});
+  }
+
+  static Future<int?> planWeekCount(int termId) async => int.tryParse(await setting('plan_weeks_$termId') ?? '');
+
+  static Future<void> setPlanWeekCount(int termId, int count) => setSetting('plan_weeks_$termId', '$count');
+
+  static Future<void> updateExamDay(int id, {required String title, required String date, String kind = 'exam'}) async {
+    final b = await _db;
+    await b.update('exam_days', {'title': title, 'date': date, 'kind': kind}, where: 'id = ?', whereArgs: [id]);
   }
 
   static Future<void> deleteTermFile(int id) async {

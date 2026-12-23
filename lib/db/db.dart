@@ -112,6 +112,7 @@ class Db {
       'ALTER TABLE terms ADD COLUMN start_date TEXT',
       'ALTER TABLE study_sessions ADD COLUMN date TEXT',
       'ALTER TABLE study_sessions ADD COLUMN remind_minutes INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE week_names ADD COLUMN start_date TEXT',
     ]) {
       try {
         await b.execute(ddl);

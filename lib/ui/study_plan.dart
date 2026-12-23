@@ -27,6 +27,9 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
   List<StudySession> sessions = const [];
   List<ExamDay> examDays = const [];
   DateTime? termStart;
+  Map<int, String> weekNames = const {};
+  Map<int, String> weekStarts = const {};
+  int? weekCount;
   bool loading = true;
   String? message;
   Timer? _reminder;
@@ -101,6 +104,14 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
     final termId = AppState.I.currentTermId;
     final header = termId == null ? const <String, String>{} : await Dao.termHeader(termId);
     final start = DateTime.tryParse(header['start_date'] ?? '');
+    var wNames = const <int, String>{};
+    var wStarts = const <int, String>{};
+    int? wCount;
+    if (termId != null) {
+      wNames = await Dao.weekNames(termId);
+      wStarts = await Dao.weekStarts(termId);
+      wCount = await Dao.planWeekCount(termId);
+    }
     if (!mounted) return;
     setState(() {
       plans = list;
@@ -108,6 +119,9 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
       sessions = rows;
       examDays = days;
       termStart = start;
+      weekNames = wNames;
+      weekStarts = wStarts;
+      weekCount = wCount;
       loading = false;
     });
   }
@@ -203,7 +217,10 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
       child: Column(
         children: [
           for (final d in examDays)
-            Padding(
+            InkWell(
+              onTap: () => _editExamDay(d),
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: [
@@ -251,9 +268,162 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
                 ],
               ),
             ),
+            ),
         ],
       ),
     );
+  }
+
+  /// Changes how many weeks the plan shows. The semester start date still
+  /// decides the dates; this only adds or drops weeks at the end.
+  Future<void> _changeWeekCount(int delta) async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) {
+      _say('Set the semester start date first.');
+      return;
+    }
+    final current = weekCount ?? (termStart == null ? 16 : 16);
+    final next = (current + delta).clamp(1, 60);
+    await Dao.setPlanWeekCount(termId, next);
+    if (!mounted) return;
+    setState(() => weekCount = next);
+    _say(delta > 0 ? 'Week $next added.' : 'Week $next removed.');
+  }
+
+  Future<void> _editWeek(int weekNo, DateTime startDate) async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) return;
+    final nameCtrl = TextEditingController(text: weekNames[weekNo] ?? '');
+    var date = startDate;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('Week $weekNo'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameCtrl, decoration: const InputDecoration(hintText: 'Name this week, e.g. Cardiology week')),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: Text('Starts ${date.day}/${date.month}/${date.year}')),
+                  TextButton(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: date,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null) setLocal(() => date = picked);
+                    },
+                    child: const Text('Change date'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Dao.clearWeek(termId, weekNo);
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('Reset this week'),
+            ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    final name = nameCtrl.text.trim();
+    nameCtrl.dispose();
+    if (saved != true) return;
+    await Dao.setWeek(termId, weekNo, name: name, startDate: _iso(date));
+    if (!mounted) return;
+    setState(() {
+      weekNames = {...weekNames, weekNo: name};
+      weekStarts = {...weekStarts, weekNo: _iso(date)};
+    });
+    _say('Week $weekNo saved.');
+  }
+
+  Future<void> _editExamDay(ExamDay d) async {
+    final titleCtrl = TextEditingController(text: d.title);
+    var date = d.day ?? DateTime.now();
+    var kind = d.kind;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Exam day'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: titleCtrl, decoration: const InputDecoration(hintText: 'Title')),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: Text('${date.day}/${date.month}/${date.year}')),
+                  TextButton(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: date,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null) setLocal(() => date = picked);
+                    },
+                    child: const Text('Change date'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: kind,
+                items: const [
+                  DropdownMenuItem(value: 'exam', child: Text('Exam')),
+                  DropdownMenuItem(value: 'mock', child: Text('Mock exam')),
+                ],
+                onChanged: (v) => setLocal(() => kind = v ?? 'exam'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Dao.deleteExamDay(d.id);
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('Remove'),
+            ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    final title = titleCtrl.text.trim();
+    titleCtrl.dispose();
+    if (ok != true) return;
+    if (title.isEmpty) {
+      _say('Give the exam day a title.');
+      return;
+    }
+    await Dao.updateExamDay(d.id, title: title, date: _iso(date), kind: kind);
+    await _reload();
+    _say('Exam day saved.');
+  }
+
+  static String _iso(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   static String _monthShort(DateTime? d) {
@@ -445,9 +615,11 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
       if (weeks < 4) weeks = 4;
       if (weeks > 40) weeks = 40;
     }
+    if (weekCount != null) weeks = weekCount!.clamp(1, 60);
     final cards = <Widget>[];
     for (var w = 1; w <= weeks; w++) {
-      final weekStart = start.add(Duration(days: (w - 1) * 7));
+      final moved = DateTime.tryParse(weekStarts[w] ?? '');
+      final weekStart = moved ?? start.add(Duration(days: (w - 1) * 7));
       final weekEnd = weekStart.add(const Duration(days: 6));
       final inWeek = <String>[];
       for (final s in sessions) {
@@ -462,8 +634,14 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
       cards.add(Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: AppCard(
-          title: 'Week $w',
+          title: 'Week $w${(weekNames[w] ?? '').isEmpty ? '' : ' · ${weekNames[w]}'}',
           subtitle: '${weekStart.day}/${weekStart.month} - ${weekEnd.day}/${weekEnd.month}',
+          trailing: IconButton(
+            tooltip: 'Edit this week',
+            onPressed: () => _editWeek(w, weekStart),
+            icon: Icon(Icons.edit_outlined, size: 15, color: T.muted),
+            visualDensity: VisualDensity.compact,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -505,10 +683,19 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text('The semester, week by week', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
+          Row(
+            children: [
+              Text('The semester, week by week',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () => _changeWeekCount(1),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Add week'),
+              ),
+            ],
           ),
+          const SizedBox(height: 4),
           ...cards,
         ],
       ),
