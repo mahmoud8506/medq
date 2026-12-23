@@ -178,15 +178,15 @@ class _SemesterPageState extends State<SemesterPage> {
               child: Text(message, style: TextStyle(fontSize: 12, color: T.green)),
             ),
           AppCard(
-            child: Wrap(
-              spacing: 22,
-              runSpacing: 12,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
+            child: Row(
               children: [
-                _stat('Modules', '${modules.length}'),
-                _stat('Questions', '${blueprint.questions}'),
-                _stat('Marks', _fmt(marks)),
-                _stat('Specs written', '$filled of ${modules.length}', warn: filled < modules.length),
-                _stat('Groups', '${groups.length}'),
+                Expanded(child: _stat('Modules', '${modules.length}')),
+                Expanded(child: _stat('Questions', '${blueprint.questions}')),
+                Expanded(child: _stat('Marks', _fmt(marks))),
+                Expanded(
+                  child: _stat('Specs', '$filled of ${modules.length}', warn: filled < modules.length),
+                ),
               ],
             ),
           ),
@@ -209,8 +209,11 @@ class _SemesterPageState extends State<SemesterPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: warn ? T.amber : T.ink)),
-        Text(label, style: TextStyle(fontSize: 11, color: T.muted)),
+        Text(value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: warn ? T.amber : T.ink)),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: T.muted)),
       ],
     );
   }
@@ -223,111 +226,130 @@ class _SemesterPageState extends State<SemesterPage> {
     final share = blueprint.marks <= 0 ? 0.0 : moduleMarks / blueprint.marks;
     final specMarks = specMarkTotal(spec['assessment'] ?? '');
     final expanded = open.contains(m.id);
-
     final blooms = blueprint.bloomByModule[m.id] ?? const <String, int>{};
     final bloomTotal = blooms.values.fold<int>(0, (a, b) => a + b);
 
     return AppCard(
-      title: '${m.code} · ${m.name}',
-      subtitle: hasSpec ? 'Specification written' : 'No specification yet',
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextButton.icon(
-            onPressed: () async {
-              await showDialog<bool>(
-                context: context,
-                builder: (_) => CourseSpecSheet(module: m, spec: spec),
-              );
-              await _load();
-            },
-            icon: const Icon(Icons.edit_outlined, size: 15),
-            label: Text(hasSpec ? 'Edit spec' : 'Write spec'),
-          ),
-          IconButton(
-            tooltip: expanded ? 'Fold' : 'Open',
-            onPressed: () => setState(() => expanded ? open.remove(m.id) : open.add(m.id)),
-            icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 20, color: T.muted),
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(5)),
+                child: Text(m.code,
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: T.indigo, letterSpacing: 0.2)),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(m.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await showDialog<bool>(
+                    context: context,
+                    builder: (_) => CourseSpecSheet(module: m, spec: spec),
+                  );
+                  await _load();
+                },
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(40, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(hasSpec ? 'Edit' : 'Write',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.indigo)),
+              ),
+              IconButton(
+                tooltip: expanded ? 'Fold' : 'Open',
+                onPressed: () => setState(() => expanded ? open.remove(m.id) : open.add(m.id)),
+                icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 20, color: T.muted),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: [
               Expanded(
                 child: Text(
                   hasSpec
-                      ? 'Objectives ${spec['objectives']!.trim().split('\n').length} · ILOs ${spec['ilos']!.trim().split('\n').length}'
-                          '${specMarks > 0 ? ' · ${_fmt(specMarks)} marks planned' : ''}'
-                      : 'Objectives, ILOs, content, methods and the marks split',
+                      ? '${spec['objectives']!.trim().split('\n').length} objectives · '
+                          '${spec['ilos']!.trim().split('\n').length} ILOs'
+                          '${specMarks > 0 ? ' · ${_fmt(specMarks)} marks' : ''}'
+                      : 'No specification yet',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: hasSpec ? T.inkSoft : T.muted),
+                  style: TextStyle(fontSize: 11, color: hasSpec ? T.muted : T.amber),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Text('$questions q · ${_fmt(moduleMarks)} m · ${(share * 100).round()}%',
-                  style: TextStyle(fontSize: 11.5, color: T.muted)),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.inkSoft)),
             ],
           ),
-          const SizedBox(height: 6),
-          CoverageBar(share, height: 6),
+          const SizedBox(height: 5),
+          CoverageBar(share, height: 5),
           if (expanded) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             if (hasSpec) ...[
               _specLine('Objectives', spec['objectives'] ?? ''),
               _specLine('ILOs', spec['ilos'] ?? ''),
               _specLine('Content', spec['content'] ?? ''),
               _specLine('Teaching methods', spec['methods'] ?? ''),
               if ((spec['assessment'] ?? '').trim().isNotEmpty) ...[
-                Text('Assessment', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.muted)),
+                Text('Assessment', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.muted)),
                 const SizedBox(height: 3),
                 for (final row in parseSpecMarks(spec['assessment'] ?? ''))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
                     child: Row(children: [
-                      Expanded(child: Text(row.label, style: TextStyle(fontSize: 12, color: T.inkSoft))),
-                      Text(_fmt(row.marks), style: TextStyle(fontSize: 11.5, color: T.muted)),
+                      Expanded(child: Text(row.label, style: TextStyle(fontSize: 11.5, color: T.inkSoft))),
+                      Text(_fmt(row.marks), style: TextStyle(fontSize: 11, color: T.muted)),
                     ]),
                   ),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
             ],
-            Text('Topics and coverage', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.muted)),
-            const SizedBox(height: 4),
+            Text('Topics', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.muted)),
+            const SizedBox(height: 3),
             for (final t in topicsByModule[m.id] ?? const <Topic>[])
               Padding(
-                padding: const EdgeInsets.only(bottom: 4),
+                padding: const EdgeInsets.only(bottom: 3),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(t.name,
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: T.inkSoft)),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: T.inkSoft)),
                     ),
                     Text('${blueprint.countByTopic[t.id] ?? 0} q · ${_fmt(blueprint.marksByTopic[t.id] ?? 0)} m',
-                        style: TextStyle(fontSize: 11, color: T.muted)),
+                        style: TextStyle(fontSize: 10.5, color: T.muted)),
                   ],
                 ),
               ),
             if (bloomTotal > 0) ...[
-              const SizedBox(height: 8),
-              Text('Bloom', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.muted)),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
+              Text('Bloom', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.muted)),
+              const SizedBox(height: 3),
               for (final b in const ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'])
                 if ((blooms[b] ?? 0) > 0)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.only(bottom: 3),
                     child: Row(
                       children: [
-                        SizedBox(width: 84, child: Text(b, style: TextStyle(fontSize: 11.5, color: T.inkSoft))),
-                        Expanded(child: CoverageBar((blooms[b] ?? 0) / bloomTotal, height: 5, color: T.amber)),
-                        const SizedBox(width: 8),
+                        SizedBox(width: 76, child: Text(b, style: TextStyle(fontSize: 11, color: T.inkSoft))),
+                        Expanded(child: CoverageBar((blooms[b] ?? 0) / bloomTotal, height: 4, color: T.amber)),
+                        const SizedBox(width: 6),
                         SizedBox(
-                          width: 26,
+                          width: 20,
                           child: Text('${blooms[b]}',
-                              textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: T.muted)),
+                              textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, color: T.muted)),
                         ),
                       ],
                     ),
@@ -367,6 +389,7 @@ class _SemesterPageState extends State<SemesterPage> {
   Widget _totalsCard() {
     final total = blueprint.marks <= 0 ? 1.0 : blueprint.marks;
     return AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       title: 'Semester totals',
       subtitle: '${blueprint.questions} questions · ${_fmt(blueprint.marks)} marks · ${modules.length} modules',
       child: Column(
@@ -403,6 +426,7 @@ class _SemesterPageState extends State<SemesterPage> {
 
   Widget _groupsCard() {
     return AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       title: 'Groups',
       subtitle: groups.isEmpty
           ? 'Group A, Group B: the groups this semester teaches'
