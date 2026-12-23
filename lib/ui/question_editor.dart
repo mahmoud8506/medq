@@ -474,7 +474,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             _label('Case scenario'),
             TextField(
               controller: _caseText,
-              maxLines: 5,
+              maxLines: null,
               decoration: const InputDecoration(hintText: 'A 29-year-old G2P1 at 33 weeks presents with...'),
             ),
             const SizedBox(height: 14),
@@ -484,7 +484,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             _label('Question text'),
             TextField(
               controller: _text,
-              maxLines: 3,
+              maxLines: null,
               decoration: const InputDecoration(hintText: 'Write the question stem here'),
             ),
           ],
@@ -505,7 +505,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             textDirection: TextDirection.rtl,
             child: TextField(
               controller: _textAr,
-              maxLines: 2,
+              maxLines: null,
               textAlign: TextAlign.right,
               decoration: const InputDecoration(hintText: 'النص العربي للسؤال (اختياري)'),
             ),
@@ -816,14 +816,14 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
           children: [
             TextField(
               controller: _modelAnswer,
-              maxLines: 6,
+              maxLines: null,
               decoration: const InputDecoration(hintText: 'Write the model answer'),
             ),
             const SizedBox(height: 14),
             _label('Marking rubric'),
             TextField(
               controller: _rubric,
-              maxLines: 3,
+              maxLines: null,
               decoration: const InputDecoration(hintText: 'e.g. Definition 2 marks, management 4 marks'),
             ),
           ],
@@ -889,7 +889,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                   const SizedBox(height: 8),
                   TextField(
                     controller: subAnswers[i],
-                    maxLines: 2,
+                    maxLines: null,
                     decoration: const InputDecoration(hintText: 'Model answer for this sub-question'),
                   ),
                   const SizedBox(height: 6),
@@ -1010,7 +1010,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         children: [
           TextField(
             controller: _explanation,
-            maxLines: 4,
+            maxLines: null,
             decoration: const InputDecoration(hintText: 'Why the correct answer is correct, and why the others are not'),
           ),
           const SizedBox(height: 14),

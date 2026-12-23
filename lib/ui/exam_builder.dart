@@ -668,7 +668,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: Text(q.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: T.ink)),
+                                    child: Text(q.text, style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.35)),
                                   ),
                                   Pill.type(q.type),
                                   const SizedBox(width: 8),
@@ -703,7 +703,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                               SizedBox(width: 26, child: Text('${i + 1}', style: TextStyle(fontSize: 11.5, color: T.faint))),
                               Expanded(
                                 child: Text(chosen[i].text,
-                                    maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.4)),
+                                    style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.4)),
                               ),
                               const SizedBox(width: 8),
                               Pill.type(chosen[i].type),

@@ -582,7 +582,7 @@ class _TopicPageState extends State<TopicPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(questionSnippet(q),
-                      maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
+                      style: TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
                   const SizedBox(height: 4),
                   Row(
                     children: [

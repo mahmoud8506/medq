@@ -560,7 +560,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(questionSnippet(q), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.8, color: T.ink, height: 1.35)),
+                  Text(questionSnippet(q), style: TextStyle(fontSize: 12.8, color: T.ink, height: 1.35)),
                   const SizedBox(height: 3),
                   Row(
                     children: [
@@ -657,7 +657,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
           const SizedBox(height: 6),
           InkWell(
             onTap: () => AppState.I.openQuestion(q.id),
-            child: Text(questionSnippet(q), maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
+            child: Text(questionSnippet(q), style: TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
           ),
           const SizedBox(height: 8),
           Row(
