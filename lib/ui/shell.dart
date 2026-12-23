@@ -93,7 +93,15 @@ class _AppShellState extends State<AppShell> {
               child: Scaffold(
                 backgroundColor: T.canvas,
                 appBar: _mobileBar(context),
-                body: SafeArea(top: false, child: page),
+                // Phone pages keep a wider side margin so cards and text blocks
+                // never run edge to edge on a narrow screen.
+                body: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: page,
+                  ),
+                ),
                 bottomNavigationBar: _mobileNav(),
               ),
             );
