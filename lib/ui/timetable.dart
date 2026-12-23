@@ -62,7 +62,11 @@ class _TimetableSectionState extends State<TimetableSection> {
 
   DateTime get _semesterStart {
     final d = widget.start;
-    return DateTime(d.year, d.month, d.day);
+    final day = DateTime(d.year, d.month, d.day);
+    // The grid's columns run Sunday to Thursday, so week one starts on the
+    // Sunday on or before the semester's first day: a column always shows the
+    // date the session in it really falls on.
+    return day.subtract(Duration(days: (day.weekday - DateTime.sunday) % 7));
   }
 
   int get _weeks {
