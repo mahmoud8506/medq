@@ -145,6 +145,17 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
     return parts.isEmpty ? 'All questions' : parts.join(' · ');
   }
 
+  /// The list is loaded without options, so an export reloads each question
+  /// with its options and answer before writing the file.
+  Future<List<Question>> _fullQuestions(List<Question> rows) async {
+    final out = <Question>[];
+    for (final q in rows) {
+      final full = await Dao.question(q.id);
+      out.add(full ?? q);
+    }
+    return out;
+  }
+
   Future<Map<int, String>> _objectives() async {
     try {
       return await objectiveTexts();
@@ -159,7 +170,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   }
 
   Future<void> _exportBankExcel() async {
-    final qs = rows;
+    final qs = rows == null ? null : await _fullQuestions(rows!);
     if (qs == null || qs.isEmpty) return;
     final where = await exportBankExcel(qs,
         fileName: 'MedQ question bank.xlsx', objectives: await _objectives());
@@ -167,7 +178,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   }
 
   Future<void> _exportBankPdf() async {
-    final qs = rows;
+    final qs = rows == null ? null : await _fullQuestions(rows!);
     if (qs == null || qs.isEmpty) return;
     final where = await exportBankPdf(qs,
         fileName: 'MedQ question bank.pdf', subtitle: _bankScope, objectives: await _objectives());
@@ -175,7 +186,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   }
 
   Future<void> _exportBankWord() async {
-    final qs = rows;
+    final qs = rows == null ? null : await _fullQuestions(rows!);
     if (qs == null || qs.isEmpty) return;
     final where = await exportBankWord(qs,
         fileName: 'MedQ question bank.docx', subtitle: _bankScope, objectives: await _objectives());

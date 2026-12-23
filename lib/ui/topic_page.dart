@@ -148,6 +148,17 @@ class _TopicPageState extends State<TopicPage> {
     }
   }
 
+  /// The topic list is loaded without options, so an export reloads each
+  /// question with its options and answer.
+  Future<List<Question>> _fullQuestions() async {
+    final out = <Question>[];
+    for (final q in questions) {
+      final full = await Dao.question(q.id);
+      out.add(full ?? q);
+    }
+    return out;
+  }
+
   Future<void> _export() async {
     if (questions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions to export yet.')));
@@ -155,7 +166,7 @@ class _TopicPageState extends State<TopicPage> {
     }
     final name = '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.xlsx';
     try {
-      final saved = await saveQuestionsXlsx(questions, filename: name, folders: _exportFolders('Topics'));
+      final saved = await saveQuestionsXlsx(await _fullQuestions(), filename: name, folders: _exportFolders('Topics'));
       _say('Exported ${questions.length} questions to $saved');
     } catch (e) {
       _say('Could not export the Excel file: $e', error: true);
@@ -207,7 +218,7 @@ class _TopicPageState extends State<TopicPage> {
     final m = module;
     if (t == null || m == null) return;
     final where = await exportBankWord(
-      questions,
+      await _fullQuestions(),
       fileName: 'MedQ ${t.name} questions.docx',
       subtitle: '${m.code} · ${m.name} · ${t.name}',
       objectives: await objectiveTexts(),
