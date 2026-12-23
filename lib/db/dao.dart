@@ -421,6 +421,7 @@ class Dao {
         startDate: header['start_date']);
     final modules = await db.rawQuery('SELECT * FROM modules WHERE term_id = ? ORDER BY position, id', [sourceId]);
     final topicMap = <int, int>{};
+    final moduleMap = <int, int>{};
     for (final m in modules) {
       final oldModuleId = m['id'] as int;
       final newModuleId = await db.insert('modules', {
@@ -433,6 +434,7 @@ class Dao {
         'created_at': DateTime.now().toIso8601String(),
         'term_id': newId,
       });
+      moduleMap[oldModuleId] = newModuleId;
       final topics = await db.rawQuery('SELECT * FROM topics WHERE module_id = ? ORDER BY position, id', [oldModuleId]);
       for (final t in topics) {
         final newTopicId = await db.insert('topics', {
@@ -505,9 +507,75 @@ class Dao {
       }
     }
 
-    // The timetable starts empty in a copy. Sessions, exam days, week kinds,
-    // course specifications and blueprint targets belong to the semester they
-    // were made in, so nothing carries over and nothing shows across semesters.
+    // A copy carries the whole semester: its plan and timetable sessions, its
+    // week names and week states, its exam days, its course specifications and
+    // its blueprint. Each semester keeps its own copy, so editing one never
+    // changes the other. Only a brand new semester starts empty.
+    final plans = await db.rawQuery('SELECT * FROM study_plans WHERE term_id = ?', [sourceId]);
+    for (final pl in plans) {
+      final newPlan = await db.insert('study_plans', {
+        'name': pl['name'],
+        'term_id': newId,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+      final rows = await db.rawQuery('SELECT * FROM study_sessions WHERE plan_id = ?', [pl['id']]);
+      for (final r in rows) {
+        final copy = Map<String, Object?>.from(r)
+          ..remove('id')
+          ..['plan_id'] = newPlan
+          ..['module_id'] = r['module_id'] == null ? null : moduleMap[r['module_id'] as int];
+        await db.insert('study_sessions', copy);
+      }
+    }
+    for (final table in const ['week_names', 'term_weeks']) {
+      final rows = await db.rawQuery('SELECT * FROM $table WHERE term_id = ?', [sourceId]);
+      for (final r in rows) {
+        final copy = Map<String, Object?>.from(r)
+          ..remove('id')
+          ..['term_id'] = newId;
+        await db.insert(table, copy);
+      }
+    }
+    final days = await db.rawQuery('SELECT * FROM exam_days WHERE term_id = ?', [sourceId]);
+    for (final d in days) {
+      await db.insert('exam_days', {
+        'term_id': newId,
+        'title': d['title'],
+        'date': d['date'],
+        'kind': d['kind'],
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
+    final specs = await db.rawQuery('SELECT * FROM course_specs WHERE term_id = ?', [sourceId]);
+    for (final r in specs) {
+      final newModuleId = moduleMap[r['module_id'] as int];
+      if (newModuleId == null) continue;
+      await db.insert('course_specs', {
+        'term_id': newId,
+        'module_id': newModuleId,
+        'objectives': r['objectives'],
+        'ilos': r['ilos'],
+        'content': r['content'],
+        'methods': r['methods'],
+        'assessment': r['assessment'],
+      });
+    }
+    final targets = await db.rawQuery('SELECT * FROM blueprint_targets WHERE term_id = ?', [sourceId]);
+    for (final r in targets) {
+      final newTopicId = topicMap[r['topic_id'] as int];
+      if (newTopicId == null) continue;
+      await db.insert('blueprint_targets', {'term_id': newId, 'topic_id': newTopicId, 'count': r['count']});
+    }
+    final los = await db.rawQuery('SELECT * FROM learning_objectives WHERE term_id = ?', [sourceId]);
+    for (final r in los) {
+      await db.insert('learning_objectives', {
+        'term_id': newId,
+        'module_id': r['module_id'] == null ? null : moduleMap[r['module_id'] as int],
+        'code': r['code'],
+        'text': r['text'],
+        'position': r['position'],
+      });
+    }
     final termFileRows = await db.rawQuery('SELECT * FROM term_files WHERE term_id = ?', [sourceId]);
     for (final f in termFileRows) {
       final copy = Map<String, Object?>.from(f)
