@@ -6,6 +6,8 @@ import '../state.dart';
 import '../theme.dart';
 import '../auto_backup.dart';
 import 'analytics.dart';
+import 'blueprint_overview.dart';
+import 'course_spec.dart';
 import 'study_paths.dart';
 import 'widgets.dart';
 
@@ -120,6 +122,8 @@ class _DashboardPageState extends State<DashboardPage> {
           _upNextCard(),
           _dueCard(),
           _qualityCard(),
+          const BlueprintCard(),
+          const CourseSpecCard(),
           _backupCard(),
           if (s == null)
             const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: CircularProgressIndicator()))

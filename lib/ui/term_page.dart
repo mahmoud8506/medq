@@ -14,6 +14,7 @@ import '../state.dart';
 import '../theme.dart';
 import 'material_viewer.dart';
 import 'save_file.dart';
+import 'timetable.dart';
 import 'widgets.dart';
 
 const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -38,6 +39,7 @@ class _TermPageState extends State<TermPage> {
   List<StudySession> sessions = const [];
   List<ExamDay> examDays = const [];
   Map<int, String> weekNames = const {};
+  Map<int, String> weekKinds = const {};
   List<Module> modules = const [];
   Map<int, List<Topic>> topicsByModule = const {};
   Map<int, int> blueprint = const {};
@@ -75,11 +77,13 @@ class _TermPageState extends State<TermPage> {
     final paperRows = await Dao.exams();
     final days = await Dao.examDays();
     final names = await Dao.weekNames(termId);
+    final kinds = await Dao.weekKinds(termId);
     if (!mounted) return;
     setState(() {
       header = h;
       files = f;
       weekNames = names;
+      weekKinds = kinds;
       modules = mods;
       topicsByModule = byModule;
       blueprint = bp;
@@ -527,6 +531,8 @@ class _TermPageState extends State<TermPage> {
 
   Widget _schedule() {
     final start = _start;
+    final termId = AppState.I.currentTermId;
+    final plan = planId;
     if (start == null) {
       return AppCard(
         title: 'Teaching schedule',
@@ -543,99 +549,19 @@ class _TermPageState extends State<TermPage> {
         ),
       );
     }
-    final lastExam = examDays.isEmpty
-        ? null
-        : examDays.map((e) => e.day).whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
-    var weeks = 16;
-    if (lastExam != null) {
-      final span = lastExam.difference(start).inDays;
-      weeks = (span / 7).ceil() + 1;
-      if (weeks < 4) weeks = 4;
-      if (weeks > 40) weeks = 40;
-    }
-    final cards = <Widget>[];
-    for (var w = 1; w <= weeks; w++) {
-      final weekStart = start.add(Duration(days: (w - 1) * 7));
-      final weekEnd = weekStart.add(const Duration(days: 6));
-      final inWeek = _sessionsIn(weekStart)..sort((a, b) => _sessionDate(a, weekStart).compareTo(_sessionDate(b, weekStart)));
-      final exams = examDays.where((e) {
-        final d = e.day;
-        return d != null &&
-            !d.isBefore(DateTime(weekStart.year, weekStart.month, weekStart.day)) &&
-            !d.isAfter(DateTime(weekEnd.year, weekEnd.month, weekEnd.day, 23, 59));
-      }).toList();
-      cards.add(Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: AppCard(
-          title: (weekNames[w] ?? '').isEmpty ? 'Week $w' : 'Week $w · ${weekNames[w]}',
-          subtitle: '${_d(weekStart)} - ${weekEnd.day}/${_months[weekEnd.month - 1]}',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextButton.icon(
-                onPressed: () => _renameWeek(w),
-                icon: const Icon(Icons.edit_outlined, size: 15),
-                label: const Text('Name'),
-              ),
-              TextButton.icon(
-                onPressed: () => _addSession(weekStart),
-                icon: const Icon(Icons.add, size: 15),
-                label: const Text('Session'),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (inWeek.isEmpty && exams.isEmpty)
-                Text('Nothing planned', style: TextStyle(fontSize: 12, color: T.faint)),
-              for (final s in inWeek)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Icon(Icons.schedule, size: 14, color: T.indigo),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${_dayNames[_sessionDate(s, weekStart).weekday - 1].substring(0, 3)} ${_d(_sessionDate(s, weekStart))} · ${s.start}-${s.end} · ${s.topic}${(s.place ?? '').isEmpty ? '' : ' · ${s.place}'}',
-                          style: TextStyle(fontSize: 12.5, color: T.ink),
-                        ),
-                      ),
-                      if (s.date != null)
-                        IconButton(
-                          tooltip: 'Remove',
-                          onPressed: () => _deleteSession(s),
-                          icon: Icon(Icons.close, size: 14, color: T.faint),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                    ],
-                  ),
-                ),
-              for (final e in exams)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Icon(e.isMock ? Icons.assignment_outlined : Icons.event_note_outlined,
-                          size: 14, color: e.isMock ? T.amber : T.red),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text('${e.isMock ? 'Mock exam' : 'Exam'} · ${e.title}',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ));
-    }
-    return AppCard(
-      title: 'Teaching schedule',
-      subtitle: 'The semester week by week, with its sessions and exam days',
-      child: Column(children: cards),
+    if (termId == null || plan == null) return const SizedBox.shrink();
+    return TimetableSection(
+      termId: termId,
+      planId: plan,
+      start: start,
+      sessions: sessions,
+      weekNames: weekNames,
+      weekKinds: weekKinds,
+      examDays: examDays,
+      modules: modules,
+      topicsByModule: topicsByModule,
+      onAddSession: _addSession,
+      onReload: _load,
     );
   }
 

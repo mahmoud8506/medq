@@ -99,13 +99,41 @@ class _SemestersPageState extends State<SemestersPage> {
   }
 
   Future<void> _delete(Term t) async {
+    final held = await Dao.termContents(t.id);
+    final lines = <String>[
+      '${held['modules'] ?? 0} modules and ${held['topics'] ?? 0} topics',
+      '${held['questions'] ?? 0} questions, with their options and answers',
+      '${held['exams'] ?? 0} exams and their attempts',
+      '${held['sessions'] ?? 0} timetable sessions, and its week states',
+      'its course specifications, blueprint and exam days',
+    ];
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Delete "${t.name}"?', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        content: const Text(
-          'Every module, topic, question and exam in this semester is removed with it. This cannot be undone.',
-          style: TextStyle(fontSize: 13, height: 1.5),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Everything in this semester goes with it:',
+                style: TextStyle(fontSize: 13, height: 1.5)),
+            const SizedBox(height: 8),
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('•  ', style: TextStyle(fontSize: 13)),
+                    Expanded(child: Text(l, style: const TextStyle(fontSize: 13, height: 1.4))),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            const Text('Nothing moves to another semester, and this cannot be undone.',
+                style: TextStyle(fontSize: 12.5, height: 1.5, color: Color(0xFF8A4B2A))),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

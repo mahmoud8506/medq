@@ -210,20 +210,94 @@ class Dao {
     await db.update('terms', {'name': name}, where: 'id = ?', whereArgs: [id]);
   }
 
+  /// What a semester holds, so the delete confirmation can say exactly what
+  /// will go with it instead of a vague warning.
+  static Future<Map<String, int>> termContents(int termId) async {
+    final db = await _db;
+    Future<int> one(String sql, List<Object?> args) async {
+      final r = await db.rawQuery(sql, args);
+      if (r.isEmpty) return 0;
+      return ((r.first.values.first as num?) ?? 0).toInt();
+    }
+
+    return {
+      'modules': await one('SELECT COUNT(*) FROM modules WHERE term_id = ?', [termId]),
+      'topics': await one(
+          'SELECT COUNT(*) FROM topics t JOIN modules m ON m.id = t.module_id WHERE m.term_id = ?', [termId]),
+      'questions': await one(
+          'SELECT COUNT(*) FROM questions q LEFT JOIN modules m ON m.id = q.module_id '
+          'WHERE q.term_id = ? OR m.term_id = ?',
+          [termId, termId]),
+      'sessions': await one(
+          'SELECT COUNT(*) FROM study_sessions s JOIN study_plans p ON p.id = s.plan_id WHERE p.term_id = ?', [termId]),
+      'exams': await one('SELECT COUNT(*) FROM exams WHERE term_id = ?', [termId]),
+    };
+  }
+
+  /// Deleting a semester takes everything that belongs to it: its modules,
+  /// topics, questions and their options, its exams and attempts, its plan and
+  /// timetable sessions, its week states, course specifications, blueprint and
+  /// exam days. Nothing is moved to another semester.
   static Future<void> deleteTerm(int id) async {
     final db = await _db;
     final left = await db.rawQuery('SELECT COUNT(*) AS n FROM terms');
     if (((left.first['n'] as num).toInt()) <= 1) return;
     final mods = await db.rawQuery('SELECT id FROM modules WHERE term_id = ?', [id]);
+    final qids = <int>[];
     for (final m in mods) {
       final mid = m['id'] as int;
+      final qs = await db.rawQuery('SELECT id FROM questions WHERE module_id = ?', [mid]);
+      for (final q in qs) {
+        qids.add(q['id'] as int);
+      }
       await db.delete('questions', where: 'module_id = ?', whereArgs: [mid]);
       await db.delete('topics', where: 'module_id = ?', whereArgs: [mid]);
       await db.delete('materials', where: 'module_id = ?', whereArgs: [mid]);
     }
-    await db.delete('modules', where: 'term_id = ?', whereArgs: [id]);
-    await db.delete('questions', where: 'term_id = ?', whereArgs: [id]);
+    final termQs = await db.rawQuery('SELECT id FROM questions WHERE term_id = ?', [id]);
+    for (final q in termQs) {
+      qids.add(q['id'] as int);
+    }
+    for (final qid in qids) {
+      await db.delete('question_options', where: 'question_id = ?', whereArgs: [qid]);
+      final subs = await db.rawQuery('SELECT id FROM question_subparts WHERE question_id = ?', [qid]);
+      for (final sp in subs) {
+        await db.delete('subpart_options', where: 'subpart_id = ?', whereArgs: [sp['id'] as int]);
+      }
+      await db.delete('question_subparts', where: 'question_id = ?', whereArgs: [qid]);
+      await db.delete('reviews', where: 'question_id = ?', whereArgs: [qid]);
+    }
+    final exams = await db.rawQuery('SELECT id FROM exams WHERE term_id = ?', [id]);
+    for (final e in exams) {
+      final eid = e['id'] as int;
+      final attempts = await db.rawQuery('SELECT id FROM attempts WHERE exam_id = ?', [eid]);
+      for (final a in attempts) {
+        await db.delete('attempt_answers', where: 'attempt_id = ?', whereArgs: [a['id'] as int]);
+        await db.delete('attempts', where: 'id = ?', whereArgs: [a['id'] as int]);
+      }
+      await db.delete('exam_questions', where: 'exam_id = ?', whereArgs: [eid]);
+      await db.delete('exam_forms', where: 'exam_id = ?', whereArgs: [eid]);
+      await db.delete('exam_assignments', where: 'exam_id = ?', whereArgs: [eid]);
+    }
     await db.delete('exams', where: 'term_id = ?', whereArgs: [id]);
+    await db.delete('questions', where: 'term_id = ?', whereArgs: [id]);
+    final plans = await db.rawQuery('SELECT id FROM study_plans WHERE term_id = ?', [id]);
+    for (final p in plans) {
+      await db.delete('study_sessions', where: 'plan_id = ?', whereArgs: [p['id'] as int]);
+    }
+    await db.delete('study_plans', where: 'term_id = ?', whereArgs: [id]);
+    for (final table in const [
+      'week_names',
+      'term_weeks',
+      'course_specs',
+      'blueprint_targets',
+      'learning_objectives',
+      'exam_days',
+      'term_files',
+    ]) {
+      await db.delete(table, where: 'term_id = ?', whereArgs: [id]);
+    }
+    await db.delete('modules', where: 'term_id = ?', whereArgs: [id]);
     await db.delete('terms', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -431,22 +505,9 @@ class Dao {
       }
     }
 
-    // The term's own schedule and its exam days travel with the copy.
-    final plans = await db.rawQuery('SELECT * FROM study_plans WHERE term_id = ?', [sourceId]);
-    for (final pl in plans) {
-      final newPlan = await db.insert('study_plans', {
-        'name': pl['name'],
-        'term_id': newId,
-        'created_at': DateTime.now().toIso8601String(),
-      });
-      final rows = await db.rawQuery('SELECT * FROM study_sessions WHERE plan_id = ?', [pl['id']]);
-      for (final r in rows) {
-        final copy = Map<String, Object?>.from(r)
-          ..remove('id')
-          ..['plan_id'] = newPlan;
-        await db.insert('study_sessions', copy);
-      }
-    }
+    // The timetable starts empty in a copy. Sessions, exam days, week kinds,
+    // course specifications and blueprint targets belong to the semester they
+    // were made in, so nothing carries over and nothing shows across semesters.
     final termFileRows = await db.rawQuery('SELECT * FROM term_files WHERE term_id = ?', [sourceId]);
     for (final f in termFileRows) {
       final copy = Map<String, Object?>.from(f)
@@ -454,16 +515,6 @@ class Dao {
         ..['term_id'] = newId
         ..['created_at'] = DateTime.now().toIso8601String();
       await db.insert('term_files', copy);
-    }
-    final days = await db.rawQuery('SELECT * FROM exam_days WHERE term_id = ?', [sourceId]);
-    for (final d in days) {
-      await db.insert('exam_days', {
-        'term_id': newId,
-        'title': d['title'],
-        'date': d['date'],
-        'kind': d['kind'],
-        'created_at': DateTime.now().toIso8601String(),
-      });
     }
     return newId;
   }
@@ -945,6 +996,54 @@ class Dao {
       return;
     }
     await b.update('week_names', {'name': name.trim()}, where: 'id = ?', whereArgs: [rows.first['id']]);
+  }
+
+  /// The course specification of one module in one semester: what the module
+  /// promises to teach and how it is marked. Empty when nobody filled it in.
+  static Future<Map<String, String>> courseSpec(int termId, int moduleId) async {
+    final b = await _db;
+    final rows = await b.select('course_specs', where: 'term_id = ? AND module_id = ?', whereArgs: [termId, moduleId]);
+    if (rows.isEmpty) return const {};
+    final r = rows.first;
+    return {
+      for (final k in const ['objectives', 'ilos', 'content', 'methods', 'assessment']) k: '${r[k] ?? ''}',
+    };
+  }
+
+  static Future<void> saveCourseSpec(int termId, int moduleId, Map<String, String> spec) async {
+    final b = await _db;
+    final rows = await b.select('course_specs', where: 'term_id = ? AND module_id = ?', whereArgs: [termId, moduleId]);
+    final values = {
+      'term_id': termId,
+      'module_id': moduleId,
+      'objectives': spec['objectives'] ?? '',
+      'ilos': spec['ilos'] ?? '',
+      'content': spec['content'] ?? '',
+      'methods': spec['methods'] ?? '',
+      'assessment': spec['assessment'] ?? '',
+    };
+    if (rows.isEmpty) {
+      await b.insert('course_specs', values);
+      return;
+    }
+    await b.update('course_specs', values, where: 'id = ?', whereArgs: [rows.first['id']]);
+  }
+
+  /// Every week's state - teaching, exam or holiday - for this semester only.
+  static Future<Map<int, String>> weekKinds(int termId) async {
+    final b = await _db;
+    final rows = await b.select('term_weeks', where: 'term_id = ?', whereArgs: [termId]);
+    return {for (final r in rows) (r['week_no'] as int): (r['kind'] ?? 'teaching') as String};
+  }
+
+  static Future<void> setWeekKind(int termId, int weekNo, String kind) async {
+    final b = await _db;
+    final rows = await b.select('term_weeks', where: 'term_id = ? AND week_no = ?', whereArgs: [termId, weekNo]);
+    if (rows.isEmpty) {
+      await b.insert('term_weeks', {'term_id': termId, 'week_no': weekNo, 'kind': kind});
+      return;
+    }
+    await b.update('term_weeks', {'kind': kind}, where: 'id = ?', whereArgs: [rows.first['id']]);
   }
 
   /// The weeks whose dates were moved by hand, week number -> yyyy-mm-dd.

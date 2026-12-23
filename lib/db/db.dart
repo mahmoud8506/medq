@@ -189,6 +189,22 @@ class Db {
       week_no INTEGER NOT NULL,
       name TEXT NOT NULL
     )''',
+    '''CREATE TABLE IF NOT EXISTS term_weeks(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term_id INTEGER,
+      week_no INTEGER NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'teaching'
+    )''',
+    '''CREATE TABLE IF NOT EXISTS course_specs(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term_id INTEGER,
+      module_id INTEGER NOT NULL,
+      objectives TEXT,
+      ilos TEXT,
+      content TEXT,
+      methods TEXT,
+      assessment TEXT
+    )''',
     '''CREATE TABLE IF NOT EXISTS blueprint_targets(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       term_id INTEGER,
