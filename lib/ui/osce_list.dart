@@ -105,6 +105,27 @@ class OsceStationListState extends State<OsceStationList> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Template saved to $saved')));
   }
 
+  Future<void> _exportWord() async {
+    final sheets = <OsceSheet>[];
+    final typeById = {for (final t in types) t.id: t.name};
+    for (final r in rows) {
+      final station = r.station;
+      if (station == null) continue;
+      final typeName = station.typeId == null ? '' : (typeById[station.typeId] ?? '');
+      sheets.add(OsceSheet(
+        station: station,
+        typeName: typeName,
+        moduleLabel: r.moduleCode.isEmpty ? r.moduleName : '${r.moduleCode} · ${r.moduleName}',
+        topicName: r.topicName,
+      ));
+    }
+    if (sheets.isEmpty) return;
+    final saved = await saveOsceAllWord(sheets,
+        fileName: 'MedQ OSCE stations.docx', subtitle: '${sheets.length} stations with examiner instructions and checklists');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Word saved to $saved')));
+  }
+
   Future<void> _export() async {
     final saved = await saveOsceList(
       [for (final r in rows) if (r.station != null) r.station!],
@@ -419,6 +440,7 @@ class OsceStationListState extends State<OsceStationList> {
                 onImport: _importExcel,
                 onExport: rows.isEmpty ? null : _export,
               ),
+            WordAction(onPressed: rows.isEmpty ? null : _exportWord),
             if (AppState.I.canEdit)
               IconButton(
                 tooltip: 'Station types',

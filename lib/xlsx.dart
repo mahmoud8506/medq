@@ -21,7 +21,14 @@ class XlsxSheet {
 
   /// Alternate row shading, so long tables stay readable.
   final bool zebra;
-  XlsxSheet(this.name, this.rows, {this.headerRows = const {}, this.zebra = false});
+
+  /// Keep the header row on screen and give the table a filter row, the way a
+  /// spreadsheet of a whole question bank is actually read.
+  final bool freezeHeader;
+  final bool autoFilter;
+
+  XlsxSheet(this.name, this.rows,
+      {this.headerRows = const {}, this.zebra = false, this.freezeHeader = false, this.autoFilter = false});
 }
 
 String _esc(String s) => s
@@ -52,7 +59,8 @@ int colIndex(String ref) {
   return n - 1;
 }
 
-String _sheetXml(List<List<Object?>> rows, {Set<int> headerRows = const {}, bool zebra = false}) {
+String _sheetXml(List<List<Object?>> rows,
+    {Set<int> headerRows = const {}, bool zebra = false, bool freezeHeader = false, bool autoFilter = false}) {
   final widths = <int>[];
   for (final row in rows) {
     for (var c = 0; c < row.length; c++) {
@@ -69,6 +77,12 @@ String _sheetXml(List<List<Object?>> rows, {Set<int> headerRows = const {}, bool
   final b = StringBuffer()
     ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
     ..write('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+  if (freezeHeader) {
+    b.write('<sheetViews><sheetView workbookViewId="0">'
+        '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+        '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/>'
+        '</sheetView></sheetViews>');
+  }
   if (widths.isNotEmpty) {
     b.write('<cols>');
     for (var c = 0; c < widths.length; c++) {
@@ -95,7 +109,12 @@ String _sheetXml(List<List<Object?>> rows, {Set<int> headerRows = const {}, bool
     }
     b.write('</row>');
   }
-  b.write('</sheetData></worksheet>');
+  b.write('</sheetData>');
+  if (autoFilter && rows.isNotEmpty) {
+    final widest = rows.map((r) => r.length).fold<int>(0, (a, b) => a > b ? a : b);
+    b.write('<autoFilter ref="A1:${colName(widest - 1)}${rows.length}"/>');
+  }
+  b.write('</worksheet>');
   return b.toString();
 }
 
@@ -146,7 +165,11 @@ Uint8List buildXlsx(List<XlsxSheet> sheets) {
       '</styleSheet>';
   for (var i = 0; i < sheets.length; i++) {
     files['xl/worksheets/sheet${i + 1}.xml'] =
-        _sheetXml(sheets[i].rows, headerRows: sheets[i].headerRows, zebra: sheets[i].zebra);
+        _sheetXml(sheets[i].rows,
+            headerRows: sheets[i].headerRows,
+            zebra: sheets[i].zebra,
+            freezeHeader: sheets[i].freezeHeader,
+            autoFilter: sheets[i].autoFilter);
   }
 
   final archive = Archive();

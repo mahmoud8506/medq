@@ -20,6 +20,10 @@ class DocBlock {
   final DocAlign align;
   final int spaceAfter; // twips
   final bool pageBreakBefore;
+
+  /// Draws a horizontal rule under the paragraph, used to separate one
+  /// question from the next in a running question sheet.
+  final bool rule;
   const DocBlock(
     this.text, {
     this.bold = false,
@@ -28,6 +32,7 @@ class DocBlock {
     this.align = DocAlign.left,
     this.spaceAfter = 80,
     this.pageBreakBefore = false,
+    this.rule = false,
   });
 }
 
@@ -59,16 +64,73 @@ String _paragraph(DocBlock b) {
     );
   }
   final pageBreak = b.pageBreakBefore ? '<w:r><w:br w:type="page"/></w:r>' : '';
-  return '<w:p><w:pPr><w:jc w:val="${_jc(b.align)}"/>'
+  final border = b.rule
+      ? '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="C9B79A"/></w:pBdr>'
+      : '';
+  return '<w:p><w:pPr>$border<w:jc w:val="${_jc(b.align)}"/>'
       '<w:spacing w:after="${b.spaceAfter}" w:line="288" w:lineRule="auto"/>'
       '</w:pPr>$pageBreak${runs.join()}</w:p>';
 }
 
+/// A table in a Word document: a shaded header row, borders on every cell and
+/// the widths of the columns in twips.
+class DocTable {
+  final List<String> headers;
+  final List<List<String>> rows;
+  final List<int> widths;
+  final int size; // half-points
+  const DocTable(this.headers, this.rows, {this.widths = const [], this.size = 18});
+
+  String xml() {
+    final total = widths.isEmpty ? headers.length : widths.length;
+    final cols = <String>[];
+    for (var c = 0; c < total; c++) {
+      final w = widths.isEmpty ? (9400 ~/ total) : widths[c];
+      cols.add('<w:gridCol w:w="$w"/>');
+    }
+    String cell(String text, {bool header = false}) {
+      final shade = header ? '<w:shd w:val="clear" w:color="auto" w:fill="EFE4D2"/>' : '';
+      return '<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/>$shade'
+          '<w:tcBorders>'
+          '<w:top w:val="single" w:sz="4" w:color="C9B79A"/>'
+          '<w:left w:val="single" w:sz="4" w:color="C9B79A"/>'
+          '<w:bottom w:val="single" w:sz="4" w:color="C9B79A"/>'
+          '<w:right w:val="single" w:sz="4" w:color="C9B79A"/>'
+          '</w:tcBorders></w:tcPr>'
+          '<w:p><w:pPr><w:spacing w:after="40" w:line="264" w:lineRule="auto"/></w:pPr>'
+          '<w:r><w:rPr>${header ? '<w:b/>' : ''}<w:sz w:val="$size"/></w:rPr>'
+          '<w:t xml:space="preserve">${_esc(text)}</w:t></w:r></w:p></w:tc>';
+    }
+
+    final b = StringBuffer('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>'
+        '<w:tblBorders>'
+        '<w:top w:val="single" w:sz="4" w:color="C9B79A"/>'
+        '<w:left w:val="single" w:sz="4" w:color="C9B79A"/>'
+        '<w:bottom w:val="single" w:sz="4" w:color="C9B79A"/>'
+        '<w:right w:val="single" w:sz="4" w:color="C9B79A"/>'
+        '<w:insideH w:val="single" w:sz="4" w:color="C9B79A"/>'
+        '<w:insideV w:val="single" w:sz="4" w:color="C9B79A"/>'
+        '</w:tblBorders></w:tblPr><w:tblGrid>${cols.join()}</w:tblGrid>');
+    b.write('<w:tr>${headers.map((h) => cell(h, header: true)).join()}</w:tr>');
+    for (final r in rows) {
+      b.write('<w:tr>${r.map(cell).join()}</w:tr>');
+    }
+    b.write('</w:tbl>');
+    // Word wants a paragraph after a table so the next one is not swallowed.
+    b.write(_paragraph(const DocBlock('', spaceAfter: 120)));
+    return b.toString();
+  }
+}
+
 /// Builds a .docx from a list of blocks.
-Uint8List buildDocx(List<DocBlock> blocks) {
+Uint8List buildDocx(List<Object> blocks) {
   final body = StringBuffer();
   for (final b in blocks) {
-    body.write(_paragraph(b));
+    if (b is DocTable) {
+      body.write(b.xml());
+    } else if (b is DocBlock) {
+      body.write(_paragraph(b));
+    }
   }
   final document = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'

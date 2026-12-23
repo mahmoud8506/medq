@@ -10,6 +10,7 @@ import 'material_actions.dart';
 import 'save_file.dart';
 import '../slides_export.dart';
 import 'widgets.dart';
+import '../bank_export.dart';
 import 'export_actions.dart';
 
 /// One topic on its own page: the material for it first, then its questions.
@@ -201,6 +202,19 @@ class _TopicPageState extends State<TopicPage> {
 
   /// The topic as a printable PDF: every question with its options, the right
   /// answer marked, and the explanation underneath.
+  Future<void> _exportWord() async {
+    final t = topic;
+    final m = module;
+    if (t == null || m == null) return;
+    final where = await exportBankWord(
+      questions,
+      fileName: 'MedQ ${t.name} questions.docx',
+      subtitle: '${m.code} · ${m.name} · ${t.name}',
+      objectives: await objectiveTexts(),
+    );
+    _say('Word saved to $where');
+  }
+
   Future<void> _exportPdf() async {
     if (questions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions to print yet.')));
@@ -282,6 +296,7 @@ class _TopicPageState extends State<TopicPage> {
                 onImport: () => AppState.I.openImport(moduleId: m.id, topicId: t.id, topicName: t.name),
                 onExport: _export,
               ),
+              WordAction(onPressed: questions.isEmpty ? null : _exportWord),
               IconButton(
                 tooltip: 'PDF',
                 onPressed: questions.isEmpty ? null : _exportPdf,

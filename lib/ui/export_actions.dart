@@ -102,3 +102,21 @@ class OverflowActions extends StatelessWidget {
     );
   }
 }
+
+/// A Word export behind one icon.
+class WordAction extends StatelessWidget {
+  const WordAction({super.key, this.onPressed, this.tooltip = 'Word'});
+
+  final VoidCallback? onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: const Icon(Icons.description_outlined, size: 19),
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    );
+  }
+}

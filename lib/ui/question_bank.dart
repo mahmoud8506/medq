@@ -6,7 +6,9 @@ import '../state.dart';
 import '../theme.dart';
 import 'practice.dart';
 import 'study_paths.dart';
+import '../bank_export.dart';
 import '../slides_export.dart';
+import 'import_export.dart';
 import 'osce_list.dart';
 import 'widgets.dart';
 import 'export_actions.dart';
@@ -133,6 +135,58 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
         : OutlinedButton(onPressed: () => setState(() => _tab = value), child: Text(label));
   }
 
+  String get _bankScope {
+    final parts = <String>[];
+    if (filter.moduleId != null) {
+      parts.add(modules.firstWhere((m) => m.id == filter.moduleId, orElse: () => modules.first).name);
+    }
+    if (filter.topicId != null) parts.add('one topic');
+    if (filter.type != null) parts.add(Pill.type(filter.type!).text);
+    return parts.isEmpty ? 'All questions' : parts.join(' · ');
+  }
+
+  Future<Map<int, String>> _objectives() async {
+    try {
+      return await objectiveTexts();
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _exportBankExcel() async {
+    final qs = rows;
+    if (qs == null || qs.isEmpty) return;
+    final where = await exportBankExcel(qs,
+        fileName: 'MedQ question bank.xlsx', objectives: await _objectives());
+    _say('Excel saved to $where');
+  }
+
+  Future<void> _exportBankPdf() async {
+    final qs = rows;
+    if (qs == null || qs.isEmpty) return;
+    final where = await exportBankPdf(qs,
+        fileName: 'MedQ question bank.pdf', subtitle: _bankScope, objectives: await _objectives());
+    _say('PDF saved to $where');
+  }
+
+  Future<void> _exportBankWord() async {
+    final qs = rows;
+    if (qs == null || qs.isEmpty) return;
+    final where = await exportBankWord(qs,
+        fileName: 'MedQ question bank.docx', subtitle: _bankScope, objectives: await _objectives());
+    _say('Word saved to $where');
+  }
+
+  Future<void> _bankTemplate() async {
+    final where = await saveQuestionTemplate();
+    _say('Template saved to $where');
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = rows;
@@ -217,6 +271,13 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                   onSelected: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SimulationPage())),
                 ),
               ]),
+              ExcelActions(
+                onTemplate: _bankTemplate,
+                onImport: () => AppState.I.go(5),
+                onExport: (rows == null || rows!.isEmpty) ? null : _exportBankExcel,
+              ),
+              PdfAction(onPressed: (rows == null || rows!.isEmpty) ? null : _exportBankPdf),
+              WordAction(onPressed: (rows == null || rows!.isEmpty) ? null : _exportBankWord),
               PptAction(
                 tooltip: 'PowerPoint slides',
                 onPressed: (list == null || list!.isEmpty)

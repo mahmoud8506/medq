@@ -103,8 +103,8 @@ class OsceSheet {
     return doc.build();
   }
 
-  Future<Uint8List> docx() async {
-    final blocks = <DocBlock>[
+  List<Object> docxBlocks() {
+    final blocks = <Object>[
       DocBlock(semesterName.isEmpty ? 'OSCE station' : semesterName, size: 18),
       DocBlock('$title${typeName.isEmpty ? '' : ' · $typeName'}', bold: true, size: 32),
       DocBlock([
@@ -137,13 +137,19 @@ class OsceSheet {
     section('Instructions to the examiner', station.examinerInstructions);
     if (station.checklist.isNotEmpty) {
       blocks.add(const DocBlock('Checklist', bold: true, size: 24));
-      for (final item in station.checklist) {
-        blocks.add(DocBlock('[  ]  ${item.text}   (${_fmt(item.marks)})', size: 20));
-      }
-      blocks.add(DocBlock('Items total: $fmtItems of $fmtTotal', size: 18));
+      blocks.add(DocTable(
+        const ['Item / step', 'Marks', 'Tick'],
+        [
+          for (final item in station.checklist) [item.text, _fmt(item.marks), ''],
+          ['Total', '$fmtItems of $fmtTotal', ''],
+        ],
+        widths: const [6200, 1200, 1200],
+      ));
     }
-    return buildDocx(blocks);
+    return blocks;
   }
+
+  Future<Uint8List> docx() async => buildDocx(docxBlocks());
 }
 
 /// Reads the station fields out of the import sheet: one row per station, with
@@ -348,6 +354,22 @@ List<OsceSheetRow> parseOsceSheet(List<List<String>> grid) {
     ));
   }
   return out;
+}
+
+/// Every station in one Word file: each station followed by its examiner
+/// instructions and marked checklist, then a rule before the next station.
+Future<String> saveOsceAllWord(List<OsceSheet> sheets, {required String fileName, required String subtitle}) async {
+  final blocks = <Object>[
+    DocBlock('OSCE stations', bold: true, size: 34, spaceAfter: 60),
+    DocBlock(subtitle, size: 20, spaceAfter: 40),
+    DocBlock('${sheets.length} stations', size: 18, spaceAfter: 200),
+  ];
+  for (var i = 0; i < sheets.length; i++) {
+    blocks.add(DocBlock('Station ${i + 1}', bold: true, size: 22, spaceAfter: 60));
+    blocks.addAll(sheets[i].docxBlocks());
+    blocks.add(const DocBlock('', rule: true, spaceAfter: 200));
+  }
+  return saveBytes(fileName, buildDocx(blocks));
 }
 
 /// Saves the station sheet as PDF or Word, and the list as Excel.
