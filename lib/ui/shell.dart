@@ -149,9 +149,6 @@ class _AppShellState extends State<AppShell> {
     if (s.topicPageId != null) {
       return TopicPage(topicId: s.topicPageId!);
     }
-    if (s.termPageOpen) {
-      return const TermPage();
-    }
     return switch (s.nav) {
       0 => const DashboardPage(),
       1 => const ModulesPage(),
@@ -657,7 +654,6 @@ class _AppShellState extends State<AppShell> {
 
   String _barTitle(AppState s) {
     if (!s.inEditor) return _shortBarTitle(AppState.pageTitle(s.nav));
-    if (s.termPageOpen) return 'Semester';
     if (s.topicPageId != null) return 'Topic';
     if (s.moduleEditorId != null) return 'Module';
     if (s.paperExamId != null) return 'Exam paper';

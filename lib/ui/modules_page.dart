@@ -66,11 +66,6 @@ class _ModulesPageState extends State<ModulesPage> {
                   onChanged: (_) => _load(),
                 ),
               ),
-              OutlinedButton.icon(
-                onPressed: () => AppState.I.openTermPage(),
-                icon: const Icon(Icons.calendar_month_outlined, size: 17),
-                label: const Text('Semester page'),
-              ),
               if (AppState.I.canEdit)
                 FilledButton.icon(
                   onPressed: () => AppState.I.newModule(),

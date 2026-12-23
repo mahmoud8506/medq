@@ -290,7 +290,6 @@ class _TermPageState extends State<TermPage> {
                       subtitle: Text('${t.questionCount} questions', style: TextStyle(fontSize: 11, color: T.muted)),
                       trailing: Icon(Icons.chevron_right, size: 16, color: T.faint),
                       onTap: () {
-                        AppState.I.closeTermPage();
                         AppState.I.openTopic(t.id);
                       },
                     ),
@@ -344,7 +343,6 @@ class _TermPageState extends State<TermPage> {
                 for (final e in list)
                   InkWell(
                     onTap: () {
-                      AppState.I.closeTermPage();
                       AppState.I.openExam(e.id);
                     },
                     child: Padding(
@@ -914,55 +912,20 @@ class _TermPageState extends State<TermPage> {
       if ((header['year'] ?? '').isNotEmpty) 'Year ${header['year']}',
       if ((header['code'] ?? '').isNotEmpty) 'Semester ${header['code']}',
     ].join(' · ');
-    if (widget.planOnly) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PageHeader(
-              title: 'Schedule',
-              subtitle: 'Teaching schedule · ${term.name}',
-              actions: [
-                OutlinedButton.icon(
-                  onPressed: _start == null ? null : _printSchedule,
-                  icon: const Icon(Icons.print_outlined, size: 16),
-                  label: const Text('Print'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _exportCalendar,
-                  icon: const Icon(Icons.event_available_outlined, size: 16),
-                  label: const Text('Export to calendar'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _editTerm,
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Semester settings'),
-                ),
-              ],
-            ),
-            _schedule(),
-          ],
-        ),
-      );
-    }
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => AppState.I.closeTermPage(),
-              icon: const Icon(Icons.arrow_back, size: 16),
-              label: const Text('Modules'),
-            ),
-          ),
           PageHeader(
-            title: term.name,
-            subtitle: subtitle.isEmpty ? 'Semester page' : subtitle,
+            title: 'Schedule',
+            subtitle: 'Teaching schedule · ${term.name}',
             actions: [
+              OutlinedButton.icon(
+                onPressed: _start == null ? null : _printSchedule,
+                icon: const Icon(Icons.print_outlined, size: 16),
+                label: const Text('Print'),
+              ),
               OutlinedButton.icon(
                 onPressed: _exportCalendar,
                 icon: const Icon(Icons.event_available_outlined, size: 16),
@@ -975,13 +938,7 @@ class _TermPageState extends State<TermPage> {
               ),
             ],
           ),
-          _specCard(),
-          const SizedBox(height: 14),
-          _blueprintCard(),
-          const SizedBox(height: 14),
           _schedule(),
-          const SizedBox(height: 14),
-          _modulesCard(),
           const SizedBox(height: 14),
           _examDaysCard(mock: true),
           const SizedBox(height: 14),
