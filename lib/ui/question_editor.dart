@@ -36,6 +36,8 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   String difficulty = 'medium';
   String bloom = 'Understand';
   int? moduleId;
+  int? loId;
+  List<({int id, String text})> loOptions = [];
   int? topicId;
   List<Module> modules = [];
   List<Topic> topics = [];
@@ -108,8 +110,10 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         difficulty = q.difficulty;
         bloom = q.bloom ?? 'Understand';
         moduleId = q.moduleId;
+        loId = q.loId;
         topicId = q.topicId;
         if (q.moduleId != null) topics = await Dao.topics(q.moduleId!);
+        await _loadObjectives();
         if (q.type == 'osce') await _osce.load(q.id);
         if (q.type == 'mcq' || q.type == 'tf') {
           _ensureOptions(q.options.length < 2 ? 4 : q.options.length);
@@ -132,6 +136,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       moduleId = AppState.I.presetModuleId;
       topicId = AppState.I.presetTopicId;
       if (moduleId != null) topics = await Dao.topics(moduleId!);
+      await _loadObjectives();
       _ensureOptions(4);
     }
     if (mounted) setState(() => loading = false);
@@ -319,6 +324,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     final draft = QuestionDraft(
       id: widget.questionId,
       moduleId: moduleId,
+      loId: loId,
       topicId: topicId,
       type: type,
       code: _code.text.trim().isEmpty ? null : _code.text.trim(),
@@ -1057,6 +1063,32 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     );
   }
 
+  /// The objectives that belong to the chosen module, read from its course
+  /// specification. A question may link to one of them, or to none at all.
+  Future<void> _loadObjectives() async {
+    final module = moduleId;
+    loOptions = [];
+    if (module == null) {
+      setState(() {});
+      return;
+    }
+    final termId = AppState.I.currentTermId;
+    final spec = termId == null ? const <String, String>{} : await Dao.courseSpec(termId, module);
+    final texts = <String>{
+      ...(spec['objectives'] ?? '').split('\n'),
+      ...(spec['ilos'] ?? '').split('\n'),
+    }.map((t) => t.trim()).where((t) => t.isNotEmpty).toList();
+    final rows = await Dao.learningObjectives(termId: termId);
+    final byText = <String, int>{
+      for (final r in rows)
+        if ((r['module_id'] as int?) == module) ((r['text'] ?? '') as String).trim(): r['id'] as int,
+    };
+    if (!mounted) return;
+    setState(() {
+      loOptions = [for (final t in texts) (id: byText[t] ?? -1, text: t)];
+    });
+  }
+
   Widget _detailsCard() {
     return AppCard(
       title: 'Question details',
@@ -1071,7 +1103,9 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             onChanged: (v) async {
               moduleId = v;
               topicId = null;
+              loId = null;
               topics = v == null ? [] : await Dao.topics(v);
+              await _loadObjectives();
               setState(() {});
             },
           ),
@@ -1083,6 +1117,49 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             items: [for (final t in topics) DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontSize: 13)))],
             onChanged: (v) => setState(() => topicId = v),
           ),
+          const SizedBox(height: 14),
+          _label('Learning objective (optional)'),
+          if (loOptions.isEmpty)
+            Text(
+              moduleId == null
+                  ? 'Choose a module first; its objectives come from the course specification.'
+                  : 'This module has no objectives written yet. Add them in the course specification, or leave this empty.',
+              style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.4),
+            )
+          else
+            DropdownButtonFormField<int>(
+              initialValue: loId,
+              isExpanded: true,
+              decoration: const InputDecoration(hintText: 'No objective'),
+              items: [
+                const DropdownMenuItem<int>(value: null, child: Text('No objective', style: TextStyle(fontSize: 13))),
+                for (final o in loOptions)
+                  DropdownMenuItem<int>(
+                    value: o.id,
+                    child: Text(o.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                  ),
+              ],
+              onChanged: (v) async {
+                if (v == null) {
+                  setState(() => loId = null);
+                  return;
+                }
+                if (v > 0) {
+                  setState(() => loId = v);
+                  return;
+                }
+                // The objective is written in the specification but has no row
+                // yet: create it so the question can link to it.
+                final text = loOptions.firstWhere((o) => o.id == v, orElse: () => (id: -1, text: '')).text;
+                if (text.isEmpty) return;
+                final newId = await Dao.saveLearningObjective(termId: AppState.I.currentTermId, moduleId: moduleId, text: text);
+                if (!mounted) return;
+                setState(() {
+                  loOptions = [for (final o in loOptions) o.id == v ? (id: newId, text: o.text) : o];
+                  loId = newId;
+                });
+              },
+            ),
           const SizedBox(height: 14),
           _label('Difficulty'),
           Wrap(
