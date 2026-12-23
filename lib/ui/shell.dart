@@ -742,7 +742,6 @@ class _AppShellState extends State<AppShell> {
       (Icons.event_note_outlined, 'Plan', 12),
       (Icons.layers_outlined, 'Modules', 1),
       (Icons.help_outline_rounded, 'Bank', 2),
-      (Icons.track_changes_outlined, 'Practice', 3),
       (Icons.more_horiz_rounded, 'More', 11),
     ];
     return Container(

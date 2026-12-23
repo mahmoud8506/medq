@@ -683,7 +683,19 @@ class _PracticePageState extends State<PracticePage> {
             subtitle: '${questions.length} questions',
             actions: [
               OutlinedButton(onPressed: _reset, child: const Text('Try again')),
-              FilledButton(onPressed: () => AppState.I.go(0), child: const Text('Back to dashboard')),
+              // Back to where the practice started: the topic it came from, or
+              // the bank. The bottom tabs are always there for anything else.
+              if (_topicId != null)
+                FilledButton(
+                  onPressed: () {
+                    final id = _topicId!;
+                    AppState.I.clearPracticeTopic();
+                    AppState.I.openTopic(id);
+                  },
+                  child: const Text('Back to topic'),
+                )
+              else if (AppState.I.nav == 3)
+                FilledButton(onPressed: () => AppState.I.go(2), child: const Text('Back to bank')),
             ],
           ),
           AppCard(
@@ -744,8 +756,57 @@ class _PracticePageState extends State<PracticePage> {
                               ),
                               const SizedBox(height: 4),
                               Text(q.text, style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.45)),
+                              const SizedBox(height: 6),
+                              for (var i = 0; i < q.options.length; i++)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 3),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        width: 20,
+                                        height: 20,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: q.options[i].isCorrect
+                                              ? T.green
+                                              : (answers[q.id] == i ? T.red : const Color(0xFFF1F2F6)),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          q.options[i].label,
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: (q.options[i].isCorrect || answers[q.id] == i) ? Colors.white : T.muted,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          q.options[i].text,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            height: 1.35,
+                                            color: q.options[i].isCorrect
+                                                ? T.green
+                                                : (answers[q.id] == i ? T.red : T.inkSoft),
+                                            fontWeight: (q.options[i].isCorrect || answers[q.id] == i)
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                          ),
+                                        ),
+                                      ),
+                                      if (q.options[i].isCorrect)
+                                        Icon(Icons.check_circle_rounded, size: 14, color: T.green)
+                                      else if (answers[q.id] == i)
+                                        Icon(Icons.cancel_rounded, size: 14, color: T.red),
+                                    ],
+                                  ),
+                                ),
                               if (q.hasExplanation) ...[
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 6),
                                 Text(q.explanation!, style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.45)),
                               ],
                             ],
