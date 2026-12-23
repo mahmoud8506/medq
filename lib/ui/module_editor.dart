@@ -29,6 +29,9 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
   List<Topic> topics = [];
   List<MaterialItem> materials = [];
   bool loading = true;
+  /// The optional details (folder, description, colour) stay folded away so the
+  /// card stays short on a phone.
+  bool _detailsOpen = false;
 
   @override
   void initState() {
@@ -228,6 +231,15 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                       _label('Code'),
                       TextField(controller: _code, decoration: const InputDecoration(hintText: 'e.g. ANC')),
                       const SizedBox(height: 14),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => setState(() => _detailsOpen = !_detailsOpen),
+                          icon: Icon(_detailsOpen ? Icons.expand_less : Icons.expand_more, size: 17),
+                          label: Text(_detailsOpen ? 'Hide details' : 'More details'),
+                        ),
+                      ),
+                      if (_detailsOpen) ...[
                       _label('Folder name'),
                       TextField(
                         controller: _folder,
@@ -256,6 +268,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                             ),
                         ],
                       ),
+                      ],
                     ],
                   ),
                 ),
