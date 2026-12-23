@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'practice.dart';
 import 'study_paths.dart';
 import '../slides_export.dart';
+import 'osce_list.dart';
 import 'widgets.dart';
 
 class QuestionBankPage extends StatefulWidget {
@@ -134,6 +135,31 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   @override
   Widget build(BuildContext context) {
     final list = rows;
+    if (_tab == 2) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                _bankTab('Questions', 0),
+                const SizedBox(width: 8),
+                _bankTab('Practice', 1),
+                const SizedBox(width: 8),
+                _bankTab('OSCE', 2),
+              ],
+            ),
+            const SizedBox(height: 8),
+            PageHeader(
+              title: 'OSCE stations',
+              subtitle: 'Every station of the semester, by module and topic',
+            ),
+            AppCard(child: OsceStationList()),
+          ],
+        ),
+      );
+    }
     if (_tab == 1) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -147,6 +173,8 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                 _bankTab('Questions', 0),
                 const SizedBox(width: 8),
                 _bankTab('Practice', 1),
+                const SizedBox(width: 8),
+                _bankTab('OSCE', 2),
               ],
             ),
           ),
@@ -164,6 +192,8 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               _bankTab('Questions', 0),
               const SizedBox(width: 8),
               _bankTab('Practice', 1),
+              const SizedBox(width: 8),
+              _bankTab('OSCE', 2),
             ],
           ),
           const SizedBox(height: 8),

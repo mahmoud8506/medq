@@ -13,6 +13,7 @@ const _typeNames = {
   'tf': 'True / False',
   'essay': 'Essay',
   'case': 'Case',
+  'osce': 'OSCE',
   'short': 'Short answer',
 };
 

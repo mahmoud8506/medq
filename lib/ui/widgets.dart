@@ -79,6 +79,7 @@ class Pill extends StatelessWidget {
       'tf' => (T.teal, T.tealSoft),
       'essay' => (T.amber, T.amberSoft),
       'case' => (const Color(0xFFDB2777), const Color(0xFFFCE8F3)),
+      'osce' => (const Color(0xFF0F766E), const Color(0xFFDDF3F0)),
       _ => (T.muted, const Color(0xFFF1F2F6)),
     };
     final label = switch (type) {
@@ -86,6 +87,7 @@ class Pill extends StatelessWidget {
       'tf' => 'True / False',
       'essay' => 'Essay',
       'case' => 'Case',
+      'osce' => 'OSCE',
       _ => type,
     };
     return Pill(label, color: c, bg: b);

@@ -6,6 +6,7 @@ import '../state.dart';
 import '../theme.dart';
 import 'blueprint_overview.dart';
 import 'course_spec.dart';
+import 'osce_list.dart';
 import 'widgets.dart';
 
 /// The semester page: one place that holds what the semester is made of.
@@ -197,6 +198,13 @@ class _SemesterPageState extends State<SemesterPage> {
           ],
           const SizedBox(height: 4),
           _totalsCard(),
+          const SizedBox(height: 10),
+          AppCard(
+            title: 'OSCE stations',
+            subtitle: 'Every station of the semester, by module and topic',
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: OsceStationList(),
+          ),
           const SizedBox(height: 10),
           _groupsCard(),
         ],

@@ -8,6 +8,7 @@ import '../flashcard.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'osce_editor.dart';
 import 'widgets.dart';
 
 class QuestionEditorPage extends StatefulWidget {
@@ -30,6 +31,8 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   final _marks = TextEditingController(text: '1');
 
   String type = 'mcq';
+  final OsceDraft _osce = OsceDraft();
+  List<StationType> stationTypes = const [];
   String difficulty = 'medium';
   String bloom = 'Understand';
   int? moduleId;
@@ -87,6 +90,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
 
   Future<void> _load() async {
     modules = await Dao.modules_();
+    stationTypes = await Dao.stationTypes();
     if (widget.questionId != null) {
       final q = await Dao.question(widget.questionId!);
       if (q != null) {
@@ -106,6 +110,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         moduleId = q.moduleId;
         topicId = q.topicId;
         if (q.moduleId != null) topics = await Dao.topics(q.moduleId!);
+        if (q.type == 'osce') await _osce.load(q.id);
         if (q.type == 'mcq' || q.type == 'tf') {
           _ensureOptions(q.options.length < 2 ? 4 : q.options.length);
           for (var i = 0; i < q.options.length && i < optionTexts.length; i++) {
@@ -306,7 +311,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   }
 
   Future<void> _save() async {
-    if (_text.text.trim().isEmpty && _caseText.text.trim().isEmpty) {
+    if (type != 'osce' && _text.text.trim().isEmpty && _caseText.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Write the question text first.')));
       return;
     }
@@ -317,7 +322,13 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       topicId: topicId,
       type: type,
       code: _code.text.trim().isEmpty ? null : _code.text.trim(),
-      text: type == 'case' && _text.text.trim().isEmpty ? 'Case scenario' : _text.text.trim(),
+      text: type == 'osce'
+          ? (_osce.scenario.text.trim().isEmpty
+              ? (_osce.objective.text.trim().isEmpty ? 'OSCE station' : _osce.objective.text.trim())
+              : _osce.scenario.text.trim())
+          : type == 'case' && _text.text.trim().isEmpty
+              ? 'Case scenario'
+              : _text.text.trim(),
       textAr: _textAr.text.trim().isEmpty ? null : _textAr.text.trim(),
       explanation: _explanation.text.trim().isEmpty ? null : _explanation.text.trim(),
       tags: _normaliseTags(_tags.text),
@@ -354,7 +365,10 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
           ),
       ],
     );
-    await Dao.saveQuestion(draft);
+    final savedId = await Dao.saveQuestion(draft);
+    if (type == 'osce') {
+      await Dao.saveOsceStation(_osce.stationFor(savedId == 0 ? (widget.questionId ?? 0) : savedId));
+    }
     AppState.I.refresh();
     AppState.I.closeEditor();
     if (mounted) {
@@ -396,7 +410,21 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
           ),
           LayoutBuilder(builder: (context, c) {
             final wide = c.maxWidth >= 600;
-            final main = Column(children: [_questionCard(), const SizedBox(height: 16), _answerCard(), const SizedBox(height: 16), _explanationCard()]);
+            final main = Column(children: [
+              if (type == 'osce')
+                OsceEditorBlock(draft: _osce, types: stationTypes, onChanged: () => setState(() {}))
+              else
+                _questionCard(),
+              if (type != 'osce') ...[
+                const SizedBox(height: 16),
+                _answerCard(),
+                const SizedBox(height: 16),
+                _explanationCard(),
+              ] else ...[
+                const SizedBox(height: 16),
+                _explanationCard(),
+              ],
+            ]);
             final side = _detailsCard();
             if (!wide) return Column(children: [side, const SizedBox(height: 16), main]);
             return Row(
@@ -424,6 +452,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       ('ordering', 'Ordering', Icons.swap_vert),
       ('matching', 'Matching', Icons.compare_arrows),
       ('case', 'Case scenario', Icons.account_tree_outlined),
+      ('osce', 'OSCE station', Icons.medical_services_outlined),
     ];
     return Wrap(
       spacing: 8,
@@ -465,7 +494,12 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         children: [
           _typeSelector(),
           const SizedBox(height: 16),
-          if (type == 'case') ...[
+          if (type == 'osce') ...[
+            Text(
+              'An OSCE station is saved as a question of type OSCE, so it counts in the bank and can go into an exam.',
+              style: TextStyle(fontSize: 12, color: T.muted, height: 1.4),
+            ),
+          ] else if (type == 'case') ...[
             _label('Case scenario'),
             TextField(
               controller: _caseText,
