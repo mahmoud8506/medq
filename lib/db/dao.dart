@@ -287,6 +287,7 @@ class Dao {
     }
     await db.delete('study_plans', where: 'term_id = ?', whereArgs: [id]);
     for (final table in const [
+      'class_groups',
       'week_names',
       'term_weeks',
       'course_specs',
@@ -511,6 +512,17 @@ class Dao {
     // week names and week states, its exam days, its course specifications and
     // its blueprint. Each semester keeps its own copy, so editing one never
     // changes the other. Only a brand new semester starts empty.
+    final groupRows = await db.rawQuery('SELECT * FROM class_groups WHERE term_id = ?', [sourceId]);
+    final groupMap = <int, int>{};
+    for (final g in groupRows) {
+      final newGroupId = await db.insert('class_groups', {
+        'term_id': newId,
+        'name': g['name'],
+        'student_count': g['student_count'],
+        'position': g['position'],
+      });
+      groupMap[g['id'] as int] = newGroupId;
+    }
     final plans = await db.rawQuery('SELECT * FROM study_plans WHERE term_id = ?', [sourceId]);
     for (final pl in plans) {
       final newPlan = await db.insert('study_plans', {
@@ -523,7 +535,8 @@ class Dao {
         final copy = Map<String, Object?>.from(r)
           ..remove('id')
           ..['plan_id'] = newPlan
-          ..['module_id'] = r['module_id'] == null ? null : moduleMap[r['module_id'] as int];
+          ..['module_id'] = r['module_id'] == null ? null : moduleMap[r['module_id'] as int]
+          ..['group_id'] = r['group_id'] == null ? null : groupMap[r['group_id'] as int];
         await db.insert('study_sessions', copy);
       }
     }
@@ -1066,6 +1079,49 @@ class Dao {
     await b.update('week_names', {'name': name.trim()}, where: 'id = ?', whereArgs: [rows.first['id']]);
   }
 
+  /// The teaching groups of one semester, in the order they were added.
+  static Future<List<ClassGroup>> classGroups([int? termId]) async {
+    final b = await _db;
+    final id = termId ?? activeTermId;
+    final rows = id == null
+        ? <Map<String, Object?>>[]
+        : await b.select('class_groups', where: 'term_id = ?', whereArgs: [id], orderBy: 'position ASC, id ASC');
+    return [
+      for (final r in rows)
+        ClassGroup(
+          id: r['id'] as int,
+          termId: r['term_id'] as int?,
+          name: (r['name'] ?? '') as String,
+          studentCount: (r['student_count'] ?? 0) as int,
+        ),
+    ];
+  }
+
+  static Future<int> saveClassGroup({int? id, int? termId, required String name, int studentCount = 0}) async {
+    final b = await _db;
+    final tid = termId ?? activeTermId;
+    if (id == null || id == 0) {
+      final rows = tid == null
+          ? <Map<String, Object?>>[]
+          : await b.select('class_groups', where: 'term_id = ?', whereArgs: [tid]);
+      return b.insert('class_groups', {
+        'term_id': tid,
+        'name': name.trim(),
+        'student_count': studentCount,
+        'position': rows.length,
+      });
+    }
+    await b.update('class_groups', {'name': name.trim(), 'student_count': studentCount},
+        where: 'id = ?', whereArgs: [id]);
+    return id;
+  }
+
+  static Future<void> deleteClassGroup(int id) async {
+    final b = await _db;
+    await b.update('study_sessions', {'group_id': null}, where: 'group_id = ?', whereArgs: [id]);
+    await b.delete('class_groups', where: 'id = ?', whereArgs: [id]);
+  }
+
   /// The course specification of one module in one semester: what the module
   /// promises to teach and how it is marked. Empty when nobody filled it in.
   static Future<Map<String, String>> courseSpec(int termId, int moduleId) async {
@@ -1308,6 +1364,7 @@ class Dao {
           done: (r['done'] ?? 0) == 1,
           date: r['date'] as String?,
           remindMinutes: (r['remind_minutes'] ?? 0) as int,
+          groupId: r['group_id'] as int?,
         ),
     ];
   }
@@ -1326,6 +1383,7 @@ class Dao {
       'done': s.done ? 1 : 0,
       'date': s.date,
       'remind_minutes': s.remindMinutes,
+      'group_id': s.groupId,
     };
     if (s.id == 0) {
       values['created_at'] = DateTime.now().toIso8601String();

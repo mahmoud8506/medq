@@ -250,6 +250,18 @@ class StudyPlan {
 }
 
 /// One weekly session: a day, a time window and what it covers.
+/// A teaching group of one semester: Group A, Group B, and how many students
+/// sit in it. Sessions point at one, so the same lecture can run for several
+/// groups at the same hour in different rooms.
+class ClassGroup {
+  final int id;
+  final int? termId;
+  final String name;
+  final int studentCount;
+
+  const ClassGroup({required this.id, this.termId, required this.name, this.studentCount = 0});
+}
+
 class StudySession {
   final int id;
   final int planId;
@@ -268,6 +280,9 @@ class StudySession {
   /// Minutes before the session when the reminder shows. 0 means no reminder.
   final int remindMinutes;
 
+  /// The teaching group that attends this session, when it is a group session.
+  final int? groupId;
+
   const StudySession({
     required this.id,
     required this.planId,
@@ -281,6 +296,7 @@ class StudySession {
     this.done = false,
     this.date,
     this.remindMinutes = 0,
+    this.groupId,
   });
 }
 

@@ -28,6 +28,7 @@ class TimetableSection extends StatefulWidget {
     required this.weekKinds,
     required this.examDays,
     required this.modules,
+    required this.groups,
     required this.topicsByModule,
     required this.onAddSession,
     required this.onReload,
@@ -41,8 +42,9 @@ class TimetableSection extends StatefulWidget {
   final Map<int, String> weekKinds;
   final List<ExamDay> examDays;
   final List<Module> modules;
+  final List<ClassGroup> groups;
   final Map<int, List<Topic>> topicsByModule;
-  final Future<void> Function(DateTime weekStart) onAddSession;
+  final Future<void> Function(DateTime day, String start) onAddSession;
   final Future<void> Function() onReload;
 
   @override
@@ -64,6 +66,14 @@ class _TimetableSectionState extends State<TimetableSection> {
   }
 
   int get _weeks {
+    try {
+      return _weeksFor();
+    } catch (_) {
+      return 16;
+    }
+  }
+
+  int _weeksFor() {
     var weeks = 16;
     final last = widget.examDays
         .map((e) => e.day)
@@ -264,35 +274,87 @@ class _TimetableSectionState extends State<TimetableSection> {
   // ------------------------------------------------------------------- tools
 
   Widget _tools() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return Row(
       children: [
-        OutlinedButton.icon(
-          onPressed: _importExcel,
-          icon: const Icon(Icons.upload_file, size: 15),
-          label: const Text('Import Excel'),
-        ),
-        TextButton.icon(
-          onPressed: _template,
-          icon: const Icon(Icons.download_outlined, size: 15),
-          label: const Text('Template'),
-        ),
-        OutlinedButton.icon(
-          onPressed: _fillFromModule,
-          icon: const Icon(Icons.auto_awesome, size: 15),
-          label: const Text('Fill from module'),
-        ),
         FilledButton.icon(
-          onPressed: () => widget.onAddSession(_weekStart(week)),
-          icon: const Icon(Icons.add, size: 15),
+          onPressed: () => widget.onAddSession(_weekStart(week), '09:00'),
+          icon: const Icon(Icons.add, size: 16),
           label: const Text('Session'),
+        ),
+        const SizedBox(width: 8),
+        PopupMenuButton<String>(
+          tooltip: 'More',
+          onSelected: (v) {
+            if (v == 'import') _importExcel();
+            if (v == 'template') _template();
+            if (v == 'fill') _fillFromModule();
+            if (v == 'groups') _manageGroups();
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'fill', child: Text('Fill from module')),
+            PopupMenuItem(value: 'groups', child: Text('Groups')),
+            PopupMenuItem(value: 'import', child: Text('Import Excel')),
+            PopupMenuItem(value: 'template', child: Text('Download template')),
+          ],
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              border: Border.all(color: T.border),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.more_horiz, size: 18, color: T.muted),
+              const SizedBox(width: 4),
+              Text('More', style: TextStyle(fontSize: 12.5, color: T.muted)),
+            ]),
+          ),
         ),
       ],
     );
   }
 
   // -------------------------------------------------------------------- grid
+
+  /// Sessions that share a time slot are laid side by side inside their day
+  /// column, so two groups in two rooms at the same hour both show.
+  List<_Slot> _layoutFor(List<StudySession> day) {
+    final sorted = [...day]..sort((a, b) {
+        final c = _minutes(a.start).compareTo(_minutes(b.start));
+        return c != 0 ? c : _minutes(a.end).compareTo(_minutes(b.end));
+      });
+    final out = <_Slot>[];
+    var i = 0;
+    while (i < sorted.length) {
+      final cluster = <StudySession>[];
+      var clusterEnd = _minutes(sorted[i].end) > _minutes(sorted[i].start) ? _minutes(sorted[i].end) : _minutes(sorted[i].start) + 60;
+      var j = i;
+      while (j < sorted.length && _minutes(sorted[j].start) < clusterEnd) {
+        cluster.add(sorted[j]);
+        final end = _minutes(sorted[j].end) > _minutes(sorted[j].start) ? _minutes(sorted[j].end) : _minutes(sorted[j].start) + 60;
+        if (end > clusterEnd) clusterEnd = end;
+        j++;
+      }
+      final columnEnds = <int>[];
+      final placed = <_Slot>[];
+      for (final s in cluster) {
+        final start = _minutes(s.start);
+        var col = 0;
+        while (col < columnEnds.length && columnEnds[col] > start) {
+          col++;
+        }
+        if (col == columnEnds.length) columnEnds.add(0);
+        columnEnds[col] = _minutes(s.end) > start ? _minutes(s.end) : start + 60;
+        placed.add(_Slot(s, col));
+      }
+      final cols = columnEnds.length;
+      for (final p in placed) {
+        out.add(_Slot(p.session, p.column, cols));
+      }
+      i = j;
+    }
+    return out;
+  }
 
   Widget _grid() {
     final rows = _inWeek;
@@ -303,15 +365,19 @@ class _TimetableSectionState extends State<TimetableSection> {
     if (firstHour > 8) firstHour = 8;
     if (lastHour < 13) lastHour = 13;
     if (lastHour <= firstHour) lastHour = firstHour + 4;
+    firstHour = firstHour.clamp(0, 23);
+    lastHour = lastHour.clamp(firstHour + 1, 24);
     final hours = lastHour - firstHour;
     const gutter = 34.0;
-    const rowHeight = 68.0;
+    const rowHeight = 72.0;
     const headerHeight = 34.0;
 
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 560;
       final available = c.maxWidth - gutter;
-      final columnWidth = wide ? available / _days.length : 88.0;
+      // Wider columns so a card holds a module code and a two line topic
+      // instead of squeezing the text into a sliver.
+      final columnWidth = wide ? available / _days.length : math.max(118.0, available / 3);
       final total = gutter + columnWidth * _days.length;
 
       final grid = SizedBox(
@@ -328,8 +394,7 @@ class _TimetableSectionState extends State<TimetableSection> {
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(border: Border(left: BorderSide(color: i == 0 ? Colors.transparent : T.borderSoft))),
-                  child: Text(_days[i],
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.inkSoft)),
+                  child: Text(_days[i], style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.inkSoft)),
                 ),
               ),
             for (var h = 0; h <= hours; h++) ...[
@@ -345,8 +410,7 @@ class _TimetableSectionState extends State<TimetableSection> {
                   top: headerHeight + h * rowHeight + 3,
                   width: gutter - 6,
                   child: Text('${(firstHour + h).toString().padLeft(2, '0')}:00',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontSize: 9, color: T.faint)),
+                      textAlign: TextAlign.right, style: TextStyle(fontSize: 9, color: T.faint)),
                 ),
             ],
             for (var i = 0; i <= _days.length; i++)
@@ -356,7 +420,28 @@ class _TimetableSectionState extends State<TimetableSection> {
                 bottom: 0,
                 child: Container(width: 1, color: T.borderSoft),
               ),
-            for (final s in rows) _session(s, firstHour, gutter, columnWidth, rowHeight, headerHeight),
+            // An empty slot is a way in: tapping it opens a session already set
+            // to that day and hour. Sessions sit above this layer.
+            Positioned(
+              left: gutter,
+              top: headerHeight,
+              width: columnWidth * _days.length,
+              height: hours * rowHeight,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (d) {
+                  final dayIndex = (d.localPosition.dx / columnWidth).floor().clamp(0, _days.length - 1);
+                  final hourIndex = (d.localPosition.dy / rowHeight).floor().clamp(0, hours - 1);
+                  final hour = (firstHour + hourIndex).clamp(0, 23);
+                  final day = _weekStart(week).add(Duration(days: dayIndex));
+                  widget.onAddSession(day, '${hour.toString().padLeft(2, '0')}:00');
+                },
+                child: const SizedBox.expand(),
+              ),
+            ),
+            for (var d = 0; d < _days.length; d++)
+              for (final slot in _layoutFor(rows.where((s) => ((_sessionDay(s).weekday - DateTime.sunday) % 7) == d).toList()))
+                _session(slot, firstHour, gutter, columnWidth, rowHeight, headerHeight),
           ],
         ),
       );
@@ -366,20 +451,27 @@ class _TimetableSectionState extends State<TimetableSection> {
     });
   }
 
-  Widget _session(StudySession s, int firstHour, double gutter, double columnWidth, double rowHeight, double headerHeight) {
+  Widget _session(_Slot slot, int firstHour, double gutter, double columnWidth, double rowHeight, double headerHeight) {
+    final s = slot.session;
     final day = _sessionDay(s);
     final index = (day.weekday - DateTime.sunday) % 7;
     if (index >= _days.length) return const SizedBox.shrink();
     final from = _minutes(s.start);
     final to = _minutes(s.end) > from ? _minutes(s.end) : from + 60;
-    final top = headerHeight + (from - firstHour * 60) / 60 * rowHeight;
-    final height = ((to - from) / 60 * rowHeight).clamp(38.0, 220.0);
+    // A session whose time sits outside the visible hours is pinned to the
+    // edge of the grid instead of being drawn off it.
+    final top = (headerHeight + (from - firstHour * 60) / 60 * rowHeight).clamp(headerHeight, headerHeight + 22 * rowHeight);
+    final height = ((to - from) / 60 * rowHeight).clamp(46.0, 240.0);
     final code = _moduleCode(s);
+    final group = _groupName(s);
+    final cardWidth = (columnWidth - 3) / slot.columns;
+    final room = (s.place ?? '').trim();
+    final compact = height < 58;
     return Positioned(
-      left: gutter + index * columnWidth + 2,
-      top: top + 2,
-      width: columnWidth - 4,
-      height: height - 4,
+      left: gutter + index * columnWidth + 1 + slot.column * cardWidth,
+      top: top + 1,
+      width: cardWidth - 1,
+      height: height - 2,
       child: Material(
         color: T.card,
         borderRadius: BorderRadius.circular(8),
@@ -387,28 +479,35 @@ class _TimetableSectionState extends State<TimetableSection> {
           borderRadius: BorderRadius.circular(8),
           onTap: () => _sessionSheet(s),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
+            padding: const EdgeInsets.fromLTRB(5, 3, 3, 3),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              border: Border(
-                left: BorderSide(color: T.indigo, width: 3),
-              ),
+              border: Border(left: BorderSide(color: T.indigo, width: 3)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (code.isNotEmpty)
-                  Text(code, maxLines: 1, overflow: TextOverflow.ellipsis,
+                if (!compact && code.isNotEmpty)
+                  Text(code,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: T.indigo)),
                 Flexible(
-                  child: Text(s.topic,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10, height: 1.25, fontWeight: FontWeight.w600, color: T.ink)),
+                  child: Text(
+                    s.topic,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, height: 1.2, fontWeight: FontWeight.w600, color: T.ink),
+                  ),
                 ),
-                if ((s.place ?? '').isNotEmpty)
-                  Text(s.place!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 9, color: T.muted)),
+                if (!compact && (room.isNotEmpty || group.isNotEmpty))
+                  Text(
+                    [if (group.isNotEmpty) group, if (room.isNotEmpty) room].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9, color: T.muted),
+                  ),
               ],
             ),
           ),
@@ -417,8 +516,17 @@ class _TimetableSectionState extends State<TimetableSection> {
     );
   }
 
+  String _groupName(StudySession s) {
+    if (s.groupId == null) return '';
+    for (final g in widget.groups) {
+      if (g.id == s.groupId) return g.name;
+    }
+    return '';
+  }
+
   Future<void> _sessionSheet(StudySession s) async {
-    final remove = await showModalBottomSheet<bool>(
+    final group = _groupName(s);
+    final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: T.card,
       builder: (ctx) => SafeArea(
@@ -431,22 +539,33 @@ class _TimetableSectionState extends State<TimetableSection> {
               child: Text('${s.start} - ${s.end} · ${s.topic}',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: T.ink)),
             ),
-            if ((s.place ?? '').isNotEmpty)
+            if ((s.place ?? '').isNotEmpty || group.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(s.place!, style: TextStyle(fontSize: 12.5, color: T.muted)),
+                child: Text([if (group.isNotEmpty) group, if ((s.place ?? '').isNotEmpty) s.place!].join(' · '),
+                    style: TextStyle(fontSize: 12.5, color: T.muted)),
               ),
+            // A slot can hold more than one group, so a taken slot is never a
+            // dead end: add another session at the same day and hour.
+            ListTile(
+              leading: Icon(Icons.add_circle_outline, size: 18, color: T.indigo),
+              title: Text('Add another session at this time', style: TextStyle(fontSize: 13, color: T.ink)),
+              onTap: () => Navigator.pop(ctx, 'add'),
+            ),
             ListTile(
               leading: Icon(Icons.delete_outline, size: 18, color: T.red),
               title: Text('Remove this session', style: TextStyle(fontSize: 13, color: T.ink)),
-              onTap: () => Navigator.pop(ctx, true),
+              onTap: () => Navigator.pop(ctx, 'remove'),
             ),
             const SizedBox(height: 8),
           ],
         ),
       ),
     );
-    if (remove == true) {
+    if (!mounted) return;
+    if (action == 'add') {
+      await widget.onAddSession(_sessionDay(s), s.start);
+    } else if (action == 'remove') {
       await Dao.deleteStudySession(s.id);
       await widget.onReload();
     }
@@ -454,168 +573,14 @@ class _TimetableSectionState extends State<TimetableSection> {
 
   // ------------------------------------------------------- fill from module
 
-  Future<void> _fillFromModule() async {
-    if (widget.modules.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add a module first.')));
-      return;
-    }
-    var moduleId = widget.modules.first.id;
-    final weeks = TextEditingController(text: '1-6');
-    final perWeek = TextEditingController(text: '2');
-    final fromTime = TextEditingController(text: '09:00');
-    final toTime = TextEditingController(text: '10:00');
-    final place = TextEditingController();
-    final days = <int>[DateTime.sunday, DateTime.monday];
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) {
-          List<Topic> topics() => widget.topicsByModule[moduleId] ?? const [];
-          final plan = _preview(moduleId, weeks.text, perWeek.text, days);
-          return AlertDialog(
-            title: const Text('Fill from a module', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            content: SizedBox(
-              width: 440,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DropdownButtonFormField<int>(
-                      initialValue: moduleId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Module'),
-                      items: [
-                        for (final m in widget.modules)
-                          DropdownMenuItem(value: m.id, child: Text('${m.code} · ${m.name}')),
-                      ],
-                      onChanged: (v) => setLocal(() => moduleId = v ?? moduleId),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      Expanded(
-                        child: TextField(
-                          controller: weeks,
-                          decoration: const InputDecoration(labelText: 'Weeks', hintText: '1-6'),
-                          onChanged: (_) => setLocal(() {}),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: perWeek,
-                          decoration: const InputDecoration(labelText: 'Sessions a week'),
-                          onChanged: (_) => setLocal(() {}),
-                        ),
-                      ),
-                    ]),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      Expanded(
-                        child: TextField(
-                          controller: fromTime,
-                          decoration: const InputDecoration(labelText: 'From'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: toTime,
-                          decoration: const InputDecoration(labelText: 'To'),
-                        ),
-                      ),
-                    ]),
-                    const SizedBox(height: 10),
-                    TextField(controller: place, decoration: const InputDecoration(labelText: 'Room (optional)')),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final d in _days)
-                          FilterChip(
-                            label: Text(d, style: const TextStyle(fontSize: 12)),
-                            selected: days.contains(_weekdayOf(d)),
-                            onSelected: (on) => setLocal(() {
-                              final wd = _weekdayOf(d);
-                              if (on) {
-                                days.add(wd);
-                              } else if (days.length > 1) {
-                                days.remove(wd);
-                              }
-                            }),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(color: const Color(0xFFF7F2E7), borderRadius: BorderRadius.circular(10)),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${plan.length} sessions · ${topics().length} topics',
-                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.muted)),
-                          const SizedBox(height: 6),
-                          for (final p in plan.take(3))
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 3),
-                              child: Text('${_days[p.day]} ${p.week} · ${p.topic}',
-                                  style: TextStyle(fontSize: 11.5, color: T.ink)),
-                            ),
-                          if (plan.length > 3)
-                            Text('+ ${plan.length - 3} more', style: TextStyle(fontSize: 10.5, color: T.muted)),
-                          const SizedBox(height: 4),
-                          Text('Nothing is saved until you press Fill.',
-                              style: TextStyle(fontSize: 10, color: T.muted)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-              FilledButton(
-                onPressed: plan.isEmpty ? null : () => Navigator.pop(ctx, true),
-                child: Text('Fill ${plan.length} sessions'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    if (ok != true) return;
-
-    final plan = _preview(moduleId, weeks.text, perWeek.text, days);
-    for (final p in plan) {
-      await Dao.saveStudySession(StudySession(
-        id: 0,
-        planId: widget.planId,
-        weekday: p.weekday,
-        start: fromTime.text.trim(),
-        end: toTime.text.trim(),
-        topic: p.topic,
-        place: place.text.trim().isEmpty ? null : place.text.trim(),
-        moduleId: moduleId,
-        date: p.date,
-        remindMinutes: 0,
-      ));
-    }
-    await widget.onReload();
-  }
-
-  // --------------------------------------------------------- import excel
-
   void _snack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  // --------------------------------------------------------- import excel
+
   /// Reads the faculty sheet and shows what will be saved before anything is.
-  /// Day and time are the only columns it insists on; week, date, module,
-  /// topic and room are used when the sheet has them.
   Future<void> _importExcel() async {
     final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx']);
     final file = picked.firstOrNull;
@@ -634,12 +599,18 @@ class _TimetableSectionState extends State<TimetableSection> {
       _snack('That file could not be read as an Excel workbook.');
       return;
     }
-    final parsed = parseTimetableSheet(
-      grid,
-      [for (final m in widget.modules) ModuleRef(m.id, m.code, m.name)],
-      weekStart: _weekStart,
-      weeks: _weeks,
-    );
+    final TimetableParse parsed;
+    try {
+      parsed = parseTimetableSheet(
+        grid,
+        [for (final m in widget.modules) ModuleRef(m.id, m.code, m.name)],
+        weekStart: _weekStart,
+        weeks: _weeks,
+      );
+    } catch (_) {
+      _snack('The sheet could not be read. Check that it has a Day and a Time column.');
+      return;
+    }
     if (parsed.rows.isEmpty) {
       _snack(parsed.problems.isEmpty ? 'No rows with a day and a time were found in that sheet.' : parsed.problems.first);
       return;
@@ -669,8 +640,7 @@ class _TimetableSectionState extends State<TimetableSection> {
                                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.muted))),
                         SizedBox(
                             width: 92,
-                            child: Text('${r.start}-${r.end}',
-                                style: TextStyle(fontSize: 11, color: T.muted))),
+                            child: Text('${r.start}-${r.end}', style: TextStyle(fontSize: 11, color: T.muted))),
                         Expanded(
                           child: Text(
                             '${r.moduleLabel.isEmpty ? '' : '${r.moduleLabel} · '}${r.topic}'
@@ -703,8 +673,7 @@ class _TimetableSectionState extends State<TimetableSection> {
                   ),
                 ],
                 const SizedBox(height: 6),
-                Text('Nothing is saved until you press Import.',
-                    style: TextStyle(fontSize: 10.5, color: T.muted)),
+                Text('Nothing is saved until you press Import.', style: TextStyle(fontSize: 10.5, color: T.muted)),
               ],
             ),
           ),
@@ -745,6 +714,291 @@ class _TimetableSectionState extends State<TimetableSection> {
     final bytes = buildXlsx([XlsxSheet('Timetable', grid)]);
     final saved = await saveBytes('MedQ timetable template.xlsx', bytes);
     _snack('Template saved to $saved');
+  }
+
+  /// The semester's teaching groups: add, rename, set the student count, or
+  /// remove one. Sessions keep their place when a group goes.
+  Future<void> _manageGroups() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final list = widget.groups;
+          Future<void> edit([ClassGroup? g]) async {
+            final name = TextEditingController(text: g?.name ?? '');
+            final count = TextEditingController(text: (g?.studentCount ?? 0) == 0 ? '' : '${g!.studentCount}');
+            final ok = await showDialog<bool>(
+              context: ctx,
+              builder: (c2) => AlertDialog(
+                title: Text(g == null ? 'New group' : 'Edit group',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextField(controller: name, decoration: const InputDecoration(labelText: 'Name', hintText: 'Group A')),
+                  const SizedBox(height: 10),
+                  TextField(
+                      controller: count,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Students (optional)')),
+                ]),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('Cancel')),
+                  FilledButton(onPressed: () => Navigator.pop(c2, true), child: const Text('Save')),
+                ],
+              ),
+            );
+            if (ok != true || name.text.trim().isEmpty) return;
+            await Dao.saveClassGroup(
+              id: g?.id,
+              termId: widget.termId,
+              name: name.text.trim(),
+              studentCount: int.tryParse(count.text.trim()) ?? 0,
+            );
+            await widget.onReload();
+            setLocal(() {});
+          }
+
+          return AlertDialog(
+            title: const Text('Groups', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            content: SizedBox(
+              width: 380,
+              child: list.isEmpty
+                  ? Text('No groups yet. Add Group A and Group B, then a session or a whole module can be given to them.',
+                      style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45))
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final g in list)
+                          Row(
+                            children: [
+                              Expanded(child: Text(g.name, style: TextStyle(fontSize: 13, color: T.ink))),
+                              if (g.studentCount > 0)
+                                Text('${g.studentCount}', style: TextStyle(fontSize: 11, color: T.muted)),
+                              IconButton(
+                                onPressed: () => edit(g),
+                                icon: Icon(Icons.edit_outlined, size: 16, color: T.muted),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              IconButton(
+                                onPressed: () async {
+                                  await Dao.deleteClassGroup(g.id);
+                                  await widget.onReload();
+                                  setLocal(() {});
+                                },
+                                icon: Icon(Icons.delete_outline, size: 16, color: T.faint),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+            ),
+            actions: [
+              TextButton(onPressed: () => edit(), child: const Text('Add group')),
+              FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _fillFromModule() async {
+    if (widget.modules.isEmpty) {
+      _snack('Add a module first.');
+      return;
+    }
+    var moduleId = widget.modules.first.id;
+    final weeks = TextEditingController(text: '1-6');
+    final perWeek = TextEditingController(text: '2');
+    final fromTime = TextEditingController(text: '09:00');
+    final toTime = TextEditingController(text: '10:00');
+    final rooms = <int, TextEditingController>{};
+    final singleRoom = TextEditingController();
+    final pickedGroups = <int>{};
+    final days = <int>[DateTime.sunday, DateTime.monday];
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          List<Topic> topics() => widget.topicsByModule[moduleId] ?? const [];
+          final plan = _preview(moduleId, weeks.text, perWeek.text, days);
+          final groups = widget.groups;
+          final chosen = groups.isEmpty ? 1 : math.max(1, pickedGroups.length);
+          return AlertDialog(
+            title: const Text('Fill from a module', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            content: SizedBox(
+              width: 460,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DropdownButtonFormField<int>(
+                      initialValue: moduleId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Module'),
+                      items: [
+                        for (final m in widget.modules)
+                          DropdownMenuItem(value: m.id, child: Text('${m.code} · ${m.name}')),
+                      ],
+                      onChanged: (v) => setLocal(() => moduleId = v ?? moduleId),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: weeks,
+                          decoration: const InputDecoration(labelText: 'Weeks', hintText: '1-6'),
+                          onChanged: (_) => setLocal(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: perWeek,
+                          decoration: const InputDecoration(labelText: 'Sessions a week'),
+                          onChanged: (_) => setLocal(() {}),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(
+                        child: TextField(controller: fromTime, decoration: const InputDecoration(labelText: 'From')),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(controller: toTime, decoration: const InputDecoration(labelText: 'To')),
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final d in _days)
+                          FilterChip(
+                            label: Text(d, style: const TextStyle(fontSize: 12)),
+                            selected: days.contains(_weekdayOf(d)),
+                            onSelected: (on) => setLocal(() {
+                              final wd = _weekdayOf(d);
+                              if (on) {
+                                days.add(wd);
+                              } else if (days.length > 1) {
+                                days.remove(wd);
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (groups.isEmpty)
+                      TextField(
+                          controller: singleRoom, decoration: const InputDecoration(labelText: 'Room (optional)'))
+                    else ...[
+                      Text('Groups and their rooms', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: T.muted)),
+                      const SizedBox(height: 4),
+                      for (final g in groups)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              Checkbox(
+                                value: pickedGroups.contains(g.id),
+                                onChanged: (on) => setLocal(() {
+                                  if (on == true) {
+                                    pickedGroups.add(g.id);
+                                  } else {
+                                    pickedGroups.remove(g.id);
+                                  }
+                                }),
+                              ),
+                              SizedBox(
+                                  width: 76,
+                                  child: Text(g.name, style: TextStyle(fontSize: 12.5, color: T.ink))),
+                              Expanded(
+                                child: TextField(
+                                  controller: rooms.putIfAbsent(g.id, () => TextEditingController()),
+                                  decoration: InputDecoration(
+                                      labelText: 'Room',
+                                      isDense: true,
+                                      hintText: g.name == 'Group A' ? 'Hall 1' : 'Hall 2'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Text('One session per chosen group, all at the same time.',
+                          style: TextStyle(fontSize: 10.5, color: T.muted)),
+                    ],
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: const Color(0xFFF7F2E7), borderRadius: BorderRadius.circular(10)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${plan.length * chosen} sessions · ${plan.length} slots × $chosen groups',
+                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: T.muted)),
+                          const SizedBox(height: 6),
+                          for (final p in plan.take(3))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 3),
+                              child: Text('${_days[p.day]} ${p.week} · ${p.topic}',
+                                  style: TextStyle(fontSize: 11.5, color: T.ink)),
+                            ),
+                          if (plan.length > 3)
+                            Text('+ ${plan.length - 3} more', style: TextStyle(fontSize: 10.5, color: T.muted)),
+                          const SizedBox(height: 4),
+                          Text('Nothing is saved until you press Fill.',
+                              style: TextStyle(fontSize: 10, color: T.muted)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: plan.isEmpty ? null : () => Navigator.pop(ctx, true),
+                child: Text('Fill ${plan.length * chosen} sessions'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok != true) return;
+
+    final plan = _preview(moduleId, weeks.text, perWeek.text, days);
+    final groups = widget.groups;
+    final chosen = groups.where((g) => pickedGroups.contains(g.id)).toList();
+    final targets = chosen.isEmpty
+        ? [null]
+        : chosen.map((g) => g).toList();
+    for (final p in plan) {
+      for (final g in targets) {
+        await Dao.saveStudySession(StudySession(
+          id: 0,
+          planId: widget.planId,
+          weekday: p.weekday,
+          start: fromTime.text.trim(),
+          end: toTime.text.trim(),
+          topic: p.topic,
+          place: g == null
+              ? (singleRoom.text.trim().isEmpty ? null : singleRoom.text.trim())
+              : (rooms[g.id]?.text.trim().isEmpty ?? true ? null : rooms[g.id]!.text.trim()),
+          moduleId: moduleId,
+          groupId: g?.id,
+          date: p.date,
+          remindMinutes: 0,
+        ));
+      }
+    }
+    await widget.onReload();
+    _snack('Added ${plan.length * targets.length} sessions.');
   }
 
   static int _weekdayOf(String day) {
@@ -790,4 +1044,13 @@ class _PlanRow {
   final String date;
   final String topic;
   const _PlanRow({required this.week, required this.day, required this.weekday, required this.date, required this.topic});
+}
+
+/// A session placed in the grid: which column of its time slot it takes, and
+/// how many columns that slot is split into.
+class _Slot {
+  final StudySession session;
+  final int column;
+  final int columns;
+  const _Slot(this.session, this.column, [this.columns = 1]);
 }

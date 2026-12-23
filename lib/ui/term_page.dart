@@ -40,6 +40,7 @@ class _TermPageState extends State<TermPage> {
   List<ExamDay> examDays = const [];
   Map<int, String> weekNames = const {};
   Map<int, String> weekKinds = const {};
+  List<ClassGroup> classGroups = const [];
   List<Module> modules = const [];
   Map<int, List<Topic>> topicsByModule = const {};
   Map<int, int> blueprint = const {};
@@ -78,12 +79,14 @@ class _TermPageState extends State<TermPage> {
     final days = await Dao.examDays();
     final names = await Dao.weekNames(termId);
     final kinds = await Dao.weekKinds(termId);
+    final groups = await Dao.classGroups(termId);
     if (!mounted) return;
     setState(() {
       header = h;
       files = f;
       weekNames = names;
       weekKinds = kinds;
+      classGroups = groups;
       modules = mods;
       topicsByModule = byModule;
       blueprint = bp;
@@ -361,15 +364,24 @@ class _TermPageState extends State<TermPage> {
     );
   }
 
-  Future<void> _addSession(DateTime weekStart) async {
+  /// One hour after "HH:MM", for the default end time of a new session.
+  static String _plusHour(String hhmm) {
+    final parts = hhmm.split(':');
+    final h = (int.tryParse(parts.first) ?? 10) + 1;
+    final m = parts.length > 1 ? parts[1] : '00';
+    return '${h.toString().padLeft(2, '0')}:$m';
+  }
+
+  Future<void> _addSession(DateTime day, [String? from]) async {
     final plan = planId;
     if (plan == null) return;
     final topic = TextEditingController();
     final place = TextEditingController();
-    final start = TextEditingController(text: '10:00');
-    final end = TextEditingController(text: '11:00');
-    var date = weekStart;
+    final start = TextEditingController(text: from ?? '10:00');
+    final end = TextEditingController(text: _plusHour(from ?? '10:00'));
+    var date = day;
     int? moduleId;
+    int? groupId;
     var remind = 30;
     final ok = await showDialog<bool>(
       context: context,
@@ -414,7 +426,33 @@ class _TermPageState extends State<TermPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  TextField(controller: place, decoration: const InputDecoration(labelText: 'Place (optional)')),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                            controller: place, decoration: const InputDecoration(labelText: 'Room (optional)')),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: classGroups.isEmpty
+                            ? TextField(
+                                enabled: false,
+                                decoration: const InputDecoration(labelText: 'Group', hintText: 'None yet'),
+                              )
+                            : DropdownButtonFormField<int>(
+                                initialValue: groupId,
+                                isExpanded: true,
+                                decoration: const InputDecoration(labelText: 'Group'),
+                                items: [
+                                  const DropdownMenuItem<int>(value: null, child: Text('No group')),
+                                  for (final g in classGroups)
+                                    DropdownMenuItem<int>(value: g.id, child: Text(g.name)),
+                                ],
+                                onChanged: (v) => setLocal(() => groupId = v),
+                              ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -472,6 +510,7 @@ class _TermPageState extends State<TermPage> {
       topic: topic.text.trim(),
       place: place.text.trim().isEmpty ? null : place.text.trim(),
       moduleId: moduleId,
+      groupId: groupId,
       date: _iso(date),
       remindMinutes: remind,
     ));
@@ -559,6 +598,7 @@ class _TermPageState extends State<TermPage> {
       weekKinds: weekKinds,
       examDays: examDays,
       modules: modules,
+      groups: classGroups,
       topicsByModule: topicsByModule,
       onAddSession: _addSession,
       onReload: _load,

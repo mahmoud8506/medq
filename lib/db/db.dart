@@ -112,6 +112,7 @@ class Db {
       'ALTER TABLE terms ADD COLUMN start_date TEXT',
       'ALTER TABLE study_sessions ADD COLUMN date TEXT',
       'ALTER TABLE study_sessions ADD COLUMN remind_minutes INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE study_sessions ADD COLUMN group_id INTEGER',
       'ALTER TABLE week_names ADD COLUMN start_date TEXT',
     ]) {
       try {
@@ -345,6 +346,13 @@ class Db {
       role TEXT NOT NULL DEFAULT 'viewer',
       active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
+    )''',
+    '''CREATE TABLE IF NOT EXISTS class_groups(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term_id INTEGER,
+      name TEXT NOT NULL,
+      student_count INTEGER NOT NULL DEFAULT 0,
+      position INTEGER NOT NULL DEFAULT 0
     )''',
     '''CREATE TABLE IF NOT EXISTS groups(
       id INTEGER PRIMARY KEY AUTOINCREMENT,

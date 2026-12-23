@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'auto_backup.dart';
+import 'crash.dart';
 import 'db/dao.dart';
 import 'db/db.dart';
 import 'state.dart';
@@ -11,6 +12,9 @@ import 'ui/shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Every uncaught error is written to a file the person can share, and the
+  // next launch says what happened instead of closing silently.
+  await CrashLog.install();
   // If a page ever throws while it builds, show what went wrong instead of
   // Flutter's plain grey box, so the message can be read and reported.
   ErrorWidget.builder = (details) => Material(
@@ -29,7 +33,11 @@ Future<void> main() async {
     await Db.upgrade();
     await AppState.I.loadTerms();
   } catch (_) {}
-  runApp(const MedQApp());
+  String? crash;
+  try {
+    crash = await CrashLog.take();
+  } catch (_) {}
+  runApp(MedQApp(lastCrash: crash));
   // A copy of the database at most once a day, after the first frame: opening
   // the app is never held up by a full export of every table and image.
   if (!kIsWeb) {
@@ -40,13 +48,15 @@ Future<void> main() async {
 }
 
 class MedQApp extends StatefulWidget {
-  const MedQApp({super.key});
+  final String? lastCrash;
+  const MedQApp({super.key, this.lastCrash});
 
   @override
   State<MedQApp> createState() => _MedQAppState();
 }
 
 class _MedQAppState extends State<MedQApp> {
+  late String? crash = widget.lastCrash;
   @override
   void initState() {
     super.initState();
@@ -70,7 +80,12 @@ class _MedQAppState extends State<MedQApp> {
       title: 'MedQ',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: const AuthGate(child: AppShell()),
+      home: crash == null
+          ? const AuthGate(child: AppShell())
+          : CrashScreen(
+              text: crash!,
+              onDismiss: () => setState(() => crash = null),
+            ),
     );
   }
 }
