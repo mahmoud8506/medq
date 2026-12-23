@@ -641,15 +641,26 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// The phone app bar is narrow once the term chip, search and account sit
+  /// beside the title, so long page names get a short form that never
+  /// truncates. The page's own heading still shows the full name.
+  static String _shortBarTitle(String t) => switch (t) {
+        'Question bank' => 'Bank',
+        'Import & Export' => 'Import',
+        'Users & roles' => 'Users',
+        'Study plan' => 'Plan',
+        _ => t,
+      };
+
   String _barTitle(AppState s) {
-    if (!s.inEditor) return AppState.pageTitle(s.nav);
+    if (!s.inEditor) return _shortBarTitle(AppState.pageTitle(s.nav));
     if (s.termPageOpen) return 'Semester';
     if (s.topicPageId != null) return 'Topic';
     if (s.moduleEditorId != null) return 'Module';
     if (s.paperExamId != null) return 'Exam paper';
     if (s.examEditorId != null) return 'Exam';
     if (s.questionEditorId != null) return 'Question';
-    return AppState.pageTitle(s.nav);
+    return _shortBarTitle(AppState.pageTitle(s.nav));
   }
 
   AppBar _mobileBar(BuildContext context) {
