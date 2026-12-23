@@ -217,6 +217,23 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                   onSelected: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SimulationPage())),
                 ),
               ]),
+              PptAction(
+                tooltip: 'PowerPoint slides',
+                onPressed: (list == null || list!.isEmpty)
+                    ? null
+                    : () async {
+                        final where = await exportQuestionsToSlides(
+                          list!.take(60).toList(),
+                          fileName: 'MedQ slides ${list!.length} questions.pptx',
+                          header: [
+                            'Question bank',
+                            '${list!.length} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
+                          ],
+                        );
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Slides saved to $where')));
+                      },
+              ),
               if (AppState.I.canEdit)
                 FilledButton.icon(
                   onPressed: () => AppState.I.newQuestion(),
