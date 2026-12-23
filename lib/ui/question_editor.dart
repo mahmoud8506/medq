@@ -400,7 +400,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             ],
           ),
           LayoutBuilder(builder: (context, c) {
-            final wide = c.maxWidth >= 940;
+            final wide = c.maxWidth >= 600;
             final main = Column(children: [_questionCard(), const SizedBox(height: 16), _answerCard(), const SizedBox(height: 16), _explanationCard()]);
             final side = _detailsCard();
             if (!wide) return Column(children: [side, const SizedBox(height: 16), main]);

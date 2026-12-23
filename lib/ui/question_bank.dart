@@ -172,6 +172,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             subtitle: list == null ? 'Loading...' : '${formatCount(list.length)} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
             actions: [
               OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
                 onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const TryPage())),
                 icon: const Icon(Icons.visibility_outlined, size: 17),
@@ -371,7 +372,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                   )
                 else
                   LayoutBuilder(builder: (context, c) {
-                    final wide = c.maxWidth >= 820;
+                    final wide = c.maxWidth >= 600;
                     if (!wide) {
                       return Column(children: [for (final q in list) _mobileRow(q)]);
                     }

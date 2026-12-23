@@ -96,7 +96,7 @@ class _ModulesPageState extends State<ModulesPage> {
             )
           else
             LayoutBuilder(builder: (context, c) {
-              final wide = c.maxWidth >= 860;
+              final wide = c.maxWidth >= 600;
               final gap = 14.0;
               final w = wide ? (c.maxWidth - gap) / 2 : c.maxWidth;
               return Wrap(

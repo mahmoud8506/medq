@@ -311,7 +311,7 @@ class _PracticePageState extends State<PracticePage> {
               ),
             ),
           LayoutBuilder(builder: (context, c) {
-            final wide = c.maxWidth >= 900;
+            final wide = c.maxWidth >= 600;
             final left = Column(
               children: [
                 AppCard(

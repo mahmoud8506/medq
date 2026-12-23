@@ -169,7 +169,7 @@ class _DashboardPageState extends State<DashboardPage> {
             }),
             const SizedBox(height: 16),
             LayoutBuilder(builder: (context, c) {
-              final wide = c.maxWidth >= 900;
+              final wide = c.maxWidth >= 600;
               final left = _coverageCard(s);
               final right = _typesCard(s);
               if (!wide) {

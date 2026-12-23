@@ -328,7 +328,7 @@ class _TopicPageState extends State<TopicPage> {
                     ),
                   )
                 : LayoutBuilder(builder: (context, c) {
-                    final wide = c.maxWidth >= 700;
+                    final wide = c.maxWidth >= 600;
                     final rows = [for (final mat in materials) _materialRow(mat)];
                     if (!wide) {
                       return Column(children: rows);
@@ -346,7 +346,7 @@ class _TopicPageState extends State<TopicPage> {
           ),
           const SizedBox(height: 16),
           LayoutBuilder(builder: (context, c) {
-            final wide = c.maxWidth >= 900;
+            final wide = c.maxWidth >= 600;
             final questionsCard = _questionsCard();
             final glance = _glanceCard();
             if (!wide) {

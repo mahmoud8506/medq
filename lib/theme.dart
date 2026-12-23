@@ -254,6 +254,9 @@ ThemeData buildTheme() {
     scaffoldBackgroundColor: T.canvas,
     canvasColor: T.canvas,
     fontFamily: 'Georgia',
+    // Comfortable but compact: a phone screen fits a full card and its actions.
+    visualDensity: VisualDensity.compact,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: T.ink, displayColor: T.ink).copyWith(
@@ -282,9 +285,10 @@ ThemeData buildTheme() {
       style: FilledButton.styleFrom(
         backgroundColor: T.indigo,
         foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        minimumSize: const Size(0, 38),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -292,9 +296,10 @@ ThemeData buildTheme() {
         foregroundColor: T.inkSoft,
         backgroundColor: Colors.white,
         side: BorderSide(color: T.border),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        minimumSize: const Size(0, 38),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     ),
     textButtonTheme: TextButtonThemeData(

@@ -80,7 +80,7 @@ class _AppShellState extends State<AppShell> {
       animation: s,
       builder: (context, _) {
         return LayoutBuilder(builder: (context, c) {
-          final wide = c.maxWidth >= 980;
+          final wide = c.maxWidth >= 600;
           final page = _buildPage();
           if (!wide) {
             // The phone's own back button steps back inside MedQ instead of
