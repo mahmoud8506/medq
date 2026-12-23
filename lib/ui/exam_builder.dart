@@ -277,6 +277,30 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
 
   double get totalMarks => chosen.fold(0, (sum, q) => sum + marksOf(q));
 
+  /// Deletes the whole exam with its forms and its question order, after asking.
+  Future<void> _deleteExam() async {
+    final id = savedId;
+    if (id == null) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this exam?'),
+        content: const Text('The exam and its forms are deleted. The questions themselves stay in the bank.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    await Dao.deleteExam(id);
+    AppState.I.refresh();
+    AppState.I.closeEditor();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Exam deleted.')));
+    }
+  }
+
   Future<int?> _save({bool goToPaper = false}) async {
     if (title.text.trim().isEmpty) {
       setState(() => message = 'Give the exam a title first.');
@@ -323,6 +347,13 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
             title: savedId == null ? 'New exam' : 'Edit exam',
             subtitle: 'Pick the questions, set the marks, then preview the paper',
             actions: [
+              if (savedId != null)
+                OutlinedButton.icon(
+                  onPressed: saving ? null : _deleteExam,
+                  icon: const Icon(Icons.delete_outline, size: 17),
+                  label: const Text('Delete exam'),
+                ),
+              const SizedBox(width: 8),
               TextButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Back')),
               const SizedBox(width: 8),
               OutlinedButton.icon(

@@ -396,6 +396,49 @@ class _TopicPageState extends State<TopicPage> {
     }
   }
 
+  /// Changes the name shown for a file or link, and the address of a link.
+  Future<void> _editMaterial(MaterialItem mat) async {
+    final isLink = materialIsLink(mat);
+    final nameCtrl = TextEditingController(text: mat.title);
+    final linkCtrl = TextEditingController(text: isLink ? (mat.link ?? '') : '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isLink ? 'Edit link' : 'Edit file'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(hintText: 'Name')),
+            if (isLink) ...[
+              const SizedBox(height: 12),
+              TextField(controller: linkCtrl, decoration: const InputDecoration(hintText: 'Address')),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    final name = nameCtrl.text.trim();
+    final link = linkCtrl.text.trim();
+    nameCtrl.dispose();
+    linkCtrl.dispose();
+    if (ok != true) return;
+    if (name.isEmpty) {
+      _say('Give it a name.', error: true);
+      return;
+    }
+    try {
+      await Dao.updateMaterial(mat.id, title: name, link: isLink ? link : null);
+      await _load();
+      _say('Saved $name.');
+    } catch (e) {
+      _say('Could not save it: $e', error: true);
+    }
+  }
+
   Widget _materialRow(MaterialItem mat) {
     final isLink = materialIsLink(mat);
     return InkWell(
@@ -416,6 +459,12 @@ class _TopicPageState extends State<TopicPage> {
             ),
             const SizedBox(width: 8),
             Text(materialSizeLabel(mat), style: TextStyle(fontSize: 11, color: T.muted)),
+            IconButton(
+              tooltip: 'Edit name or link',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _editMaterial(mat),
+              icon: Icon(Icons.edit_outlined, size: 16, color: T.faint),
+            ),
             IconButton(
               tooltip: 'Remove',
               visualDensity: VisualDensity.compact,

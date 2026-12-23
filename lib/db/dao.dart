@@ -1542,6 +1542,20 @@ class Dao {
     return db.rawQuery('SELECT id, file_path FROM materials WHERE module_id = ? AND file_path IS NOT NULL', [moduleId]);
   }
 
+  /// Renames a file or link, or points a link at a new address.
+  static Future<void> updateMaterial(int id, {String? title, String? link}) async {
+    final b = await _db;
+    await b.update(
+      'materials',
+      {
+        if (title != null) 'title': title.trim(),
+        if (link != null) 'link': link.trim(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
   static Future<void> deleteMaterial(int id) async {
     final db = await _db;
     await db.delete('materials', where: 'id = ?', whereArgs: [id]);
