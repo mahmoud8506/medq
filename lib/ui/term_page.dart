@@ -803,7 +803,7 @@ class _TermPageState extends State<TermPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PageHeader(
-              title: 'Plan',
+              title: 'Schedule',
               subtitle: 'Teaching schedule · ${term.name}',
               actions: [
                 OutlinedButton.icon(

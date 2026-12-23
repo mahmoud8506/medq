@@ -23,7 +23,7 @@ class AppState extends ChangeNotifier {
     'Groups',
     'Study plan',
     'More',
-    'Plan',
+    'Schedule',
     'Semesters',
     'Semester',
   ];

@@ -221,7 +221,7 @@ class _AppShellState extends State<AppShell> {
                 _NavItem(icon: Icons.swap_horiz_rounded, label: 'Import & Export', index: 5),
                 _NavItem(icon: Icons.folder_outlined, label: 'Materials', index: 6, count: counts['materials']),
                 _NavItem(icon: Icons.calendar_month_outlined, label: 'Study plan', index: 10),
-                _NavItem(icon: Icons.event_note_outlined, label: 'Plan', index: 12),
+                _NavItem(icon: Icons.event_note_outlined, label: 'Schedule', index: 12),
                 const SizedBox(height: 14),
                 const _SectionLabel('SYSTEM'),
                 _NavItem(icon: Icons.settings_outlined, label: 'Settings', index: 7),
@@ -743,7 +743,7 @@ class _AppShellState extends State<AppShell> {
     final items = [
       (Icons.grid_view_rounded, 'Home', 0),
       (Icons.school_outlined, 'Semester', 14),
-      (Icons.event_note_outlined, 'Plan', 12),
+      (Icons.event_note_outlined, 'Schedule', 12),
       (Icons.layers_outlined, 'Modules', 1),
       (Icons.help_outline_rounded, 'Bank', 2),
       (Icons.more_horiz_rounded, 'More', 11),
