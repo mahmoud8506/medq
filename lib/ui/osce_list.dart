@@ -93,6 +93,142 @@ class OsceStationListState extends State<OsceStationList> {
     return m == null ? 9999 : (int.tryParse(m.group(0)!) ?? 9999);
   }
 
+  /// The station types of this semester: the five standard ones can be renamed
+  /// or hidden, and a type of the person's own can be added with the stem
+  /// fields it shows.
+  Future<void> _manageTypes() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          Future<void> edit({StationType? type}) async {
+            final name = TextEditingController(text: type?.name ?? '');
+            final fields = <String>{...?type?.fields};
+            final ok = await showDialog<bool>(
+              context: ctx,
+              builder: (c2) => StatefulBuilder(
+                builder: (c2, setInner) => AlertDialog(
+                  title: Text(type == null ? 'New station type' : 'Edit station type',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: name,
+                        decoration: const InputDecoration(labelText: 'Name', hintText: 'Counselling station'),
+                      ),
+                      const SizedBox(height: 10),
+                      Text('What the stem shows', style: TextStyle(fontSize: 11.5, color: T.muted)),
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: fields.contains('patient'),
+                        title: const Text('Patient details', style: TextStyle(fontSize: 13)),
+                        onChanged: (on) => setInner(() => on == true ? fields.add('patient') : fields.remove('patient')),
+                      ),
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: fields.contains('equipment'),
+                        title: const Text('Equipment and resources', style: TextStyle(fontSize: 13)),
+                        onChanged: (on) =>
+                            setInner(() => on == true ? fields.add('equipment') : fields.remove('equipment')),
+                      ),
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: fields.contains('attachment'),
+                        title: const Text('An image or a report', style: TextStyle(fontSize: 13)),
+                        onChanged: (on) =>
+                            setInner(() => on == true ? fields.add('attachment') : fields.remove('attachment')),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('Cancel')),
+                    FilledButton(onPressed: () => Navigator.pop(c2, true), child: const Text('Save')),
+                  ],
+                ),
+              ),
+            );
+            if (ok != true || name.text.trim().isEmpty) return;
+            await Dao.saveStationType(
+              id: type?.id,
+              name: name.text.trim(),
+              fields: fields,
+              hidden: type?.hidden ?? false,
+            );
+            await reload();
+            setLocal(() {});
+          }
+
+          return AlertDialog(
+            title: const Text('Station types', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final t in types)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(t.name, style: TextStyle(fontSize: 13, color: t.hidden ? T.faint : T.ink)),
+                              Text(
+                                [
+                                  if (t.showsPatient) 'patient',
+                                  if (t.showsEquipment) 'equipment',
+                                  if (t.showsAttachment) 'attachment',
+                                ].join(' · '),
+                                style: TextStyle(fontSize: 10.5, color: T.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Edit',
+                          onPressed: () => edit(type: t),
+                          icon: Icon(Icons.edit_outlined, size: 16, color: T.muted),
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                        ),
+                        IconButton(
+                          tooltip: t.hidden ? 'Show again' : 'Hide',
+                          onPressed: () async {
+                            await Dao.saveStationType(
+                              id: t.id,
+                              name: t.name,
+                              fields: t.fields,
+                              hidden: !t.hidden,
+                            );
+                            await reload();
+                            setLocal(() {});
+                          },
+                          icon: Icon(t.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                              size: 16, color: T.faint),
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => edit(), child: const Text('Add type')),
+              FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   String _typeName(int? id) {
     for (final t in types) {
       if (t.id == id) return t.name;
@@ -129,6 +265,12 @@ class OsceStationListState extends State<OsceStationList> {
             Text('${list.length} station${list.length == 1 ? '' : 's'}',
                 style: TextStyle(fontSize: 12, color: T.muted)),
             const Spacer(),
+            if (AppState.I.canEdit)
+              TextButton.icon(
+                onPressed: _manageTypes,
+                icon: const Icon(Icons.tune, size: 15),
+                label: const Text('Types'),
+              ),
             if (AppState.I.canEdit)
               TextButton.icon(
                 onPressed: () => AppState.I.newQuestion(),
