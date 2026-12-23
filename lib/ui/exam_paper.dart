@@ -109,7 +109,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                 const SizedBox(height: 12),
                 TextField(controller: yr, decoration: const InputDecoration(labelText: 'Year')),
                 const SizedBox(height: 12),
-                TextField(controller: cd, decoration: const InputDecoration(labelText: 'Term code')),
+                TextField(controller: cd, decoration: const InputDecoration(labelText: 'Semester code')),
                 const SizedBox(height: 12),
                 TextField(
                   controller: docs,
@@ -251,7 +251,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     doc.text(university, size: 11);
     doc.text(faculty, size: 11);
     doc.text(department, size: 10);
-    final termLine = [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join('  ·  ');
+    final termLine = [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Semester $termCode'].join('  ·  ');
     if (termLine.isNotEmpty) doc.text(termLine, size: 10);
     doc.space(6);
     doc.heading(exam?.title ?? 'Exam', size: 16);
@@ -311,7 +311,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
       DocBlock(department, size: 22, align: DocAlign.center, spaceAfter: 40),
       if (termYear.trim().isNotEmpty || termCode.trim().isNotEmpty)
         DocBlock(
-          [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join('   ·   '),
+          [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Semester $termCode'].join('   ·   '),
           size: 20,
           align: DocAlign.center,
           spaceAfter: 120,
@@ -407,7 +407,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
       if (faculty.trim().isNotEmpty) faculty.trim(),
       if (department.trim().isNotEmpty) department.trim(),
       if (termYear.trim().isNotEmpty || termCode.trim().isNotEmpty)
-        [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join(' · '),
+        [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Semester $termCode'].join(' · '),
       '${questions.length} questions · ${totalMarks.toStringAsFixed(0)} marks',
     ];
     final where = await exportQuestionsToSlides(questions, fileName: '${_fileBase(e)} slides.pptx', header: header);
@@ -585,7 +585,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
             Text(department, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: T.muted)),
             if (termYear.trim().isNotEmpty || termCode.trim().isNotEmpty)
               Text(
-                [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Term $termCode'].join('  ·  '),
+                [if (termYear.trim().isNotEmpty) 'Year $termYear', if (termCode.trim().isNotEmpty) 'Semester $termCode'].join('  ·  '),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11.5, color: T.muted),
               ),

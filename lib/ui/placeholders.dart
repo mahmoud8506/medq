@@ -543,7 +543,7 @@ class MorePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = <(IconData, String, String, int)>[
       (Icons.description_outlined, 'Exams', 'Build papers, forms and blueprints', 4),
-      (Icons.calendar_month_outlined, 'Study plan', 'The term week by week, sessions and exam days', 10),
+      (Icons.calendar_month_outlined, 'Study plan', 'The semester week by week, sessions and exam days', 10),
       (Icons.swap_horiz_rounded, 'Import & Export', 'Excel in and out, and the backup', 5),
       (Icons.folder_outlined, 'Materials', 'Every file stored in the app', 6),
       (Icons.settings_outlined, 'Settings', 'Database, trash, backup, accounts', 7),

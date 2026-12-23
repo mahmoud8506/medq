@@ -194,7 +194,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
   Widget _examDaysCard() {
     return AppCard(
       title: 'Exam days',
-      subtitle: 'Exams and mock exams in this term',
+      subtitle: 'Exams and mock exams in this semester',
       trailing: TextButton.icon(
         onPressed: _addExamDay,
         icon: const Icon(Icons.add, size: 15),
@@ -370,7 +370,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
           PageHeader(
             title: 'Study plan',
             subtitle:
-                '${AppState.I.currentTerm?.name ?? 'All terms'} · your weekly teaching and revision table for this term, with the next session always on top',
+                '${AppState.I.currentTerm?.name ?? 'All terms'} · your weekly teaching and revision table for this semester, with the next session always on top',
             actions: [
               FilledButton.icon(
                 onPressed: () => _addSession(),
@@ -431,7 +431,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: T.amberSoft, borderRadius: BorderRadius.circular(10)),
           child: Text(
-            'Set the term start date when you create the term, and the weeks appear here with their dates.',
+            'Set the semester start date when you create the semester, and the weeks appear here with their dates.',
             style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.5),
           ),
         ),
@@ -507,7 +507,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
         children: [
           Padding(
             padding: EdgeInsets.only(bottom: 8),
-            child: Text('The term, week by week', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
+            child: Text('The semester, week by week', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
           ),
           ...cards,
         ],

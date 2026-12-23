@@ -15,6 +15,7 @@ import 'module_editor.dart';
 import 'modules_page.dart';
 import 'import_export.dart';
 import 'placeholders.dart';
+import 'semesters_page.dart';
 import 'practice.dart';
 import 'study_plan.dart';
 import 'term_page.dart';
@@ -152,6 +153,7 @@ class _AppShellState extends State<AppShell> {
       8 => const UsersPage(),
       10 => const StudyPlanPage(),
       12 => const TermPage(planOnly: true),
+      13 => const SemestersPage(),
       _ => const MorePage(),
     };
   }
@@ -314,22 +316,24 @@ class _AppShellState extends State<AppShell> {
   Widget _termSwitcher(AppState s, {bool compact = false}) {
     final current = s.currentTerm;
     return PopupMenuButton<String>(
-      tooltip: 'Term',
+      tooltip: 'Semester',
       onSelected: (v) async {
         if (v.startsWith('term:')) {
           await s.setTerm(int.parse(v.substring(5)));
+        } else if (v == 'all') {
+          s.go(13);
         } else if (v == 'new') {
           await _newTermDialog();
         } else if (v == 'copy') {
-          final base = current?.name ?? 'Term';
-          final name = await _askName('Copy this term', '$base (copy)', initial: '$base (copy)');
+          final base = current?.name ?? 'Semester';
+          final name = await _askName('Copy this semester', '$base (copy)', initial: '$base (copy)');
           if (name != null && name.trim().isNotEmpty) await s.copyCurrentTerm(name.trim());
         } else if (v == 'export' && current != null) {
           final data = await Dao.exportTerm(current.id);
           final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(data)));
-          final path = await saveBytes('MedQ term ${current.name}.json', bytes);
+          final path = await saveBytes('MedQ semester ${current.name}.json', bytes);
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Term exported to $path')));
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Semester exported to $path')));
           }
         } else if (v == 'import') {
           final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['json']);
@@ -339,8 +343,8 @@ class _AppShellState extends State<AppShell> {
             try {
               final decoded = jsonDecode(utf8.decode(bytes));
               if (decoded is Map<String, Object?>) {
-                final suggested = (decoded['term'] is Map) ? '${(decoded['term'] as Map)['name']} (imported)' : 'Imported term';
-                final name = await _askName('Import term', suggested, initial: suggested);
+                final suggested = (decoded['semester'] is Map) ? '${(decoded['term'] as Map)['name']} (imported)' : 'Imported semester';
+                final name = await _askName('Import semester', suggested, initial: suggested);
                 if (name != null && name.trim().isNotEmpty) {
                   final id = await Dao.importTerm(decoded, name.trim());
                   await s.setTerm(id);
@@ -362,7 +366,7 @@ class _AppShellState extends State<AppShell> {
             builder: (ctx) => AlertDialog(
               title: Text('Delete "${current.name}"?', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
               content: const Text(
-                'Every module, topic, question and exam in this term is removed with it. This cannot be undone.',
+                'Every module, topic, question and exam in this semester is removed with it. This cannot be undone.',
                 style: TextStyle(fontSize: 13, height: 1.5),
               ),
               actions: [
@@ -370,7 +374,7 @@ class _AppShellState extends State<AppShell> {
                 FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E)),
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Delete the term'),
+                  child: const Text('Delete the semester'),
                 ),
               ],
             ),
@@ -382,7 +386,7 @@ class _AppShellState extends State<AppShell> {
           if (s.terms.length == before) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('The last term cannot be deleted: MedQ needs one to keep the bank in.')));
+                  const SnackBar(content: Text('The last semester cannot be deleted: MedQ needs one to keep the bank in.')));
             }
             return;
           }
@@ -392,7 +396,7 @@ class _AppShellState extends State<AppShell> {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Deleted "${current.name}".')));
           }
         } else if (v == 'rename' && current != null) {
-          final name = await _askName('Rename term', current.name, initial: current.name);
+          final name = await _askName('Rename semester', current.name, initial: current.name);
           if (name != null && name.trim().isNotEmpty) await s.renameTerm(current.id, name.trim());
         }
       },
@@ -410,12 +414,13 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
         const PopupMenuDivider(),
-        const PopupMenuItem(value: 'new', child: Text('New term…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'copy', child: Text('Copy this term…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'rename', child: Text('Rename this term…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'delete', child: Text('Delete this term…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'export', child: Text('Export this term…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'import', child: Text('Import a term file…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'all', child: Text('All semesters…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'new', child: Text('New semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'copy', child: Text('Copy this semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'rename', child: Text('Rename this semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'delete', child: Text('Delete this semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'export', child: Text('Export this semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'import', child: Text('Import a semester file…', style: TextStyle(fontSize: 13))),
       ],
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 5 : 7),
@@ -431,7 +436,7 @@ class _AppShellState extends State<AppShell> {
             Icon(Icons.calendar_month_outlined, size: 15, color: T.indigoDeep),
             const SizedBox(width: 6),
             Flexible(
-              child: Text(current?.name ?? 'All terms',
+              child: Text(current?.name ?? 'All semesters',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: compact ? 11.5 : 12, fontWeight: FontWeight.w600, color: T.inkSoft)),
@@ -463,7 +468,7 @@ class _AppShellState extends State<AppShell> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('New term'),
+        title: const Text('New semester'),
         content: SizedBox(
           width: 460,
           child: SingleChildScrollView(
@@ -473,7 +478,7 @@ class _AppShellState extends State<AppShell> {
                 TextField(
                   controller: name,
                   autofocus: true,
-                  decoration: const InputDecoration(labelText: 'Term name', hintText: 'e.g. Fall 2026'),
+                  decoration: const InputDecoration(labelText: 'Semester name', hintText: 'e.g. Fall 2026'),
                 ),
                 const SizedBox(height: 12),
                 TextField(controller: university, decoration: const InputDecoration(labelText: 'University')),
@@ -484,11 +489,11 @@ class _AppShellState extends State<AppShell> {
                 const SizedBox(height: 12),
                 TextField(controller: year, decoration: const InputDecoration(labelText: 'Year', hintText: 'e.g. 2026/2027')),
                 const SizedBox(height: 12),
-                TextField(controller: termCode, decoration: const InputDecoration(labelText: 'Term code', hintText: 'e.g. T1-2026')),
+                TextField(controller: termCode, decoration: const InputDecoration(labelText: 'Semester code', hintText: 'e.g. T1-2026')),
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Text('Term starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                    Text('Semester starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
                     const SizedBox(width: 10),
                     StatefulBuilder(
                       builder: (ctx2, setLocal) => OutlinedButton.icon(
@@ -578,7 +583,7 @@ class _AppShellState extends State<AppShell> {
           const Spacer(),
           _termSwitcher(s),
           IconButton(
-            tooltip: 'New term',
+            tooltip: 'New semester',
             onPressed: _newTermDialog,
             icon: Icon(Icons.add, size: 18, color: T.indigo),
             visualDensity: VisualDensity.compact,
@@ -628,7 +633,7 @@ class _AppShellState extends State<AppShell> {
 
   String _barTitle(AppState s) {
     if (!s.inEditor) return AppState.pageTitle(s.nav);
-    if (s.termPageOpen) return 'Term';
+    if (s.termPageOpen) return 'Semester';
     if (s.topicPageId != null) return 'Topic';
     if (s.moduleEditorId != null) return 'Module';
     if (s.paperExamId != null) return 'Exam paper';

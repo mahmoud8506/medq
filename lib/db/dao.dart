@@ -470,6 +470,28 @@ class Dao {
     return rows.isEmpty ? 0 : (rows.first['module_id'] as int);
   }
 
+  /// The three numbers the dashboard's quality card shows: questions with no
+  /// explanation, MCQ/true-false with no correct option, and repeated text.
+  static Future<Map<String, int>> bankQuality() async {
+    final db = await _db;
+    final t = activeTermId;
+    Future<int> one(String sql) async {
+      final rows = await db.rawQuery(sql, [t, t]);
+      if (rows.isEmpty) return 0;
+      return (rows.first.values.first as num?)?.toInt() ?? 0;
+    }
+
+    final noExplanation = await one(
+        "SELECT COUNT(*) AS n FROM questions WHERE (? IS NULL OR term_id = ?) AND TRIM(COALESCE(explanation,'')) = ''");
+    final noCorrect = await one(
+        "SELECT COUNT(*) AS n FROM questions q WHERE (? IS NULL OR q.term_id = ?) AND q.type IN ('mcq','tf') "
+        'AND NOT EXISTS (SELECT 1 FROM question_options o WHERE o.question_id = q.id AND o.is_correct = 1)');
+    final duplicates = await one(
+        'SELECT COUNT(*) AS n FROM (SELECT TRIM(LOWER(text)) x FROM questions WHERE (? IS NULL OR term_id = ?) '
+        'GROUP BY x HAVING COUNT(*) > 1)');
+    return {'no_explanation': noExplanation, 'no_correct': noCorrect, 'duplicates': duplicates};
+  }
+
   static Future<Stats> stats() async {
     final db = await _db;
     Future<int> count(String sql, [List<Object?>? args]) async {

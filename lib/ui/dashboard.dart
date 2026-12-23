@@ -4,7 +4,9 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../auto_backup.dart';
 import 'analytics.dart';
+import 'study_paths.dart';
 import 'widgets.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -16,6 +18,11 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   Stats? stats;
+  Map<String, int>? quality;
+  int dueCount = 0;
+  List<BackupCopy> backups = const [];
+  List<ExamDay> examDays = const [];
+  List<StudySession> sessions = const [];
   int _tick = 0;
 
   @override
@@ -41,7 +48,38 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<void> _load() async {
     final s = await Dao.stats();
-    if (mounted) setState(() => stats = s);
+    Map<String, int>? q;
+    var due = 0;
+    var copies = const <BackupCopy>[];
+    var days = const <ExamDay>[];
+    var sess = const <StudySession>[];
+    try {
+      q = await Dao.bankQuality();
+      due = await Dao.dueCount();
+      copies = await listBackups();
+      days = await Dao.examDays();
+      final plans = await Dao.studyPlans();
+      if (plans.isNotEmpty) sess = await Dao.studySessions(plans.first.id);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      stats = s;
+      quality = q;
+      dueCount = due;
+      backups = copies;
+      examDays = days;
+      sessions = sess;
+    });
+  }
+
+  static String _when(DateTime at) {
+    final now = DateTime.now();
+    final time = '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final same = at.year == now.year && at.month == now.month && at.day == now.day;
+    if (same) return 'today at $time';
+    final y = now.subtract(const Duration(days: 1));
+    if (at.year == y.year && at.month == y.month && at.day == y.day) return 'yesterday at $time';
+    return '${at.day}/${at.month}/${at.year} at $time';
   }
 
   @override
@@ -78,6 +116,11 @@ class _DashboardPageState extends State<DashboardPage> {
               ],
             ],
           ),
+          _semesterCard(),
+          _upNextCard(),
+          _dueCard(),
+          _qualityCard(),
+          _backupCard(),
           if (s == null)
             const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: CircularProgressIndicator()))
           else ...[
@@ -323,6 +366,185 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
     );
   }
+  Widget _semesterCard() {
+    final t = AppState.I.currentTerm;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        title: 'Semester',
+        subtitle: 'The semester the whole app works inside',
+        trailing: FilledButton(onPressed: () => AppState.I.go(13), child: const Text('Manage')),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(t?.name ?? 'No semester yet',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(6)),
+              child: Text('ACTIVE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _upNextCard() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    ExamDay? nextExam;
+    for (final e in examDays) {
+      final d = e.day;
+      if (d == null || d.isBefore(today)) continue;
+      if (nextExam == null || d.isBefore(nextExam.day!)) nextExam = e;
+    }
+    StudySession? nextSession;
+    DateTime? sessionWhen;
+    for (final s in sessions) {
+      final d = DateTime.tryParse(s.date ?? '');
+      if (d == null) continue;
+      final when = DateTime(d.year, d.month, d.day);
+      if (when.isBefore(today)) continue;
+      if (sessionWhen == null || when.isBefore(sessionWhen)) {
+        sessionWhen = when;
+        nextSession = s;
+      }
+    }
+    if (nextExam == null && nextSession == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: AppCard(
+          title: 'Up next',
+          subtitle: 'The nearest exam, lecture or teaching session',
+          child: Text('Nothing scheduled yet. Exam days and teaching sessions appear here.',
+              style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5)),
+        ),
+      );
+    }
+    Widget line(String big, String small, String title, String sub, String tag, Color tagColor) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(color: tagColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(9)),
+                child: Column(children: [
+                  Text(big, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: tagColor)),
+                  Text(small, style: TextStyle(fontSize: 8, color: tagColor)),
+                ]),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: T.muted)),
+                ]),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(color: tagColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+                child: Text(tag, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: tagColor)),
+              ),
+            ],
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        title: 'Up next',
+        subtitle: 'The nearest exam, lecture or teaching session',
+        child: Column(
+          children: [
+            if (nextExam != null)
+              line('${nextExam.day!.difference(today).inDays}', 'DAYS', nextExam.title,
+                  '${nextExam.day!.day}/${nextExam.day!.month}/${nextExam.day!.year}',
+                  nextExam.isMock ? 'MOCK' : 'EXAM', T.red),
+            if (nextSession != null)
+              line('${sessionWhen!.difference(today).inDays}', 'DAYS', nextSession.topic,
+                  '${sessionWhen.day}/${sessionWhen.month} · ${nextSession.start}-${nextSession.end}', 'LECTURE', T.teal),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dueCard() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        title: 'Due for review',
+        subtitle: 'Questions whose review day has come',
+        trailing: Text('$dueCount', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TryPage(onlyDue: true))),
+            icon: const Icon(Icons.play_arrow_rounded, size: 18),
+            label: const Text('Start review'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _qualityCard() {
+    final q = quality;
+    final noExpl = q?['no_explanation'] ?? 0;
+    final noCorrect = q?['no_correct'] ?? 0;
+    final dups = q?['duplicates'] ?? 0;
+    Widget tag(String text, Color color) => Container(
+          margin: const EdgeInsets.only(right: 7, bottom: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(color: color.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(6)),
+          child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        title: 'Bank quality',
+        subtitle: 'What still needs a hand before an exam',
+        child: Wrap(
+          children: [
+            if (noExpl > 0) tag('$noExpl without explanation', T.red),
+            if (noCorrect > 0) tag('$noCorrect without a correct answer', T.amber),
+            if (dups > 0) tag('$dups possible duplicates', T.muted),
+            if (noExpl == 0 && noCorrect == 0 && dups == 0)
+              Text('Every question is complete.', style: TextStyle(fontSize: 12, color: T.green)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _backupCard() {
+    final last = backups.isEmpty ? null : backups.first;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: AppCard(
+        title: 'Backup',
+        subtitle: last == null ? 'No automatic copy yet' : 'Last automatic copy: ${_when(last.at)} · ${last.sizeLabel}',
+        trailing: OutlinedButton(
+          onPressed: () async {
+            final copy = await backupNow();
+            if (!mounted) return;
+            await _load();
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(copy == null ? 'No backup folder on this device.' : 'A copy was saved (${copy.sizeLabel}).'),
+            ));
+          },
+          child: const Text('Back up now'),
+        ),
+        child: Text(
+          'MedQ keeps its own copies of the whole bank on this device, on the rhythm set in Settings.',
+          style: TextStyle(fontSize: 12, color: T.muted, height: 1.5),
+        ),
+      ),
+    );
+  }
 }
 
 // Legacy module colours from the first theme, mapped onto the warm academic
@@ -340,4 +562,5 @@ const _legacyWarm = <String, String>{
 Color _hex(String hex) {
   final h = (_legacyWarm[hex.toUpperCase()] ?? hex).replaceAll('#', '');
   return Color(int.parse('FF$h', radix: 16));
+
 }

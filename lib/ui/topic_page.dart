@@ -163,7 +163,7 @@ class _TopicPageState extends State<TopicPage> {
   /// This topic as a deck: one question a slide, the answer next and in the notes.
   /// Where this term's own files go on the phone: MedQ / <term> / <kind>.
   List<String> _exportFolders(String kind) => [
-        AppState.I.currentTerm?.name ?? 'Term',
+        AppState.I.currentTerm?.name ?? 'Semester',
         kind,
       ];
 

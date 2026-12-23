@@ -146,7 +146,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
   Future<void> _blueprint() async {
     final termId = AppState.I.currentTermId;
     if (termId == null) {
-      setState(() => message = 'Pick a term first.');
+      setState(() => message = 'Pick a semester first.');
       return;
     }
     final targets = await Dao.blueprintTargets(termId);
@@ -164,7 +164,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
     }
     if (!mounted) return;
     if (rows.isEmpty) {
-      setState(() => message = 'This term has no topics yet.');
+      setState(() => message = 'This semester has no topics yet.');
       return;
     }
     final saved = await showDialog<bool>(
@@ -179,7 +179,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Set how many questions each topic gives to the exam. Saved with the term, and the exam can be filled from it in one click.',
+                  'Set how many questions each topic gives to the exam. Saved with the semester, and the exam can be filled from it in one click.',
                   style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
                 ),
                 const SizedBox(height: 12),
@@ -229,7 +229,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
     if (termId == null) return;
     final counts = await Dao.blueprintTargets(termId);
     if (counts.isEmpty) {
-      setState(() => message = 'No blueprint saved for this term yet.');
+      setState(() => message = 'No blueprint saved for this semester yet.');
       return;
     }
     var added = 0;

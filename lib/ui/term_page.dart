@@ -113,11 +113,11 @@ class _TermPageState extends State<TermPage> {
       final Uint8List bytes = await f.readAsBytes();
       if (bytes.isEmpty) continue;
       final path = await storeMaterialFile(f.name, bytes,
-          moduleName: AppState.I.currentTerm?.name ?? 'Term', topicName: 'Course specification');
-      // A copy in the phone's own MedQ folder too, so the term's documents can
+          moduleName: AppState.I.currentTerm?.name ?? 'Semester', topicName: 'Course specification');
+      // A copy in the phone's own MedQ folder too, so the semester's documents can
       // be opened from a file manager without going through the app.
       try {
-        await saveBytes(f.name, bytes, folders: [AppState.I.currentTerm?.name ?? 'Term', 'Course specifications']);
+        await saveBytes(f.name, bytes, folders: [AppState.I.currentTerm?.name ?? 'Semester', 'Course specifications']);
       } catch (_) {}
       await Dao.addTermFile(
         termId: termId,
@@ -151,14 +151,14 @@ class _TermPageState extends State<TermPage> {
   Widget _specCard() {
     return AppCard(
       title: 'Course specification',
-      subtitle: 'Files that belong to this term',
+      subtitle: 'Files that belong to this semester',
       trailing: TextButton.icon(
         onPressed: _uploadSpec,
         icon: const Icon(Icons.upload_file, size: 15),
         label: const Text('Upload'),
       ),
       child: files.isEmpty
-          ? Text('Attach the course specification and any term-level document here.',
+          ? Text('Attach the course specification and any semester-level document here.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5))
           : Column(
               children: [
@@ -226,7 +226,7 @@ class _TermPageState extends State<TermPage> {
     return AppCard(
       title: 'Blueprint',
       subtitle: blueprint.isEmpty
-          ? 'How many questions the term asks for, per topic'
+          ? 'How many questions the semester asks for, per topic'
           : '${blueprint.length} topics · $total questions',
       trailing: TextButton(
         onPressed: () {
@@ -237,7 +237,7 @@ class _TermPageState extends State<TermPage> {
       ),
       child: blueprint.isEmpty
           ? Text(
-              'No blueprint yet. Open an exam, press Fill from blueprint, and the counts you set are kept for this term.',
+              'No blueprint yet. Open an exam, press Fill from blueprint, and the counts you set are kept for this semester.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             )
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
@@ -253,7 +253,7 @@ class _TermPageState extends State<TermPage> {
         title: 'Modules',
         subtitle: 'Modules and their topics',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('No modules in this term yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+          Text('No modules in this semester yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
           const SizedBox(height: 8),
           OutlinedButton(onPressed: () => AppState.I.go(1), child: const Text('Modules')),
         ]),
@@ -311,7 +311,7 @@ class _TermPageState extends State<TermPage> {
     final empty = days.isEmpty && list.isEmpty;
     return AppCard(
       title: mock ? 'Mock exam' : 'Exam',
-      subtitle: mock ? 'Days and papers for this term' : 'Days and papers for this term',
+      subtitle: mock ? 'Days and papers for this semester' : 'Days and papers for this semester',
       trailing: TextButton(onPressed: () => AppState.I.go(4), child: const Text('Exams')),
       child: empty
           ? Text(
@@ -534,11 +534,11 @@ class _TermPageState extends State<TermPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Set the term start date in Term settings, and the schedule appears here week by week.',
+              'Set the semester start date in Semester settings, and the schedule appears here week by week.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             ),
             const SizedBox(height: 10),
-            OutlinedButton(onPressed: _editTerm, child: const Text('Term settings')),
+            OutlinedButton(onPressed: _editTerm, child: const Text('Semester settings')),
           ],
         ),
       );
@@ -634,7 +634,7 @@ class _TermPageState extends State<TermPage> {
     }
     return AppCard(
       title: 'Teaching schedule',
-      subtitle: 'The term week by week, with its sessions and exam days',
+      subtitle: 'The semester week by week, with its sessions and exam days',
       child: Column(children: cards),
     );
   }
@@ -728,14 +728,14 @@ class _TermPageState extends State<TermPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Term settings'),
+          title: const Text('Semester settings'),
           content: SizedBox(
             width: 460,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(controller: name, decoration: const InputDecoration(labelText: 'Term name')),
+                  TextField(controller: name, decoration: const InputDecoration(labelText: 'Semester name')),
                   const SizedBox(height: 12),
                   TextField(controller: university, decoration: const InputDecoration(labelText: 'University')),
                   const SizedBox(height: 12),
@@ -747,13 +747,13 @@ class _TermPageState extends State<TermPage> {
                     children: [
                       Expanded(child: TextField(controller: year, decoration: const InputDecoration(labelText: 'Year'))),
                       const SizedBox(width: 12),
-                      Expanded(child: TextField(controller: code, decoration: const InputDecoration(labelText: 'Term code'))),
+                      Expanded(child: TextField(controller: code, decoration: const InputDecoration(labelText: 'Semester code'))),
                     ],
                   ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Text('Term starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                      Text('Semester starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
                       const SizedBox(width: 10),
                       OutlinedButton.icon(
                         onPressed: () async {
@@ -816,8 +816,8 @@ class _TermPageState extends State<TermPage> {
       return Center(
         child: EmptyState(
           icon: Icons.calendar_month_outlined,
-          title: 'No term yet',
-          message: 'Create a term first, then its schedule and files live here.',
+          title: 'No semester yet',
+          message: 'Create a semester first, then its schedule and files live here.',
           action: OutlinedButton(onPressed: () => AppState.I.go(1), child: const Text('Back to modules')),
         ),
       );
@@ -827,7 +827,7 @@ class _TermPageState extends State<TermPage> {
       if ((header['faculty'] ?? '').isNotEmpty) header['faculty']!,
       if ((header['department'] ?? '').isNotEmpty) header['department']!,
       if ((header['year'] ?? '').isNotEmpty) 'Year ${header['year']}',
-      if ((header['code'] ?? '').isNotEmpty) 'Term ${header['code']}',
+      if ((header['code'] ?? '').isNotEmpty) 'Semester ${header['code']}',
     ].join(' · ');
     if (widget.planOnly) {
       return SingleChildScrollView(
@@ -847,7 +847,7 @@ class _TermPageState extends State<TermPage> {
                 OutlinedButton.icon(
                   onPressed: _editTerm,
                   icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Term settings'),
+                  label: const Text('Semester settings'),
                 ),
               ],
             ),
@@ -871,7 +871,7 @@ class _TermPageState extends State<TermPage> {
           ),
           PageHeader(
             title: term.name,
-            subtitle: subtitle.isEmpty ? 'Term page' : subtitle,
+            subtitle: subtitle.isEmpty ? 'Semester page' : subtitle,
             actions: [
               OutlinedButton.icon(
                 onPressed: _exportCalendar,
@@ -881,7 +881,7 @@ class _TermPageState extends State<TermPage> {
               OutlinedButton.icon(
                 onPressed: _editTerm,
                 icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Term settings'),
+                label: const Text('Semester settings'),
               ),
             ],
           ),

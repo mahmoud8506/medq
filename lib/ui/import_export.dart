@@ -399,7 +399,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
           row.note = 'Only one option - a question needs at least two';
         } else if (existing.contains(row.text.toLowerCase())) {
           row.status = 'duplicate';
-          row.note = 'Already in this term - skipped unless you allow duplicates';
+          row.note = 'Already in this semester - skipped unless you allow duplicates';
         } else if (row.explanation.isEmpty) {
           row.status = 'warning';
           row.note = 'No explanation (column J)';

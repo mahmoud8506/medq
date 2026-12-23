@@ -42,7 +42,7 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
   }
 
   String _moduleName(int? id) {
-    if (id == null) return 'Whole term';
+    if (id == null) return 'Whole semester';
     for (final m in modules) {
       if (m.id == id) return m.name;
     }
@@ -79,7 +79,7 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Module'),
                   items: [
-                    const DropdownMenuItem<int?>(value: null, child: Text('Whole term')),
+                    const DropdownMenuItem<int?>(value: null, child: Text('Whole semester')),
                     for (final m in modules)
                       DropdownMenuItem<int?>(value: m.id, child: Text(m.name, overflow: TextOverflow.ellipsis)),
                   ],
@@ -139,7 +139,7 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
         children: [
           PageHeader(
             title: 'Learning objectives',
-            subtitle: 'What the term promises to teach, and what the bank covers',
+            subtitle: 'What the semester promises to teach, and what the bank covers',
             actions: [
               TextButton(onPressed: () => AppState.I.go(4), child: const Text('Back to exams')),
               const SizedBox(width: 8),

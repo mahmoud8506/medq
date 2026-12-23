@@ -24,6 +24,7 @@ class AppState extends ChangeNotifier {
     'Study plan',
     'More',
     'Plan',
+    'Semesters',
   ];
 
   /// The title for a navigation index. A value that is not a page (an old
