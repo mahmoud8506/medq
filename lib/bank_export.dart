@@ -59,17 +59,59 @@ Future<Map<int, String>> objectiveTexts() async {
   };
 }
 
+/// The Excel export keeps the import sheet's columns so a bank export can be
+/// imported back, with the marks and the objective appended at the end.
+List<List<Object?>> bankExcelGrid(List<Question> questions, {Map<int, String> objectives = const {}}) {
+  final grid = <List<Object?>>[
+    const [
+      'Question',
+      'Correct answer number',
+      'Option A',
+      'Option B',
+      'Option C',
+      'Option D',
+      'Option E',
+      'Module code',
+      'Topic',
+      'Explanation',
+      'Type',
+      'Marks',
+      'Objective',
+    ],
+  ];
+  for (final q in questions) {
+    final opts = <String>['', '', '', '', ''];
+    for (var i = 0; i < q.options.length && i < 5; i++) {
+      opts[i] = q.options[i].text;
+    }
+    var correct = '';
+    for (var i = 0; i < q.options.length; i++) {
+      if (q.options[i].isCorrect) correct = '${i + 1}';
+    }
+    if (correct.isEmpty && (q.modelAnswer ?? '').trim().isNotEmpty) correct = q.modelAnswer!.trim();
+    grid.add([
+      [if ((q.caseText ?? '').trim().isNotEmpty) q.caseText!.trim(), q.text.trim()].join(' — '),
+      correct,
+      ...opts,
+      q.moduleCode ?? '',
+      q.topicName ?? '',
+      q.explanation ?? '',
+      q.type,
+      q.marks,
+      q.loId == null ? '' : (objectives[q.loId] ?? ''),
+    ]);
+  }
+  return grid;
+}
+
 Future<String> exportBankExcel(
   List<Question> questions, {
   required String fileName,
   Map<int, String> objectives = const {},
 }) async {
-  final rows = <List<Object?>>[
-    bankHeaders,
-    ...bankRows(questions, objectives: objectives),
-  ];
   final bytes = buildXlsx([
-    XlsxSheet('Question bank', rows, headerRows: {0}, zebra: true, freezeHeader: true, autoFilter: true),
+    XlsxSheet('Questions', bankExcelGrid(questions, objectives: objectives),
+        headerRows: {0}, zebra: true, freezeHeader: true, autoFilter: true),
   ]);
   return saveBytes(fileName, bytes);
 }
