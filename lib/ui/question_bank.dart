@@ -4,6 +4,7 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'practice.dart';
 import 'study_paths.dart';
 import '../slides_export.dart';
 import 'widgets.dart';
@@ -23,6 +24,9 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   QuestionFilter filter = QuestionFilter(query: AppState.I.search);
   final Set<int> selected = {};
   int _tick = 0;
+
+  /// 0 shows the questions, 1 shows practice inside the bank.
+  int _tab = 0;
 
   @override
   void initState() {
@@ -120,14 +124,49 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
     );
   }
 
+  Widget _bankTab(String label, int value) {
+    final on = _tab == value;
+    return on
+        ? FilledButton(onPressed: () => setState(() => _tab = value), child: Text(label))
+        : OutlinedButton(onPressed: () => setState(() => _tab = value), child: Text(label));
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = rows;
+    if (_tab == 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
+            child: Row(
+              children: [
+                Text('Question bank', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: T.ink)),
+                const SizedBox(width: 16),
+                _bankTab('Questions', 0),
+                const SizedBox(width: 8),
+                _bankTab('Practice', 1),
+              ],
+            ),
+          ),
+          const Expanded(child: PracticePage()),
+        ],
+      );
+    }
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              _bankTab('Questions', 0),
+              const SizedBox(width: 8),
+              _bankTab('Practice', 1),
+            ],
+          ),
+          const SizedBox(height: 8),
           PageHeader(
             title: 'Question bank',
             subtitle: list == null ? 'Loading...' : '${formatCount(list.length)} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
