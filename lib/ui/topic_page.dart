@@ -83,34 +83,67 @@ class _TopicPageState extends State<TopicPage> {
 
   int get _explained => questions.where((q) => q.hasExplanation).length;
 
+  /// One place for the page's messages, so a button can never fail silently:
+  /// every action ends with a visible line, green for done, red for the error.
+  void _say(String message, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      backgroundColor: error ? const Color(0xFFB3261E) : null,
+      duration: Duration(seconds: error ? 8 : 4),
+    ));
+  }
+
   Future<void> _addFiles() async {
     final m = module;
-    if (m == null) return;
-    final added = await addMaterialFiles(
-      context,
-      moduleId: m.id,
-      topicId: widget.topicId,
-      folderName: _folderName,
-      topicName: topic?.name,
-    );
-    if (!added) return;
-    await _load();
-    AppState.I.refresh();
+    if (m == null) {
+      _say('This topic is not loaded yet. Try again in a moment.', error: true);
+      return;
+    }
+    try {
+      final added = await addMaterialFiles(
+        context,
+        moduleId: m.id,
+        topicId: widget.topicId,
+        folderName: _folderName,
+        topicName: topic?.name,
+      );
+      if (!added) {
+        _say('No file was added.');
+        return;
+      }
+      await _load();
+      AppState.I.refresh();
+      _say('File added to ${topic?.name ?? 'this topic'}.');
+    } catch (e) {
+      _say('Could not add the file: $e', error: true);
+    }
   }
 
   Future<void> _addLink() async {
     final m = module;
-    if (m == null) return;
-    final added = await addMaterialLink(
-      context,
-      moduleId: m.id,
-      topicId: widget.topicId,
-      folderName: _folderName,
-      topicName: topic?.name,
-    );
-    if (!added) return;
-    await _load();
-    AppState.I.refresh();
+    if (m == null) {
+      _say('This topic is not loaded yet. Try again in a moment.', error: true);
+      return;
+    }
+    try {
+      final added = await addMaterialLink(
+        context,
+        moduleId: m.id,
+        topicId: widget.topicId,
+        folderName: _folderName,
+        topicName: topic?.name,
+      );
+      if (!added) {
+        _say('No link was added.');
+        return;
+      }
+      await _load();
+      AppState.I.refresh();
+      _say('Link added to ${topic?.name ?? 'this topic'}.');
+    } catch (e) {
+      _say('Could not add the link: $e', error: true);
+    }
   }
 
   Future<void> _export() async {
@@ -119,9 +152,12 @@ class _TopicPageState extends State<TopicPage> {
       return;
     }
     final name = '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.xlsx';
-    final saved = await saveQuestionsXlsx(questions, filename: name, folders: _exportFolders('Topics'));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported ${questions.length} questions to $saved')));
+    try {
+      final saved = await saveQuestionsXlsx(questions, filename: name, folders: _exportFolders('Topics'));
+      _say('Exported ${questions.length} questions to $saved');
+    } catch (e) {
+      _say('Could not export the Excel file: $e', error: true);
+    }
   }
 
   /// This topic as a deck: one question a slide, the answer next and in the notes.
@@ -136,24 +172,30 @@ class _TopicPageState extends State<TopicPage> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions yet.')));
       return;
     }
-    final where = await exportQuestionsToSlides(
-      questions,
-      fileName: '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'} slides.pptx',
-      folders: _exportFolders('Topics'),
-      header: [
-        '${topic?.name ?? 'Topic'}',
-        if ((module?.name ?? '').isNotEmpty) module!.name,
-        '${questions.length} questions',
-      ],
-    );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Slides saved to $where')));
+    try {
+      final where = await exportQuestionsToSlides(
+        questions,
+        fileName: '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'} slides.pptx',
+        folders: _exportFolders('Topics'),
+        header: [
+          '${topic?.name ?? 'Topic'}',
+          if ((module?.name ?? '').isNotEmpty) module!.name,
+          '${questions.length} questions',
+        ],
+      );
+      _say('Slides saved to $where');
+    } catch (e) {
+      _say('Could not build the slides: $e', error: true);
+    }
   }
 
   Future<void> _template() async {
-    final saved = await saveQuestionTemplate();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Template saved to $saved')));
+    try {
+      final saved = await saveQuestionTemplate();
+      _say('Template saved to $saved');
+    } catch (e) {
+      _say('Could not save the template: $e', error: true);
+    }
   }
 
   /// The topic as a printable PDF: every question with its options, the right
@@ -182,10 +224,13 @@ class _TopicPageState extends State<TopicPage> {
       if ((q.explanation ?? '').isNotEmpty) doc.text('Explanation: ${q.explanation}', size: 9);
       doc.space(8);
     }
-    final bytes = await doc.build();
-    final saved = await saveBytes('${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.pdf', bytes);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved $saved')));
+    try {
+      final bytes = await doc.build();
+      final saved = await saveBytes('${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.pdf', bytes);
+      _say('PDF saved to $saved');
+    } catch (e) {
+      _say('Could not build the PDF: $e', error: true);
+    }
   }
 
   @override
