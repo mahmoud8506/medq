@@ -284,6 +284,31 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved: ${saved.map((s) => s.split('/').last).join(', ')}')));
   }
 
+  /// Deletes the question being edited, after asking. It goes to the trash,
+  /// so it can be brought back.
+  Future<void> _deleteQuestion() async {
+    final id = widget.questionId;
+    if (id == null) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this question?'),
+        content: const Text('The question goes to the trash with its choices and sub-questions.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    await Dao.deleteQuestions([id]);
+    AppState.I.refresh();
+    AppState.I.closeEditor();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Question deleted. It is in the trash.')));
+    }
+  }
+
   Future<void> _save() async {
     if (_text.text.trim().isEmpty && _caseText.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Write the question text first.')));
@@ -355,6 +380,12 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             title: isNew ? 'New question' : 'Edit question',
             subtitle: '${Pill.type(type).text} · ${_marks.text} mark(s)',
             actions: [
+              if (!isNew)
+                OutlinedButton.icon(
+                  onPressed: saving ? null : _deleteQuestion,
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Delete'),
+                ),
               OutlinedButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Cancel')),
               OutlinedButton.icon(
                 onPressed: saving ? null : _postCard,

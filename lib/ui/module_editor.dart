@@ -63,6 +63,31 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
     if (mounted) setState(() => loading = false);
   }
 
+  /// Deletes the module with its topics and its questions, after asking.
+  Future<void> _deleteModule() async {
+    final id = widget.moduleId;
+    if (id == null) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this module?'),
+        content: Text('“${_name.text}” and its topics and questions go to the trash. '
+            'Questions can still be brought back from the trash.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    await Dao.deleteModule(id);
+    AppState.I.refresh();
+    AppState.I.closeEditor();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Module “${_name.text}” deleted.')));
+    }
+  }
+
   Future<void> _save() async {
     if (_name.text.trim().isEmpty || _code.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Module name and code are required.')));
@@ -178,6 +203,12 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
             title: isNew ? 'New module' : _name.text,
             subtitle: isNew ? 'Create a module, then add its topics and material' : '${topics.length} topics · ${materials.length} files',
             actions: [
+              if (!isNew)
+                OutlinedButton.icon(
+                  onPressed: _deleteModule,
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Delete module'),
+                ),
               OutlinedButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Back')),
               FilledButton(onPressed: _save, child: const Text('Save module')),
             ],
