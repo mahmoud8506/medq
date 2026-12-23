@@ -135,7 +135,10 @@ class DraftSubpart {
   String prompt;
   double marks;
   String? modelAnswer;
-  DraftSubpart({this.prompt = '', this.marks = 1, this.modelAnswer});
+
+  /// Choices that turn this sub-part into a multiple choice question.
+  List<QOption> options;
+  DraftSubpart({this.prompt = '', this.marks = 1, this.modelAnswer, this.options = const []});
 }
 
 class Dao {
@@ -787,15 +790,32 @@ class Dao {
                 image: _bytes(r['image']),
               ))
           .toList(),
-      subparts: subRows
-          .map((r) => QSubpart(
-                id: r['id'] as int,
-                prompt: (r['prompt'] ?? '') as String,
-                modelAnswer: r['model_answer'] as String?,
-                marks: ((r['marks'] ?? 1) as num).toDouble(),
-              ))
-          .toList(),
+      subparts: [
+        for (final r in subRows)
+          QSubpart(
+            id: r['id'] as int,
+            prompt: (r['prompt'] ?? '') as String,
+            modelAnswer: r['model_answer'] as String?,
+            marks: ((r['marks'] ?? 1) as num).toDouble(),
+            options: await _subpartOptions(db, r['id'] as int),
+          )
+      ],
     );
+  }
+
+  /// The choices of one sub-part, in the order they were written.
+  static Future<List<QOption>> _subpartOptions(dynamic db, int subpartId) async {
+    final rows = await db.rawQuery(
+        'SELECT id, label, text, is_correct FROM subpart_options WHERE subpart_id = ? ORDER BY position, id', [subpartId]);
+    return [
+      for (final r in rows)
+        QOption(
+          id: r['id'] as int,
+          label: (r['label'] ?? '') as String,
+          text: (r['text'] ?? '') as String,
+          isCorrect: (r['is_correct'] ?? 0) == 1,
+        )
+    ];
   }
 
   /// sqlite hands a BLOB back as bytes; keep it in one shape for the UI.
@@ -1170,13 +1190,24 @@ class Dao {
     for (var i = 0; i < d.subparts.length; i++) {
       final s = d.subparts[i];
       if (s.prompt.trim().isEmpty) continue;
-      await db.insert('question_subparts', {
+      final subId = await db.insert('question_subparts', {
         'question_id': id,
         'prompt': s.prompt.trim(),
         'marks': s.marks,
         'model_answer': s.modelAnswer,
         'position': i,
       });
+      for (var j = 0; j < s.options.length; j++) {
+        final o = s.options[j];
+        if (o.text.trim().isEmpty) continue;
+        await db.insert('subpart_options', {
+          'subpart_id': subId,
+          'label': o.label,
+          'text': o.text.trim(),
+          'is_correct': o.isCorrect ? 1 : 0,
+          'position': j,
+        });
+      }
     }
     return id;
   }

@@ -76,6 +76,10 @@ class AppState extends ChangeNotifier {
 
   void openTermPage() {
     termPageOpen = true;
+    questionEditorId = null;
+    moduleEditorId = null;
+    examEditorId = null;
+    paperExamId = null;
     notifyListeners();
   }
 
@@ -169,12 +173,15 @@ class AppState extends ChangeNotifier {
   void openModule(int id) {
     moduleEditorId = id;
     topicPageId = null;
+    questionEditorId = null;
     notifyListeners();
   }
 
   /// The topic page: opened from a module's topic list.
   void openTopic(int id) {
     topicPageId = id;
+    questionEditorId = null;
+    moduleEditorId = null;
     notifyListeners();
   }
 
@@ -216,10 +223,8 @@ class AppState extends ChangeNotifier {
     questionEditorId = 0;
     presetModuleId = moduleId;
     presetTopicId = topicId;
-    // The editor has to win over whatever page was open, otherwise the shell
-    // keeps drawing the topic page and the tap looks like it did nothing.
-    topicPageId = null;
-    termPageOpen = false;
+    // The shell draws an editor above the topic and term pages, so those stay
+    // open underneath and back returns to them.
     moduleEditorId = null;
     examEditorId = null;
     paperExamId = null;

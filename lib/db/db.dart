@@ -261,6 +261,14 @@ class Db {
       model_answer TEXT,
       position INTEGER NOT NULL DEFAULT 0
     )''',
+    '''CREATE TABLE IF NOT EXISTS subpart_options(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      subpart_id INTEGER NOT NULL REFERENCES question_subparts(id) ON DELETE CASCADE,
+      label TEXT NOT NULL DEFAULT '',
+      text TEXT NOT NULL,
+      is_correct INTEGER NOT NULL DEFAULT 0,
+      position INTEGER NOT NULL DEFAULT 0
+    )''',
     '''CREATE TABLE IF NOT EXISTS exams(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,

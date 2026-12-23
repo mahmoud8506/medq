@@ -58,7 +58,15 @@ class QSubpart {
   final String prompt;
   final String? modelAnswer;
   final double marks;
-  const QSubpart({required this.id, required this.prompt, this.modelAnswer, this.marks = 1});
+
+  /// When not empty, this sub-part is answered by picking an option instead of
+  /// writing an answer, and it is marked the same way a multiple choice
+  /// question is. Empty means the written answer above is what counts.
+  final List<QOption> options;
+
+  const QSubpart({required this.id, required this.prompt, this.modelAnswer, this.marks = 1, this.options = const []});
+
+  bool get isChoice => options.isNotEmpty;
 }
 
 class Question {

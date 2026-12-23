@@ -123,23 +123,25 @@ class _AppShellState extends State<AppShell> {
 
   Widget _buildPage() {
     final s = AppState.I;
-    if (s.termPageOpen) {
-      return const TermPage();
-    }
-    if (s.topicPageId != null) {
-      return TopicPage(topicId: s.topicPageId!);
+    // An editor always wins over the page it was opened from: the topic page,
+    // the module list and the term page stay underneath so back returns there.
+    if (s.questionEditorId != null) {
+      return QuestionEditorPage(questionId: s.questionEditorId == 0 ? null : s.questionEditorId);
     }
     if (s.moduleEditorId != null) {
       return ModuleEditorPage(moduleId: s.moduleEditorId == 0 ? null : s.moduleEditorId);
-    }
-    if (s.questionEditorId != null) {
-      return QuestionEditorPage(questionId: s.questionEditorId == 0 ? null : s.questionEditorId);
     }
     if (s.paperExamId != null) {
       return ExamPaperPage(examId: s.paperExamId!);
     }
     if (s.examEditorId != null) {
       return ExamBuilderPage(examId: s.examEditorId == 0 ? null : s.examEditorId);
+    }
+    if (s.topicPageId != null) {
+      return TopicPage(topicId: s.topicPageId!);
+    }
+    if (s.termPageOpen) {
+      return const TermPage();
     }
     return switch (s.nav) {
       0 => const DashboardPage(),
