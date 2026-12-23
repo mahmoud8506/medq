@@ -366,6 +366,36 @@ class _TopicPageState extends State<TopicPage> {
     );
   }
 
+  /// Removing a file or a link from this topic, with a clear confirmation.
+  Future<void> _removeMaterial(MaterialItem mat) async {
+    final name = mat.filename ?? mat.title;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove this file?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: Text('"$name" is removed from this topic. This cannot be undone.',
+            style: const TextStyle(fontSize: 13, height: 1.5)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Dao.deleteMaterial(mat.id);
+      await _load();
+      AppState.I.refresh();
+      _say('Removed $name.');
+    } catch (e) {
+      _say('Could not remove it: $e', error: true);
+    }
+  }
+
   Widget _materialRow(MaterialItem mat) {
     final isLink = materialIsLink(mat);
     return InkWell(
@@ -386,8 +416,12 @@ class _TopicPageState extends State<TopicPage> {
             ),
             const SizedBox(width: 8),
             Text(materialSizeLabel(mat), style: TextStyle(fontSize: 11, color: T.muted)),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 16, color: T.faint),
+            IconButton(
+              tooltip: 'Remove',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _removeMaterial(mat),
+              icon: Icon(Icons.delete_outline, size: 16, color: T.faint),
+            ),
           ],
         ),
       ),

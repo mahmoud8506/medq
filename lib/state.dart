@@ -247,6 +247,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// One step back: the editor first, then the topic page, then the term page.
+  /// Used by the back arrow and by the phone's own back button.
+  void back() {
+    if (questionEditorId != null || examEditorId != null || paperExamId != null || moduleEditorId != null) {
+      questionEditorId = null;
+      examEditorId = null;
+      paperExamId = null;
+      moduleEditorId = null;
+      notifyListeners();
+      return;
+    }
+    if (topicPageId != null) {
+      topicPageId = null;
+      notifyListeners();
+      return;
+    }
+    if (termPageOpen) {
+      termPageOpen = false;
+      notifyListeners();
+      return;
+    }
+    closeEditor();
+  }
+
   void closeEditor() {
     moduleEditorId = null;
     topicPageId = null;

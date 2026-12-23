@@ -82,11 +82,19 @@ class _AppShellState extends State<AppShell> {
           final wide = c.maxWidth >= 980;
           final page = _buildPage();
           if (!wide) {
-            return Scaffold(
-              backgroundColor: T.canvas,
-              appBar: _mobileBar(context),
-              body: SafeArea(top: false, child: page),
-              bottomNavigationBar: _mobileNav(),
+            // The phone's own back button steps back inside MedQ instead of
+            // closing the app: editor, then topic page, then the term page.
+            return PopScope(
+              canPop: !s.inEditor,
+              onPopInvokedWithResult: (didPop, result) {
+                if (!didPop) s.back();
+              },
+              child: Scaffold(
+                backgroundColor: T.canvas,
+                appBar: _mobileBar(context),
+                body: SafeArea(top: false, child: page),
+                bottomNavigationBar: _mobileNav(),
+              ),
             );
           }
           return Scaffold(
@@ -348,6 +356,41 @@ class _AppShellState extends State<AppShell> {
               }
             }
           }
+        } else if (v == 'delete' && current != null) {
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text('Delete "${current.name}"?', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              content: const Text(
+                'Every module, topic, question and exam in this term is removed with it. This cannot be undone.',
+                style: TextStyle(fontSize: 13, height: 1.5),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E)),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Delete the term'),
+                ),
+              ],
+            ),
+          );
+          if (ok != true) return;
+          final before = s.terms.length;
+          await Dao.deleteTerm(current.id);
+          await s.loadTerms();
+          if (s.terms.length == before) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('The last term cannot be deleted: MedQ needs one to keep the bank in.')));
+            }
+            return;
+          }
+          final next = s.terms.isEmpty ? null : s.terms.first;
+          if (next != null) await s.setTerm(next.id);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Deleted "${current.name}".')));
+          }
         } else if (v == 'rename' && current != null) {
           final name = await _askName('Rename term', current.name, initial: current.name);
           if (name != null && name.trim().isNotEmpty) await s.renameTerm(current.id, name.trim());
@@ -370,6 +413,7 @@ class _AppShellState extends State<AppShell> {
         const PopupMenuItem(value: 'new', child: Text('New term…', style: TextStyle(fontSize: 13))),
         const PopupMenuItem(value: 'copy', child: Text('Copy this term…', style: TextStyle(fontSize: 13))),
         const PopupMenuItem(value: 'rename', child: Text('Rename this term…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(value: 'delete', child: Text('Delete this term…', style: TextStyle(fontSize: 13))),
         const PopupMenuItem(value: 'export', child: Text('Export this term…', style: TextStyle(fontSize: 13))),
         const PopupMenuItem(value: 'import', child: Text('Import a term file…', style: TextStyle(fontSize: 13))),
       ],
