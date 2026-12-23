@@ -12,6 +12,10 @@ import 'import_export.dart';
 import 'osce_list.dart';
 import 'widgets.dart';
 import 'export_actions.dart';
+import '../bank_export.dart' show bankHeaders, bankRows;
+import '../print_view.dart';
+import 'js_log.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 class QuestionBankPage extends StatefulWidget {
   const QuestionBankPage({super.key});
@@ -178,8 +182,17 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   }
 
   Future<void> _exportBankPdf() async {
+    jsLog('start web=$kIsWeb');
     final qs = rows == null ? null : await _fullQuestions(rows!);
+    jsLog('loaded ${qs?.length}');
     if (qs == null || qs.isEmpty) return;
+    if (kIsWeb) {
+      jsLog('print view: start');
+      final where = await openPrintView('Question bank', _bankScope, bankHeaders, bankRows(qs, objectives: await _objectives()));
+      jsLog('print view: opened $where');
+      _say('Opened the print view in $where - save it as PDF from the print dialog.');
+      return;
+    }
     final where = await exportBankPdf(qs,
         fileName: 'MedQ question bank.pdf', subtitle: _bankScope, objectives: await _objectives());
     _say('PDF saved to $where');

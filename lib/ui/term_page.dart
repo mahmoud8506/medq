@@ -17,6 +17,8 @@ import 'material_viewer.dart';
 import 'save_file.dart';
 import 'timetable.dart';
 import 'widgets.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../print_view.dart';
 import 'export_actions.dart';
 
 const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -704,6 +706,54 @@ class _TermPageState extends State<TermPage> {
       ),
     );
     if (choice == null) return;
+    if (kIsWeb) {
+      final weeks = _scheduleWeeks(all: choice == 'all');
+      final buf = StringBuffer()
+        ..write('<!doctype html><html><head><meta charset="utf-8"><title>MedQ schedule</title>')
+        ..write('<style>@page{size:A4 landscape;margin:12mm}'
+            'body{font-family:Georgia,serif;color:#2b2a26;margin:0}'
+            'h1{font-size:16px;margin:0 0 2px;color:#8c5a2b}'
+            'p.sub{font-size:10px;color:#7a7367;margin:0 0 8px}'
+            'h2{font-size:13px;margin:14px 0 2px;color:#2b2a26}'
+            'table{border-collapse:collapse;width:100%;font-size:9px;margin-top:4px}'
+            'th{background:#8c5a2b;color:#fff;text-align:left;padding:4px;border:1px solid #d9c9b4}'
+            'td{padding:4px;border:1px solid #d9c9b4;vertical-align:top}'
+            'tr:nth-child(even) td{background:#fbf5ec}thead{display:table-header-group}'
+            '.exam{font-size:10px;margin:4px 0;color:#8c5a2b}'
+            '</style></head><body>');
+      buf.write('<h1>${AppState.I.currentTerm?.name ?? 'Semester'} schedule</h1>');
+      buf.write('<p class="sub">${weeks.length} week${weeks.length == 1 ? '' : 's'}</p>');
+      for (final w in weeks) {
+        buf.write('<h2>${w['title']}</h2><p class="sub">${w['subtitle']}</p>');
+        final rows = w['rows'] as List<List<String>>;
+        if (rows.isEmpty) {
+          buf.write('<p class="sub">No sessions this week.</p>');
+        } else {
+          buf.write('<table><thead><tr>');
+          for (final h in const ['Day', 'Time', 'Module', 'Topic', 'Room', 'Group']) {
+            buf.write('<th>$h</th>');
+          }
+          buf.write('</tr></thead><tbody>');
+          for (final r in rows) {
+            buf.write('<tr>');
+            for (final c in r) {
+              buf.write('<td>$c</td>');
+            }
+            buf.write('</tr>');
+          }
+          buf.write('</tbody></table>');
+        }
+        for (final e in w['exams'] as List<String>) {
+          buf.write('<p class="exam">$e</p>');
+        }
+      }
+      buf.write('</body></html>');
+      final where = await openPrintHtml('MedQ schedule', buf.toString());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Opened the print view in $where - save it as PDF from the print dialog.')));
+      return;
+    }
     try {
       final doc = _scheduleDoc(all: choice == 'all');
       final bytes = await doc.build();
@@ -717,8 +767,9 @@ class _TermPageState extends State<TermPage> {
     }
   }
 
-  PdfDoc _scheduleDoc({required bool all}) {
-    final doc = PdfDoc(title: 'MedQ schedule', landscape: true);
+  /// The printed schedule as plain data: one block per week, with its table
+  /// rows and its exam lines. The PDF and the browser print view both read it.
+  List<Map<String, Object>> _scheduleWeeks({required bool all}) {
     final start = _start!;
     final first = DateTime(start.year, start.month, start.day)
         .subtract(Duration(days: (start.weekday - DateTime.sunday) % 7));
@@ -729,16 +780,10 @@ class _TermPageState extends State<TermPage> {
     final moduleCode = {for (final m in modules) m.id: m.code};
     final groupName = {for (final g in classGroups) g.id: g.name};
     final weeksToPrint = all ? [for (var w = 1; w <= weeks; w++) w] : [_currentWeek(first, weeks)];
-
-    for (var i = 0; i < weeksToPrint.length; i++) {
-      final w = weeksToPrint[i];
-      if (i > 0) doc.pageBreak();
+    final out = <Map<String, Object>>[];
+    for (final w in weeksToPrint) {
       final from = first.add(Duration(days: (w - 1) * 7));
       final to = from.add(const Duration(days: 4));
-      doc.heading('${AppState.I.currentTerm?.name ?? 'Semester'} · Week $w'
-          '${(weekNames[w] ?? '').isEmpty ? '' : ' · ${weekNames[w]}'}', size: 15);
-      doc.text('${_d(from)} - ${_d(to)} · ${weekKinds[w] ?? 'teaching'}', size: 9);
-      doc.space(6);
       final rows = <List<String>>[];
       final inWeek = <StudySession>[];
       for (final s in sessions) {
@@ -768,22 +813,41 @@ class _TermPageState extends State<TermPage> {
           s.groupId == null ? '' : (groupName[s.groupId] ?? ''),
         ]);
       }
-      if (rows.isEmpty) {
-        doc.text('No sessions this week.', size: 10);
-      } else {
-        doc.table(const ['Day', 'Time', 'Module', 'Topic', 'Room', 'Group'], rows,
-            flex: const [2, 3, 3, 8, 4, 4]);
-      }
       final exams = examDays.where((e) {
         final d = e.day;
         return d != null && !d.isBefore(from) && !d.isAfter(to.add(const Duration(hours: 23, minutes: 59)));
-      }).toList();
+      }).map((e) => '${e.isMock ? 'Mock exam' : 'Exam'}: ${e.title} · ${_d(e.day!)}').toList();
+      out.add({
+        'title': '${AppState.I.currentTerm?.name ?? 'Semester'} · Week $w'
+            '${(weekNames[w] ?? '').isEmpty ? '' : ' · ${weekNames[w]}'}',
+        'subtitle': '${_d(from)} - ${_d(to)} · ${weekKinds[w] ?? 'teaching'}',
+        'rows': rows,
+        'exams': exams,
+      });
+    }
+    return out;
+  }
+
+  PdfDoc _scheduleDoc({required bool all}) {
+    final doc = PdfDoc(title: 'MedQ schedule', landscape: true);
+    for (final block in _scheduleWeeks(all: all)) {
+      doc.heading(block['title'] as String, size: 15);
+      doc.text(block['subtitle'] as String, size: 9);
+      doc.space(6);
+      final rows = block['rows'] as List<List<String>>;
+      if (rows.isEmpty) {
+        doc.text('No sessions this week.', size: 10);
+      } else {
+        doc.table(const ['Day', 'Time', 'Module', 'Topic', 'Room', 'Group'], rows, flex: const [2, 3, 3, 8, 4, 4]);
+      }
+      final exams = block['exams'] as List<String>;
       if (exams.isNotEmpty) {
         doc.space(6);
         for (final e in exams) {
-          doc.text('${e.isMock ? 'Mock exam' : 'Exam'}: ${e.title} · ${_d(e.day!)}', size: 10);
+          doc.text(e, size: 10);
         }
       }
+      doc.pageBreak();
     }
     return doc;
   }
