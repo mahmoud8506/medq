@@ -195,7 +195,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
     }
     final isNew = widget.moduleId == null;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -326,55 +326,44 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(t.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13.5, color: T.ink, fontWeight: FontWeight.w600, height: 1.3)),
+                    const SizedBox(height: 2),
+                    Text('${t.questionCount} questions · ${topicMaterials.length} files',
+                        style: TextStyle(fontSize: 11, color: T.muted)),
+                  ],
+                ),
               ),
-              const SizedBox(width: 8),
-              Text('${t.questionCount} q', style: TextStyle(fontSize: 11.5, color: T.muted)),
-              const SizedBox(width: 10),
-              Text('${topicMaterials.length} files', style: TextStyle(fontSize: 11.5, color: T.muted)),
-              IconButton(
-                tooltip: 'Move up',
-                onPressed: i == 0
-                    ? null
-                    : () async {
-                        await Dao.moveTopic(widget.moduleId!, t.id, -1);
-                        topics = await Dao.topics(widget.moduleId!);
-                        setState(() {});
-                      },
-                icon: const Icon(Icons.keyboard_arrow_up, size: 17),
-                visualDensity: VisualDensity.compact,
-              ),
-              IconButton(
-                tooltip: 'Move down',
-                onPressed: i == topics.length - 1
-                    ? null
-                    : () async {
-                        await Dao.moveTopic(widget.moduleId!, t.id, 1);
-                        topics = await Dao.topics(widget.moduleId!);
-                        setState(() {});
-                      },
-                icon: const Icon(Icons.keyboard_arrow_down, size: 17),
-                visualDensity: VisualDensity.compact,
-              ),
-              IconButton(
-                tooltip: 'Rename',
-                onPressed: () => _renameTopic(t),
-                icon: const Icon(Icons.edit_outlined, size: 15),
-                visualDensity: VisualDensity.compact,
-              ),
-              IconButton(
-                tooltip: 'Delete',
-                onPressed: () async {
-                  await Dao.deleteTopic(t.id);
+              PopupMenuButton<String>(
+                tooltip: 'Topic actions',
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.more_vert, size: 18, color: T.muted),
+                onSelected: (v) async {
+                  if (v == 'up' && i > 0) {
+                    await Dao.moveTopic(widget.moduleId!, t.id, -1);
+                  } else if (v == 'down' && i < topics.length - 1) {
+                    await Dao.moveTopic(widget.moduleId!, t.id, 1);
+                  } else if (v == 'rename') {
+                    await _renameTopic(t);
+                    return;
+                  } else if (v == 'delete') {
+                    await Dao.deleteTopic(t.id);
+                    AppState.I.refresh();
+                  }
                   topics = await Dao.topics(widget.moduleId!);
-                  AppState.I.refresh();
-                  setState(() {});
+                  if (mounted) setState(() {});
                 },
-                icon: Icon(Icons.delete_outline, size: 16, color: T.muted),
-                visualDensity: VisualDensity.compact,
+                itemBuilder: (ctx) => const [
+                  PopupMenuItem(value: 'up', child: Text('Move up')),
+                  PopupMenuItem(value: 'down', child: Text('Move down')),
+                  PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
               ),
               Icon(Icons.chevron_right, size: 17, color: T.faint),
             ],

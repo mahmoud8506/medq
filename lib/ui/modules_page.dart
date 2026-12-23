@@ -49,7 +49,7 @@ class _ModulesPageState extends State<ModulesPage> {
   Widget build(BuildContext context) {
     final list = modules;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

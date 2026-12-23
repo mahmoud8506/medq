@@ -452,7 +452,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     if (loading) return const Center(child: CircularProgressIndicator());
     final e = exam;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

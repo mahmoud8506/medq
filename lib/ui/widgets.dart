@@ -17,8 +17,8 @@ class AppCard extends StatelessWidget {
     this.title,
     this.subtitle,
     this.trailing,
-    this.padding = const EdgeInsets.fromLTRB(20, 18, 20, 20),
-    this.headerPadding = const EdgeInsets.fromLTRB(20, 18, 20, 0),
+    this.padding = const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    this.headerPadding = const EdgeInsets.fromLTRB(14, 12, 14, 0),
   });
 
   @override
@@ -43,7 +43,7 @@ class AppCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(title!, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: T.ink)),
+                        Text(title!, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
                         if (subtitle != null) ...[
                           const SizedBox(height: 3),
                           Text(subtitle!, style: TextStyle(fontSize: 12.5, color: T.muted)),
@@ -218,18 +218,18 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
-        runSpacing: 12,
-        spacing: 16,
+        runSpacing: 8,
+        spacing: 12,
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(title, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.5)),
+              Text(title, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.5)),
               if (subtitle != null) ...[
                 const SizedBox(height: 4),
                 Text(subtitle!, style: TextStyle(fontSize: 13, color: T.muted)),

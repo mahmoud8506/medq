@@ -831,7 +831,7 @@ class _TermPageState extends State<TermPage> {
     ].join(' · ');
     if (widget.planOnly) {
       return SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -857,7 +857,7 @@ class _TermPageState extends State<TermPage> {
       );
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

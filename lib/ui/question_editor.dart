@@ -372,7 +372,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     if (loading) return const Center(child: CircularProgressIndicator());
     final isNew = widget.questionId == null;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

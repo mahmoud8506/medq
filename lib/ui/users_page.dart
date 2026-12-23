@@ -111,7 +111,7 @@ class _UsersPageState extends State<UsersPage> {
     final me = AppState.I.user;
     final list = users;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

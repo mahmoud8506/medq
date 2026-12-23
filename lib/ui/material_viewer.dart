@@ -104,7 +104,7 @@ class MaterialViewerPage extends StatelessWidget {
       case 'csv':
         return Container(
           color: Colors.white,
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16),
           child: SingleChildScrollView(
             child: SelectableText(
               utf8.decode(bytes, allowMalformed: true),

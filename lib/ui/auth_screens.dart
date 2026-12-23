@@ -66,7 +66,7 @@ class _AuthCard extends StatelessWidget {
       backgroundColor: T.canvas,
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: Container(

@@ -274,7 +274,7 @@ class _PracticePageState extends State<PracticePage> {
 
   Widget _setup() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -521,7 +521,7 @@ class _PracticePageState extends State<PracticePage> {
     final chosen = answers[q.id];
     final reveal = answered && correctNow;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -674,7 +674,7 @@ class _PracticePageState extends State<PracticePage> {
     }).toList();
     final pct = questions.isEmpty ? 0 : (_score / questions.length * 100).round();
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

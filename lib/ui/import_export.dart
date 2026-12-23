@@ -517,7 +517,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
     final bad = list?.where((r) => r.status == 'error').length ?? 0;
     final dups = list?.where((r) => r.status == 'duplicate').length ?? 0;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

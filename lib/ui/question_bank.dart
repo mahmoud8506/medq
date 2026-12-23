@@ -139,7 +139,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
             child: Row(
               children: [
                 Text('Question bank', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: T.ink)),
@@ -155,7 +155,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       );
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
