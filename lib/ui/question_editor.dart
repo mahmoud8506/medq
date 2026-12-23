@@ -304,7 +304,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     if (yes != true) return;
     await Dao.deleteQuestions([id]);
     AppState.I.refresh();
-    AppState.I.closeEditor();
+    AppState.I.closeQuestion();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Question deleted. It is in the trash.')));
     }
@@ -370,7 +370,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       await Dao.saveOsceStation(_osce.stationFor(savedId == 0 ? (widget.questionId ?? 0) : savedId));
     }
     AppState.I.refresh();
-    AppState.I.closeEditor();
+    AppState.I.closeQuestion();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Question saved.')));
     }
@@ -395,7 +395,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                   icon: const Icon(Icons.delete_outline, size: 16),
                   label: const Text('Delete'),
                 ),
-              OutlinedButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Cancel')),
+              OutlinedButton(onPressed: () => AppState.I.closeQuestion(), child: const Text('Cancel')),
               OutlinedButton.icon(
                 onPressed: saving ? null : _postCard,
                 icon: const Icon(Icons.photo_size_select_actual_outlined, size: 16),

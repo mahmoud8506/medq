@@ -675,10 +675,11 @@ class _AppShellState extends State<AppShell> {
         children: [
           if (editing)
             IconButton(
+              tooltip: 'Back',
               icon: Icon(Icons.arrow_back, size: 20, color: T.ink),
-              onPressed: s.closeEditor,
+              onPressed: s.questionEditorId != null ? s.closeQuestion : s.closeEditor,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             )
           else
             Container(

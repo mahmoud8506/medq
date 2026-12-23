@@ -255,6 +255,13 @@ class AppState extends ChangeNotifier {
     closeEditor();
   }
 
+  /// Closes the question editor and lands back on whatever page it was opened
+  /// from - the same topic, with its filters - instead of resetting the stack.
+  void closeQuestion() {
+    questionEditorId = null;
+    notifyListeners();
+  }
+
   void closeEditor() {
     moduleEditorId = null;
     topicPageId = null;
