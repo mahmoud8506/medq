@@ -291,7 +291,7 @@ class _CourseSpecSheetState extends State<CourseSpecSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _field('Objectives', objectives, hint: 'One per line'),
-              _field('Intended learning outcomes (ILOs)', ilos, hint: 'One per line, by the end of the module the student will...'),
+              _field('ILOs', ilos, hint: 'Intended learning outcomes, one per line'),
               _field('Content', content, hint: 'The topics and hours the module covers'),
               _field('Teaching methods', methods, hint: 'Lectures, sections, labs, self-directed learning'),
               _field('Assessment and marks', assessment, hint: 'Final exam | 60\nMidterm | 20\nCoursework | 20', lines: 4),
