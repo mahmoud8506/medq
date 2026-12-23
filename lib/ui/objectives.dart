@@ -132,8 +132,19 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
   @override
   Widget build(BuildContext context) {
     final totalQuestions = objectives.fold<int>(0, (s, o) => s + ((o['question_count'] ?? 0) as int));
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+    // A page pushed over the shell needs its own Material surface: without it
+    // the text is drawn over the bare canvas with the debug highlight.
+    return Scaffold(
+      backgroundColor: T.canvas,
+      appBar: AppBar(
+        backgroundColor: T.canvas,
+        foregroundColor: T.ink,
+        elevation: 0,
+        title: const Text('Learning objectives',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -166,7 +177,8 @@ class _ObjectivesPageState extends State<ObjectivesPage> {
                         ],
                       ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
