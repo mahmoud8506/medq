@@ -430,7 +430,8 @@ class _TermPageState extends State<TermPage> {
                     children: [
                       Expanded(
                         child: TextField(
-                            controller: place, decoration: const InputDecoration(labelText: 'Room (optional)')),
+                            controller: place,
+                            decoration: const InputDecoration(labelText: 'Room', hintText: 'optional')),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
