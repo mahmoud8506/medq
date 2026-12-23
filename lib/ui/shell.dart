@@ -159,6 +159,7 @@ class _AppShellState extends State<AppShell> {
       6 => const MaterialsPage(),
       7 => const SettingsPage(),
       8 => const UsersPage(),
+      9 => const GroupsPage(),
       10 => const StudyPlanPage(),
       12 => const TermPage(planOnly: true),
       13 => const SemestersPage(),
