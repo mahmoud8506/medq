@@ -405,11 +405,13 @@ class OsceStationListState extends State<OsceStationList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
           children: [
             Text('${list.length} station${list.length == 1 ? '' : 's'}',
                 style: TextStyle(fontSize: 12, color: T.muted)),
-            const Spacer(),
+            const SizedBox(width: 10),
             if (AppState.I.canEdit)
               TextButton.icon(
                 onPressed: _importExcel,
@@ -441,6 +443,7 @@ class OsceStationListState extends State<OsceStationList> {
                 label: const Text('Station'),
               ),
           ],
+        ),
         ),
         if (types.where((t) => !t.hidden).isNotEmpty)
           Wrap(
