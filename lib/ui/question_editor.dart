@@ -34,8 +34,6 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   String bloom = 'Understand';
   int? moduleId;
   int? topicId;
-  int? loId;
-  List<Map<String, Object?>> objectives = [];
   List<Module> modules = [];
   List<Topic> topics = [];
   List<TextEditingController> optionTexts = [];
@@ -89,7 +87,6 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
 
   Future<void> _load() async {
     modules = await Dao.modules_();
-    objectives = await Dao.learningObjectives();
     if (widget.questionId != null) {
       final q = await Dao.question(widget.questionId!);
       if (q != null) {
@@ -108,7 +105,6 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         bloom = q.bloom ?? 'Understand';
         moduleId = q.moduleId;
         topicId = q.topicId;
-        loId = q.loId;
         if (q.moduleId != null) topics = await Dao.topics(q.moduleId!);
         if (q.type == 'mcq' || q.type == 'tf') {
           _ensureOptions(q.options.length < 2 ? 4 : q.options.length);
@@ -339,7 +335,6 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             ]
           : const [],
       imageBytes: stemImage,
-      loId: loId,
       subparts: [
         for (var i = 0; i < subPrompts.length; i++)
           DraftSubpart(
@@ -1053,27 +1048,6 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             decoration: const InputDecoration(hintText: 'Choose a topic'),
             items: [for (final t in topics) DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontSize: 13)))],
             onChanged: (v) => setState(() => topicId = v),
-          ),
-          const SizedBox(height: 14),
-          _label('Learning objective'),
-          DropdownButtonFormField<int?>(
-            initialValue: loId,
-            isExpanded: true,
-            decoration: const InputDecoration(hintText: 'Link this question to an objective'),
-            items: [
-              const DropdownMenuItem<int?>(value: null, child: Text('No objective', style: TextStyle(fontSize: 13))),
-              for (final o in objectives)
-                if (moduleId == null || o['module_id'] == null || o['module_id'] == moduleId)
-                  DropdownMenuItem<int?>(
-                    value: o['id'] as int,
-                    child: Text(
-                      [if ('${o['code'] ?? ''}'.trim().isNotEmpty) '${o['code']} · ', '${o['text']}'].join(),
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ),
-            ],
-            onChanged: (v) => setState(() => loId = v),
           ),
           const SizedBox(height: 14),
           _label('Difficulty'),
