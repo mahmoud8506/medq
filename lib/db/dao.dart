@@ -286,7 +286,12 @@ class Dao {
       await db.delete('study_sessions', where: 'plan_id = ?', whereArgs: [p['id'] as int]);
     }
     await db.delete('study_plans', where: 'term_id = ?', whereArgs: [id]);
+    for (final qid in qids) {
+      await db.delete('osce_stations', where: 'question_id = ?', whereArgs: [qid]);
+      await db.delete('osce_checklist', where: 'question_id = ?', whereArgs: [qid]);
+    }
     for (final table in const [
+      'osce_station_types',
       'class_groups',
       'week_names',
       'term_weeks',
@@ -420,6 +425,19 @@ class Dao {
         year: header['year'],
         code: header['code'],
         startDate: header['start_date']);
+    final typeRows = await db.rawQuery('SELECT * FROM osce_station_types WHERE term_id = ?', [sourceId]);
+    final typeMap = <int, int>{};
+    for (final t in typeRows) {
+      final newTypeId = await db.insert('osce_station_types', {
+        'term_id': newId,
+        'name': t['name'],
+        'fields': t['fields'],
+        'builtin': t['builtin'],
+        'hidden': t['hidden'],
+        'position': t['position'],
+      });
+      typeMap[t['id'] as int] = newTypeId;
+    }
     final modules = await db.rawQuery('SELECT * FROM modules WHERE term_id = ? ORDER BY position, id', [sourceId]);
     final topicMap = <int, int>{};
     final moduleMap = <int, int>{};
@@ -465,6 +483,23 @@ class Dao {
             'text': o['text'],
             'is_correct': o['is_correct'],
             'position': o['position'],
+          });
+        }
+        final station = await db.rawQuery('SELECT * FROM osce_stations WHERE question_id = ?', [oldQid]);
+        for (final st in station) {
+          final copyStation = Map<String, Object?>.from(st)
+            ..remove('id')
+            ..['question_id'] = newQid
+            ..['type_id'] = st['type_id'] == null ? null : typeMap[st['type_id'] as int];
+          await db.insert('osce_stations', copyStation);
+        }
+        final items = await db.rawQuery('SELECT * FROM osce_checklist WHERE question_id = ? ORDER BY position', [oldQid]);
+        for (final it in items) {
+          await db.insert('osce_checklist', {
+            'question_id': newQid,
+            'text': it['text'],
+            'marks': it['marks'],
+            'position': it['position'],
           });
         }
         final subs = await db.rawQuery('SELECT * FROM question_subparts WHERE question_id = ? ORDER BY position', [oldQid]);
@@ -1077,6 +1112,162 @@ class Dao {
       return;
     }
     await b.update('week_names', {'name': name.trim()}, where: 'id = ?', whereArgs: [rows.first['id']]);
+  }
+
+  // ------------------------------------------------------------------ osce
+
+  static const osceSeedTypes = <(String, String)>[
+    ('Consultation / history', 'patient'),
+    ('Clinical examination', 'patient'),
+    ('Practical / procedural skills', 'equipment'),
+    ('Data interpretation', 'attachment'),
+    ('Static question', ''),
+  ];
+
+  /// The semester's station types: the five standard ones are written once,
+  /// and anything the person adds or hides sits beside them.
+  static Future<List<StationType>> stationTypes([int? termId]) async {
+    final b = await _db;
+    final id = termId ?? activeTermId;
+    if (id == null) return const [];
+    final existing = await b.select('osce_station_types', where: 'term_id = ?', whereArgs: [id], orderBy: 'position ASC, id ASC');
+    if (existing.isEmpty) {
+      var position = 0;
+      for (final (name, fields) in osceSeedTypes) {
+        await b.insert('osce_station_types', {
+          'term_id': id,
+          'name': name,
+          'fields': fields,
+          'builtin': 1,
+          'hidden': 0,
+          'position': position++,
+        });
+      }
+      return stationTypes(id);
+    }
+    return [
+      for (final r in existing)
+        StationType(
+          id: r['id'] as int,
+          termId: r['term_id'] as int?,
+          name: (r['name'] ?? '') as String,
+          fields: ((r['fields'] ?? '') as String).split(',').where((f) => f.trim().isNotEmpty).toSet(),
+          builtin: (r['builtin'] ?? 0) == 1,
+          hidden: (r['hidden'] ?? 0) == 1,
+        ),
+    ];
+  }
+
+  static Future<int> saveStationType({
+    int? id,
+    int? termId,
+    required String name,
+    Set<String> fields = const {},
+    bool hidden = false,
+  }) async {
+    final b = await _db;
+    final tid = termId ?? activeTermId;
+    final csv = fields.where((f) => f.trim().isNotEmpty).join(',');
+    if (id == null || id == 0) {
+      final rows = tid == null ? <Map<String, Object?>>[] : await b.select('osce_station_types', where: 'term_id = ?', whereArgs: [tid]);
+      return b.insert('osce_station_types', {
+        'term_id': tid,
+        'name': name.trim(),
+        'fields': csv,
+        'builtin': 0,
+        'hidden': hidden ? 1 : 0,
+        'position': rows.length,
+      });
+    }
+    await b.update('osce_station_types', {'name': name.trim(), 'fields': csv, 'hidden': hidden ? 1 : 0},
+        where: 'id = ?', whereArgs: [id]);
+    return id;
+  }
+
+  static Future<void> deleteStationType(int id) async {
+    final b = await _db;
+    final rows = await b.select('osce_station_types', where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return;
+    if ((rows.first['builtin'] ?? 0) == 1) {
+      // A standard type is hidden, never removed, so old stations keep meaning.
+      await b.update('osce_station_types', {'hidden': 1}, where: 'id = ?', whereArgs: [id]);
+      return;
+    }
+    await b.update('osce_stations', {'type_id': null}, where: 'type_id = ?', whereArgs: [id]);
+    await b.delete('osce_station_types', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<OsceStation?> osceStation(int questionId) async {
+    final b = await _db;
+    final rows = await b.select('osce_stations', where: 'question_id = ?', whereArgs: [questionId]);
+    final items = await b.select('osce_checklist', where: 'question_id = ?', whereArgs: [questionId], orderBy: 'position ASC, id ASC');
+    final checklist = [
+      for (final r in items)
+        OsceItem(id: r['id'] as int, text: (r['text'] ?? '') as String, marks: ((r['marks'] ?? 0) as num).toDouble()),
+    ];
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    return OsceStation(
+      questionId: questionId,
+      stationNo: '${r['station_no'] ?? ''}',
+      typeId: r['type_id'] as int?,
+      objective: '${r['objective'] ?? ''}',
+      venue: '${r['venue'] ?? ''}',
+      minutes: (r['minutes'] ?? 0) as int,
+      totalMarks: ((r['total_marks'] ?? 0) as num).toDouble(),
+      resources: '${r['resources'] ?? ''}',
+      opening: '${r['opening'] ?? ''}',
+      scenario: '${r['scenario'] ?? ''}',
+      patientName: '${r['patient_name'] ?? ''}',
+      patientAge: '${r['patient_age'] ?? ''}',
+      complaint: '${r['complaint'] ?? ''}',
+      setting: '${r['setting'] ?? ''}',
+      examinerInstructions: '${r['examiner_instructions'] ?? ''}',
+      studentInstructions: '${r['student_instructions'] ?? ''}',
+      attachmentName: '${r['attachment_name'] ?? ''}',
+      attachment: _bytes(r['attachment']),
+      checklist: checklist,
+    );
+  }
+
+  static Future<void> saveOsceStation(OsceStation s) async {
+    final b = await _db;
+    final values = <String, Object?>{
+      'question_id': s.questionId,
+      'station_no': s.stationNo,
+      'type_id': s.typeId,
+      'objective': s.objective,
+      'venue': s.venue,
+      'minutes': s.minutes,
+      'total_marks': s.totalMarks,
+      'resources': s.resources,
+      'opening': s.opening,
+      'scenario': s.scenario,
+      'patient_name': s.patientName,
+      'patient_age': s.patientAge,
+      'complaint': s.complaint,
+      'setting': s.setting,
+      'examiner_instructions': s.examinerInstructions,
+      'student_instructions': s.studentInstructions,
+      'attachment_name': s.attachmentName,
+      'attachment': s.attachment,
+    };
+    final rows = await b.select('osce_stations', where: 'question_id = ?', whereArgs: [s.questionId]);
+    if (rows.isEmpty) {
+      await b.insert('osce_stations', values);
+    } else {
+      await b.update('osce_stations', values, where: 'id = ?', whereArgs: [rows.first['id']]);
+    }
+    await b.delete('osce_checklist', where: 'question_id = ?', whereArgs: [s.questionId]);
+    var position = 0;
+    for (final item in s.checklist) {
+      await b.insert('osce_checklist', {
+        'question_id': s.questionId,
+        'text': item.text,
+        'marks': item.marks,
+        'position': position++,
+      });
+    }
   }
 
   /// The teaching groups of one semester, in the order they were added.

@@ -250,6 +250,93 @@ class StudyPlan {
 }
 
 /// One weekly session: a day, a time window and what it covers.
+/// A station type: the five standard ones are seeds, and the person can add
+/// their own. [fields] says which stem fields the type shows - "patient" for a
+/// real or simulated patient, "equipment" for a skills station, "attachment"
+/// for an X-ray or a lab report.
+class StationType {
+  final int id;
+  final int? termId;
+  final String name;
+  final Set<String> fields;
+  final bool builtin;
+  final bool hidden;
+
+  const StationType({
+    required this.id,
+    this.termId,
+    required this.name,
+    required this.fields,
+    this.builtin = false,
+    this.hidden = false,
+  });
+
+  bool get showsPatient => fields.contains('patient');
+  bool get showsEquipment => fields.contains('equipment');
+  bool get showsAttachment => fields.contains('attachment');
+}
+
+/// One OSCE station attached to an OSCE question: the profile the examiner
+/// reads, the stem the student meets, and the checklist the station is marked
+/// against.
+class OsceStation {
+  final int questionId;
+  final String stationNo;
+  final int? typeId;
+  final String objective;
+  final String venue;
+  final int minutes;
+  final double totalMarks;
+  final String resources;
+  final String opening;
+  final String scenario;
+  final String patientName;
+  final String patientAge;
+  final String complaint;
+  final String setting;
+  final String examinerInstructions;
+  final String studentInstructions;
+  final String attachmentName;
+  final Uint8List? attachment;
+  final List<OsceItem> checklist;
+
+  const OsceStation({
+    required this.questionId,
+    this.stationNo = '',
+    this.typeId,
+    this.objective = '',
+    this.venue = '',
+    this.minutes = 0,
+    this.totalMarks = 0,
+    this.resources = '',
+    this.opening = '',
+    this.scenario = '',
+    this.patientName = '',
+    this.patientAge = '',
+    this.complaint = '',
+    this.setting = '',
+    this.examinerInstructions = '',
+    this.studentInstructions = '',
+    this.attachmentName = '',
+    this.attachment,
+    this.checklist = const [],
+  });
+
+  double get checklistMarks => checklist.fold<double>(0, (a, b) => a + b.marks);
+
+  /// The share of the station's marks the checklist accounts for, so a
+  /// mismatch shows before the sheet is printed.
+  double get coverage => totalMarks <= 0 ? 0 : checklistMarks / totalMarks;
+}
+
+/// One observable item on the checklist, with its own mark.
+class OsceItem {
+  final int id;
+  final String text;
+  final double marks;
+  const OsceItem({this.id = 0, required this.text, this.marks = 0});
+}
+
 /// A teaching group of one semester: Group A, Group B, and how many students
 /// sit in it. Sessions point at one, so the same lecture can run for several
 /// groups at the same hour in different rooms.

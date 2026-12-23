@@ -196,6 +196,43 @@ class Db {
       week_no INTEGER NOT NULL,
       kind TEXT NOT NULL DEFAULT 'teaching'
     )''',
+    '''CREATE TABLE IF NOT EXISTS osce_station_types(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term_id INTEGER,
+      name TEXT NOT NULL,
+      fields TEXT NOT NULL DEFAULT 'patient',
+      builtin INTEGER NOT NULL DEFAULT 0,
+      hidden INTEGER NOT NULL DEFAULT 0,
+      position INTEGER NOT NULL DEFAULT 0
+    )''',
+    '''CREATE TABLE IF NOT EXISTS osce_stations(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      question_id INTEGER NOT NULL,
+      station_no TEXT,
+      type_id INTEGER,
+      objective TEXT,
+      venue TEXT,
+      minutes INTEGER NOT NULL DEFAULT 0,
+      total_marks REAL NOT NULL DEFAULT 0,
+      resources TEXT,
+      opening TEXT,
+      scenario TEXT,
+      patient_name TEXT,
+      patient_age TEXT,
+      complaint TEXT,
+      setting TEXT,
+      examiner_instructions TEXT,
+      student_instructions TEXT,
+      attachment_name TEXT,
+      attachment BLOB
+    )''',
+    '''CREATE TABLE IF NOT EXISTS osce_checklist(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      question_id INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      marks REAL NOT NULL DEFAULT 0,
+      position INTEGER NOT NULL DEFAULT 0
+    )''',
     '''CREATE TABLE IF NOT EXISTS course_specs(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       term_id INTEGER,
