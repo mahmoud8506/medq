@@ -312,7 +312,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                           Navigator.pop(context);
                           _setFilter(filter.copyWith(clearType: true));
                         }),
-                        for (final t in ['mcq', 'tf', 'essay', 'case'])
+                        for (final t in ['mcq', 'tf', 'essay', 'case', 'osce'])
                           _option(Pill.type(t).text, filter.type == t, () {
                             Navigator.pop(context);
                             _setFilter(filter.copyWith(type: t));

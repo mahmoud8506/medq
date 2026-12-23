@@ -276,21 +276,31 @@ class _TopicPageState extends State<TopicPage> {
                 icon: const Icon(Icons.track_changes_outlined, size: 17),
                 label: const Text('Practice this topic'),
               ),
-              OutlinedButton(onPressed: _template, child: const Text('Template')),
-              OutlinedButton(
-                onPressed: () => AppState.I.openImport(moduleId: m.id, topicId: t.id, topicName: t.name),
-                child: const Text('Import Excel'),
+              PopupMenuButton<String>(
+                tooltip: 'Excel',
+                icon: const Icon(Icons.grid_on_outlined, size: 18),
+                onSelected: (v) {
+                  if (v == 'template') _template();
+                  if (v == 'import') AppState.I.openImport(moduleId: m.id, topicId: t.id, topicName: t.name);
+                  if (v == 'export') _export();
+                },
+                itemBuilder: (ctx) => const [
+                  PopupMenuItem(value: 'template', child: Text('Download template')),
+                  PopupMenuItem(value: 'import', child: Text('Import from Excel')),
+                  PopupMenuItem(value: 'export', child: Text('Export to Excel')),
+                ],
               ),
-              OutlinedButton(onPressed: _export, child: const Text('Export')),
-              OutlinedButton.icon(
-                onPressed: _exportPdf,
-                icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
-                label: const Text('PDF'),
+              IconButton(
+                tooltip: 'PDF',
+                onPressed: questions.isEmpty ? null : _exportPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
-              OutlinedButton.icon(
-                onPressed: _exportSlides,
-                icon: const Icon(Icons.slideshow_outlined, size: 16),
-                label: const Text('Slides'),
+              IconButton(
+                tooltip: 'PowerPoint',
+                onPressed: questions.isEmpty ? null : _exportSlides,
+                icon: const Icon(Icons.slideshow_outlined, size: 19),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
               if (AppState.I.canEdit)
                 FilledButton.icon(
@@ -491,7 +501,7 @@ class _TopicPageState extends State<TopicPage> {
             runSpacing: 7,
             children: [
               _typeChip('All ${questions.length}', null, questions.length),
-              for (final type in const ['mcq', 'tf', 'essay', 'case'])
+              for (final type in const ['mcq', 'tf', 'essay', 'case', 'osce'])
                 _typeChip('${Pill.type(type).text} ${_countOf(type)}', type, _countOf(type)),
             ],
           ),
