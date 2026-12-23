@@ -10,6 +10,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'widgets.dart';
+import 'export_actions.dart';
 
 /// One OSCE station as the list shows it.
 class OsceRow {
@@ -413,28 +414,17 @@ class OsceStationListState extends State<OsceStationList> {
                 style: TextStyle(fontSize: 12, color: T.muted)),
             const SizedBox(width: 10),
             if (AppState.I.canEdit)
-              TextButton.icon(
-                onPressed: _importExcel,
-                icon: const Icon(Icons.upload_file, size: 15),
-                label: const Text('Import'),
+              ExcelActions(
+                onTemplate: _template,
+                onImport: _importExcel,
+                onExport: rows.isEmpty ? null : _export,
               ),
             if (AppState.I.canEdit)
-              TextButton.icon(
-                onPressed: _template,
-                icon: const Icon(Icons.download_outlined, size: 15),
-                label: const Text('Template'),
-              ),
-            if (rows.isNotEmpty)
-              TextButton.icon(
-                onPressed: _export,
-                icon: const Icon(Icons.grid_on_outlined, size: 15),
-                label: const Text('Excel'),
-              ),
-            if (AppState.I.canEdit)
-              TextButton.icon(
+              IconButton(
+                tooltip: 'Station types',
                 onPressed: _manageTypes,
-                icon: const Icon(Icons.tune, size: 15),
-                label: const Text('Types'),
+                icon: const Icon(Icons.tune, size: 18),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
             if (AppState.I.canEdit)
               TextButton.icon(

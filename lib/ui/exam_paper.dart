@@ -16,6 +16,7 @@ import '../slides_export.dart';
 import 'item_analysis.dart';
 import 'save_file.dart';
 import 'widgets.dart';
+import 'export_actions.dart';
 
 /// The paper header is editable and kept in the settings table, so every exam
 /// prints with the user's own university, faculty, department and doctors.
@@ -490,20 +491,15 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                     icon: const Icon(Icons.edit_note, size: 17),
                     label: const Text('Edit header'),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _exportPdf,
-                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                    label: const Text('PDF paper'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _exportPdfAnswers,
-                    icon: const Icon(Icons.fact_check_outlined, size: 17),
-                    label: const Text('PDF answers'),
-                  ),
-                  OutlinedButton.icon(
+                  PdfAction(items: [
+                    (label: 'PDF paper', onSelected: _exportPdf),
+                    (label: 'PDF answers', onSelected: _exportPdfAnswers),
+                  ]),
+                  IconButton(
+                    tooltip: 'Word',
                     onPressed: _exportWord,
-                    icon: const Icon(Icons.description_outlined, size: 17),
-                    label: const Text('Export Word'),
+                    icon: const Icon(Icons.description_outlined, size: 19),
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                   ),
                   OutlinedButton.icon(
                     onPressed: () {
@@ -514,21 +510,14 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                     icon: const Icon(Icons.grading_outlined, size: 17),
                     label: const Text('Mark students'),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _exportSlides,
-                    icon: const Icon(Icons.slideshow_outlined, size: 17),
-                    label: const Text('PowerPoint'),
-                  ),
-                  OutlinedButton.icon(
+                  PptAction(onPressed: _exportSlides),
+                  IconButton(
+                    tooltip: 'Google Form',
                     onPressed: _exportGoogleForm,
-                    icon: const Icon(Icons.quiz_outlined, size: 17),
-                    label: const Text('Google Form'),
+                    icon: const Icon(Icons.quiz_outlined, size: 19),
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                   ),
-                  FilledButton.icon(
-                    onPressed: _exportExcel,
-                    icon: const Icon(Icons.grid_on_outlined, size: 17),
-                    label: const Text('Export Excel'),
-                  ),
+                  ExcelActions(onExport: _exportExcel),
                 ],
               ),
             ],

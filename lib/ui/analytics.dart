@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
 import 'widgets.dart';
+import 'export_actions.dart';
 
 /// Performance: how the recorded answers look per module and per question
 /// type, the ten weakest questions, and an Excel export of the same numbers.
@@ -98,11 +99,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
         elevation: 0,
         title: const Text('Performance', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         actions: [
-          TextButton.icon(
-            onPressed: loading ? null : _export,
-            icon: const Icon(Icons.grid_on_outlined, size: 16),
-            label: const Text('Export Excel'),
-          ),
+          ExcelActions(onExport: loading ? null : _export),
           const SizedBox(width: 8),
         ],
       ),

@@ -9,6 +9,7 @@ import 'analytics.dart';
 import 'blueprint_overview.dart';
 import 'study_paths.dart';
 import 'widgets.dart';
+import 'export_actions.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -97,18 +98,15 @@ class _DashboardPageState extends State<DashboardPage> {
                 ? 'Loading your bank...'
                 : '${formatCount(s.questions)} questions · ${s.modules} modules · ${s.exams} exams',
             actions: [
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context)
-                    .push(MaterialPageRoute(builder: (_) => const AnalyticsPage())),
-                icon: const Icon(Icons.insights_outlined, size: 16),
-                label: const Text('Performance'),
-              ),
-              if (AppState.I.canEdit) ...[
-                OutlinedButton.icon(
-                  onPressed: () => AppState.I.go(5),
-                  icon: const Icon(Icons.upload_file, size: 16),
-                  label: const Text('Import Excel'),
+              OverflowActions(items: [
+                (
+                  label: 'Performance',
+                  onSelected: () =>
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AnalyticsPage())),
                 ),
+              ]),
+              if (AppState.I.canEdit) ...[
+                ExcelActions(onImport: () => AppState.I.go(5)),
                 FilledButton.icon(
                   onPressed: () => AppState.I.newQuestion(),
                   icon: const Icon(Icons.add, size: 17),

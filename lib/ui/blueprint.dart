@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
 import 'widgets.dart';
+import 'export_actions.dart';
 
 /// Exam blueprint (table of specifications): how the questions of one exam are
 /// spread over modules, topics, question types and difficulty, with counts,
@@ -165,16 +166,8 @@ class _BlueprintPageState extends State<BlueprintPage> {
         title: const Text('Blueprint',
             maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         actions: [
-          TextButton.icon(
-            onPressed: loading ? null : _exportPdf,
-            icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
-            label: const Text('Export PDF'),
-          ),
-          TextButton.icon(
-            onPressed: loading ? null : _export,
-            icon: const Icon(Icons.grid_on_outlined, size: 16),
-            label: const Text('Export Excel'),
-          ),
+          PdfAction(onPressed: loading ? null : _exportPdf),
+          ExcelActions(onExport: loading ? null : _export),
           const SizedBox(width: 8),
         ],
       ),

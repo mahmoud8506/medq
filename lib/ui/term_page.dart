@@ -17,6 +17,7 @@ import 'material_viewer.dart';
 import 'save_file.dart';
 import 'timetable.dart';
 import 'widgets.dart';
+import 'export_actions.dart';
 
 const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -926,16 +927,10 @@ class _TermPageState extends State<TermPage> {
                 icon: const Icon(Icons.print_outlined, size: 16),
                 label: const Text('Print'),
               ),
-              OutlinedButton.icon(
-                onPressed: _exportCalendar,
-                icon: const Icon(Icons.event_available_outlined, size: 16),
-                label: const Text('Export to calendar'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _editTerm,
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Semester settings'),
-              ),
+              OverflowActions(items: [
+                (label: 'Export to calendar', onSelected: _exportCalendar),
+                (label: 'Semester settings', onSelected: _editTerm),
+              ]),
             ],
           ),
           _schedule(),

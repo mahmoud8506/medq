@@ -10,6 +10,7 @@ import 'material_actions.dart';
 import 'save_file.dart';
 import '../slides_export.dart';
 import 'widgets.dart';
+import 'export_actions.dart';
 
 /// One topic on its own page: the material for it first, then its questions.
 /// Opened by tapping a topic in the module page.
@@ -276,19 +277,10 @@ class _TopicPageState extends State<TopicPage> {
                 icon: const Icon(Icons.track_changes_outlined, size: 17),
                 label: const Text('Practice this topic'),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Excel',
-                icon: const Icon(Icons.grid_on_outlined, size: 18),
-                onSelected: (v) {
-                  if (v == 'template') _template();
-                  if (v == 'import') AppState.I.openImport(moduleId: m.id, topicId: t.id, topicName: t.name);
-                  if (v == 'export') _export();
-                },
-                itemBuilder: (ctx) => const [
-                  PopupMenuItem(value: 'template', child: Text('Download template')),
-                  PopupMenuItem(value: 'import', child: Text('Import from Excel')),
-                  PopupMenuItem(value: 'export', child: Text('Export to Excel')),
-                ],
+              ExcelActions(
+                onTemplate: _template,
+                onImport: () => AppState.I.openImport(moduleId: m.id, topicId: t.id, topicName: t.name),
+                onExport: _export,
               ),
               IconButton(
                 tooltip: 'PDF',

@@ -9,6 +9,7 @@ import 'study_paths.dart';
 import '../slides_export.dart';
 import 'osce_list.dart';
 import 'widgets.dart';
+import 'export_actions.dart';
 
 class QuestionBankPage extends StatefulWidget {
   const QuestionBankPage({super.key});
@@ -201,47 +202,21 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
             title: 'Question bank',
             subtitle: list == null ? 'Loading...' : '${formatCount(list.length)} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
             actions: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const TryPage())),
-                icon: const Icon(Icons.visibility_outlined, size: 17),
-                label: const Text('Browse & try'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const TryPage(onlyDue: true))),
-                icon: const Icon(Icons.event_repeat, size: 17),
-                label: Text(dueCount > 0 ? 'Review due ($dueCount)' : 'Review due'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SimulationPage())),
-                icon: const Icon(Icons.timer_outlined, size: 17),
-                label: const Text('Simulate exam'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: (list == null || list!.isEmpty)
-                    ? null
-                    : () async {
-                        final where = await exportQuestionsToSlides(
-                          list!.take(60).toList(),
-                          fileName: 'MedQ slides ${list!.length} questions.pptx',
-                          header: [
-                            'Question bank',
-                            '${list!.length} questions shown${filter.activeCount > 0 ? ' · ${filter.activeCount} filters' : ''}',
-                          ],
-                        );
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Slides saved to $where')));
-                      },
-                icon: const Icon(Icons.slideshow_outlined, size: 17),
-                label: const Text('Slides'),
-              ),
-              const SizedBox(width: 8),
+              OverflowActions(items: [
+                (
+                  label: 'Browse & try',
+                  onSelected: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TryPage())),
+                ),
+                (
+                  label: dueCount > 0 ? 'Review due ($dueCount)' : 'Review due',
+                  onSelected: () =>
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TryPage(onlyDue: true))),
+                ),
+                (
+                  label: 'Simulate exam',
+                  onSelected: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SimulationPage())),
+                ),
+              ]),
               if (AppState.I.canEdit)
                 FilledButton.icon(
                   onPressed: () => AppState.I.newQuestion(),
