@@ -17,37 +17,48 @@ Future<String> exportQuestionsToSlides(
   List<String> folders = const [],
 }) async {
   final slides = <SlideText>[];
+  final deckName = header.isEmpty ? 'MedQ' : header.first;
   if (header.isNotEmpty) {
     slides.add(SlideText(
       title: header.first,
       lines: header.skip(1).toList(),
       notes: header.join('\n'),
+      kind: 'cover',
+      kicker: 'MedQ · teaching deck',
+      footer: deckName,
     ));
   }
   for (var i = 0; i < questions.length; i++) {
     final q = questions[i];
     final number = i + 1;
+    // The question itself is the slide title, so the body carries the stem it
+    // belongs to, then the options, then the sub-questions with their marks.
     final lines = <String>[
       if ((q.caseText ?? '').trim().isNotEmpty) q.caseText!.trim(),
-      q.text.trim(),
       for (final o in q.options) '${o.label}. ${o.text}',
       for (var s = 0; s < q.subparts.length; s++)
         '${s + 1}) ${q.subparts[s].prompt}  (${q.subparts[s].marks.toStringAsFixed(0)})',
     ];
     final answer = _answerLine(q);
     slides.add(SlideText(
-      title: 'Q$number  ·  ${q.typeLabel}',
+      title: q.text.trim().isEmpty ? 'Q$number · ${q.typeLabel}' : q.text.trim(),
       lines: lines,
       notes: 'Answer: $answer${q.hasExplanation ? '\n\n${q.explanation}' : ''}',
+      kind: 'question',
+      kicker: 'Question $number of ${questions.length} · ${q.typeLabel}',
+      footer: deckName,
     ));
     slides.add(SlideText(
-      title: 'Answer to Q$number',
+      title: 'Answer · Q$number',
       lines: [
         answer,
         if (q.hasExplanation) '',
         if (q.hasExplanation) q.explanation!.trim(),
       ],
       notes: 'Answer: $answer',
+      kind: 'answer',
+      kicker: 'Answer',
+      footer: deckName,
     ));
   }
   final bytes = buildPptx(slides: slides);

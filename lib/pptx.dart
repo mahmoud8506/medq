@@ -10,12 +10,26 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 /// One slide's worth of content.
+///
+/// [kind] picks the layout: `cover` for the deck's opening slide, `question`
+/// for a question slide, `answer` for the slide that follows it. [kicker] is the
+/// small line above the title, such as "Question 4 of 20".
 class SlideText {
   final String title;
   final List<String> lines;
   final String notes;
+  final String kind;
+  final String kicker;
+  final String footer;
 
-  const SlideText({required this.title, this.lines = const [], this.notes = ''});
+  const SlideText({
+    required this.title,
+    this.lines = const [],
+    this.notes = '',
+    this.kind = 'question',
+    this.kicker = '',
+    this.footer = '',
+  });
 }
 
 const _ns = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -54,16 +68,71 @@ String _notesBox(int id, String name, int x, int y, int cx, int cy, List<String>
       '${paragraphs.join()}</p:txBody></p:sp>';
 }
 
-String _slideXml(SlideText slide) {
-  final paragraphs = <String>[
-    _para(slide.title, size: 3000, bold: true, spaceAfter: 900, color: '8C5A2B'),
-    for (final line in slide.lines) _para(line, size: 2000, spaceAfter: 500),
+/// A filled rectangle, the deck's header band and footer rule.
+String _rect(int id, String name, int x, int y, int cx, int cy, String color) {
+  return '<p:sp><p:nvSpPr><p:cNvPr id="$id" name="$name"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+      '<p:spPr><a:xfrm><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+      '<a:solidFill><a:srgbClr val="$color"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>';
+}
+
+/// Paragraph with no spacing of its own, for the header band and footer.
+String _plain(String text, {int size = 1400, bool bold = false, String color = 'FFFDF9', String align = 'l'}) {
+  return '<a:p><a:pPr algn="$align"><a:spcBef><a:spcPts val="0"/></a:spcBef>'
+      '<a:spcAft><a:spcPts val="0"/></a:spcAft></a:pPr>'
+      '<a:r><a:rPr lang="en-US" sz="$size" b="${bold ? 1 : 0}" dirty="0">'
+      '<a:solidFill><a:srgbClr val="$color"/></a:solidFill></a:rPr>'
+      '<a:t>${_esc(text)}</a:t></a:r></a:p>';
+}
+
+// The deck's sheet: a cream page, a brown band across the top carrying the
+// title, a generous text column, and a quiet footer with the deck name and the
+// slide number. Same design language as the post card export.
+const _cream = 'FFFDF9';
+const _brown = '8C5A2B';
+const _gold = 'C98A2E';
+const _ink = '2B2A26';
+const _muted = '7A7367';
+const _sand = 'F3EADA';
+
+String _slideXml(SlideText slide, int number, int total) {
+  final cover = slide.kind == 'cover';
+  final answer = slide.kind == 'answer';
+  final bandColor = answer ? _gold : _brown;
+  final body = <String>[
+    if (slide.kicker.trim().isNotEmpty)
+      _plain(slide.kicker, size: 1200, color: 'F6E7D2'),
+    _plain(slide.title, size: cover ? 3600 : 2400, bold: true, color: _cream),
+  ];
+  final shapes = <String>[
+    _rect(3, 'Page', 0, 0, 12192000, 6858000, _cream),
+    _rect(4, 'Band', 0, 0, 12192000, cover ? 2600000 : 1500000, bandColor),
+    if (!cover) _rect(5, 'Rule', 0, 1500000, 12192000, 30000, _sand),
+    _textBox(6, 'Content', 762000, cover ? 620000 : 240000, 10668000, cover ? 1500000 : 1120000, body),
+    if (slide.lines.isNotEmpty)
+      _textBox(
+        7,
+        'Body',
+        762000,
+        cover ? 3500000 : 1800000,
+        10668000,
+        cover ? 2400000 : 3900000,
+        [
+          for (final line in slide.lines)
+            _para(line, size: cover ? 1800 : 1600, spaceAfter: 600, color: _ink),
+        ],
+      ),
+    _rect(8, 'FooterRule', 762000, 6180000, 10668000, 12000, 'E8DFD2'),
+    _textBox(9, 'Footer', 762000, 6280000, 8000000, 400000,
+        [_plain(slide.footer, size: 1000, color: _muted)]),
+    _textBox(10, 'Number', 10000000, 6280000, 1400000, 400000,
+        [_plain('$number / $total', size: 1000, color: _muted, align: 'r')]),
   ];
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
       '<p:sld $_ns><p:cSld><p:spTree>'
       '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
       '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
-      '${_textBox(2, 'Content', 609600, 609600, 10972800, 5486400, paragraphs)}'
+      '${shapes.join()}'
       '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
 }
 
@@ -181,7 +250,7 @@ Uint8List buildPptx({required List<SlideText> slides}) {
   final slideIds = StringBuffer();
   for (var i = 0; i < slides.length; i++) {
     final n = i + 1;
-    files['ppt/slides/slide$n.xml'] = _slideXml(slides[i]);
+    files['ppt/slides/slide$n.xml'] = _slideXml(slides[i], n, slides.length);
     files['ppt/notesSlides/notesSlide$n.xml'] = _notesXml(slides[i]);
     files['ppt/slides/_rels/slide$n.xml.rels'] = _rels([
       ('rId1', '$_rel/slideLayout', '../slideLayouts/slideLayout1.xml'),
