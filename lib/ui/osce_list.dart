@@ -450,7 +450,7 @@ class OsceStationListState extends State<OsceStationList> {
               ),
             if (AppState.I.canEdit)
               TextButton.icon(
-                onPressed: () => AppState.I.newQuestion(),
+                onPressed: () => AppState.I.newQuestion(type: 'osce'),
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Station'),
               ),

@@ -63,6 +63,7 @@ class AppState extends ChangeNotifier {
   int? paperExamId;
   int? presetModuleId;
   int? presetTopicId;
+  String? presetType;
 
   /// Set when Import is opened from inside a topic, so every row lands there.
   int? importModuleId;
@@ -202,10 +203,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void newQuestion({int? moduleId, int? topicId}) {
+  void newQuestion({int? moduleId, int? topicId, String? type}) {
     questionEditorId = 0;
     presetModuleId = moduleId;
     presetTopicId = topicId;
+    presetType = type;
     // The shell draws an editor above the topic and term pages, so those stay
     // open underneath and back returns to them.
     moduleEditorId = null;

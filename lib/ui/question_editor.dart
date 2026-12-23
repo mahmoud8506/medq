@@ -135,6 +135,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     } else {
       moduleId = AppState.I.presetModuleId;
       topicId = AppState.I.presetTopicId;
+      if (AppState.I.presetType != null) type = AppState.I.presetType!;
       if (moduleId != null) topics = await Dao.topics(moduleId!);
       await _loadObjectives();
       _ensureOptions(4);
