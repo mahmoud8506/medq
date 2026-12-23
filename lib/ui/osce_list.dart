@@ -1,6 +1,11 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
+import '../osce_sheet.dart';
+import '../xlsx.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -91,6 +96,146 @@ class OsceStationListState extends State<OsceStationList> {
   static int _num(String s) {
     final m = RegExp(r'\d+').firstMatch(s);
     return m == null ? 9999 : (int.tryParse(m.group(0)!) ?? 9999);
+  }
+
+  Future<void> _template() async {
+    final saved = await saveOsceTemplate();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Template saved to $saved')));
+  }
+
+  Future<void> _export() async {
+    final saved = await saveOsceList(
+      [for (final r in rows) if (r.station != null) r.station!],
+      moduleCodes: [for (final r in rows) if (r.station != null) r.moduleCode],
+      topicNames: [for (final r in rows) if (r.station != null) r.topicName],
+      typeNames: [for (final r in rows) if (r.station != null) _typeName(r.station!.typeId)],
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved to $saved')));
+  }
+
+  /// Reads a sheet of stations: one row per station, the checklist written as
+  /// "item = marks | item = marks". The preview comes before anything is saved.
+  Future<void> _importExcel() async {
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx']);
+    final file = picked.firstOrNull;
+    if (file == null) return;
+    Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      _say('Could not read that file.');
+      return;
+    }
+    List<OsceSheetRow> parsed;
+    try {
+      parsed = parseOsceSheet(readXlsx(bytes));
+    } catch (_) {
+      _say('That file could not be read as an Excel workbook.');
+      return;
+    }
+    if (parsed.isEmpty) {
+      _say('No station rows were found in that sheet.');
+      return;
+    }
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import OSCE stations', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('${parsed.length} stations ready', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: T.ink)),
+                const SizedBox(height: 8),
+                for (final r in parsed.take(6))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '${r.stationNo.isEmpty ? '-' : r.stationNo} · ${r.typeName} · ${r.moduleCode} · '
+                      '${r.checklist.length} items · ${r.totalMarks} marks',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: T.inkSoft),
+                    ),
+                  ),
+                if (parsed.length > 6)
+                  Text('+ ${parsed.length - 6} more', style: TextStyle(fontSize: 10.5, color: T.muted)),
+                const SizedBox(height: 8),
+                Text('Each row becomes an OSCE question with its station. Nothing is saved until you press Import.',
+                    style: TextStyle(fontSize: 10.5, color: T.muted, height: 1.4)),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Import ${parsed.length}')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final modules = await Dao.modules_();
+    for (final r in parsed) {
+      int? moduleId;
+      for (final m in modules) {
+        if (r.moduleCode.isNotEmpty && (m.code.toLowerCase() == r.moduleCode.toLowerCase() || m.name.toLowerCase() == r.moduleCode.toLowerCase())) {
+          moduleId = m.id;
+        }
+      }
+      int? topicId;
+      if (moduleId != null) {
+        for (final t in await Dao.topics(moduleId)) {
+          if (r.topicName.isNotEmpty && t.name.toLowerCase() == r.topicName.toLowerCase()) topicId = t.id;
+        }
+      }
+      final typeId = _typeFor(r.typeName);
+      final id = await Dao.saveQuestion(QuestionDraft(
+        moduleId: moduleId,
+        topicId: topicId,
+        type: 'osce',
+        text: r.scenario.trim().isEmpty ? (r.objective.trim().isEmpty ? 'OSCE station' : r.objective.trim()) : r.scenario.trim(),
+        marks: r.totalMarks,
+      ));
+      await Dao.saveOsceStation(OsceStation(
+        questionId: id,
+        stationNo: r.stationNo,
+        typeId: typeId,
+        objective: r.objective,
+        venue: r.venue,
+        minutes: r.minutes,
+        totalMarks: r.totalMarks,
+        resources: r.resources,
+        opening: r.opening,
+        scenario: r.scenario,
+        patientName: r.patientName,
+        patientAge: r.patientAge,
+        complaint: r.complaint,
+        setting: r.setting,
+        examinerInstructions: r.examiner,
+        studentInstructions: r.student,
+        checklist: r.checklist,
+      ));
+    }
+    await reload();
+    _say('Imported ${parsed.length} stations.');
+  }
+
+  int? _typeFor(String name) {
+    for (final t in types) {
+      if (t.name.toLowerCase() == name.trim().toLowerCase()) return t.id;
+    }
+    return null;
+  }
+
+  void _say(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// The station types of this semester: the five standard ones can be renamed
@@ -265,6 +410,24 @@ class OsceStationListState extends State<OsceStationList> {
             Text('${list.length} station${list.length == 1 ? '' : 's'}',
                 style: TextStyle(fontSize: 12, color: T.muted)),
             const Spacer(),
+            if (AppState.I.canEdit)
+              TextButton.icon(
+                onPressed: _importExcel,
+                icon: const Icon(Icons.upload_file, size: 15),
+                label: const Text('Import'),
+              ),
+            if (AppState.I.canEdit)
+              TextButton.icon(
+                onPressed: _template,
+                icon: const Icon(Icons.download_outlined, size: 15),
+                label: const Text('Template'),
+              ),
+            if (rows.isNotEmpty)
+              TextButton.icon(
+                onPressed: _export,
+                icon: const Icon(Icons.grid_on_outlined, size: 15),
+                label: const Text('Excel'),
+              ),
             if (AppState.I.canEdit)
               TextButton.icon(
                 onPressed: _manageTypes,

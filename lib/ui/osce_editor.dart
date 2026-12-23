@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../models.dart';
+import '../osce_sheet.dart';
+import '../state.dart';
 import '../theme.dart';
 import 'widgets.dart';
 
@@ -141,7 +143,20 @@ class OsceEditorBlock extends StatefulWidget {
   final OsceDraft draft;
   final List<StationType> types;
   final VoidCallback onChanged;
-  const OsceEditorBlock({super.key, required this.draft, required this.types, required this.onChanged});
+  /// The question this station belongs to, so the sheet can be printed before
+  /// the station is saved for the first time.
+  final int questionId;
+  final String moduleLabel;
+  final String topicName;
+  const OsceEditorBlock({
+    super.key,
+    required this.draft,
+    required this.types,
+    required this.onChanged,
+    this.questionId = 0,
+    this.moduleLabel = '',
+    this.topicName = '',
+  });
 
   @override
   State<OsceEditorBlock> createState() => _OsceEditorBlockState();
@@ -176,12 +191,47 @@ class _OsceEditorBlockState extends State<OsceEditorBlock> {
     );
   }
 
+  Future<void> _export({required bool word}) async {
+    final type = _type;
+    final sheet = OsceSheet(
+      station: d.stationFor(widget.questionId),
+      typeName: type?.name ?? '',
+      moduleLabel: widget.moduleLabel,
+      topicName: widget.topicName,
+      semesterName: AppState.I.currentTerm?.name ?? '',
+    );
+    try {
+      final saved = await saveOsceSheet(sheet, word: word);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved to $saved')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not build the sheet: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final mismatch = !d.matches;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => _export(word: false),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 15),
+              label: const Text('Station PDF'),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () => _export(word: true),
+              icon: const Icon(Icons.description_outlined, size: 15),
+              label: const Text('Station Word'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         AppCard(
           title: 'Station profile',
           subtitle: 'What the examiner reads before the station starts',
