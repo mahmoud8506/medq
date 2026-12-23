@@ -111,7 +111,8 @@ class _CourseSpecPageState extends State<CourseSpecPage> {
         backgroundColor: T.canvas,
         foregroundColor: T.ink,
         elevation: 0,
-        title: const Text('Course specification', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        title: const Text('Course spec',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),

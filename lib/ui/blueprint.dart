@@ -163,7 +163,8 @@ class _BlueprintPageState extends State<BlueprintPage> {
         backgroundColor: T.canvas,
         foregroundColor: T.ink,
         elevation: 0,
-        title: const Text('Exam blueprint', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        title: const Text('Blueprint',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         actions: [
           TextButton.icon(
             onPressed: loading ? null : _exportPdf,
