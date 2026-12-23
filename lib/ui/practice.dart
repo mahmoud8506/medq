@@ -93,19 +93,132 @@ class _PracticePageState extends State<PracticePage> {
       questions = list;
       index = 0;
       answers.clear();
+      caseAnswers.clear();
       answered = false;
       finished = false;
     });
+  }
+
+  /// A case question answered by picking an option for each sub-question:
+  /// question id -> the chosen option index of every sub-question.
+  final Map<int, List<int>> caseAnswers = {};
+
+  bool _hasChoices(Question q) => q.subparts.any((s) => s.isChoice);
+
+  bool get _reveal => answered && correctNow;
+
+  bool _caseCorrect(Question q) {
+    final picks = caseAnswers[q.id];
+    if (picks == null) return false;
+    for (var i = 0; i < q.subparts.length; i++) {
+      final sp = q.subparts[i];
+      if (!sp.isChoice) continue;
+      final pick = i < picks.length ? picks[i] : -1;
+      if (pick < 0 || pick >= sp.options.length || !sp.options[pick].isCorrect) return false;
+    }
+    return true;
   }
 
   int get _score {
     var s = 0;
     for (final q in questions) {
       final chosen = answers[q.id];
-      if (chosen == null) continue;
+      if (chosen == null) {
+        if (q.options.isEmpty && _caseCorrect(q)) s++;
+        continue;
+      }
       if (_isCorrect(q, chosen)) s++;
     }
     return s;
+  }
+
+  Future<void> _answerCase(Question q, int subIndex, int optionIndex) async {
+    final picks = List<int>.filled(q.subparts.length, -1);
+    final prev = caseAnswers[q.id];
+    if (prev != null) {
+      for (var i = 0; i < picks.length && i < prev.length; i++) {
+        picks[i] = prev[i];
+      }
+    }
+    picks[subIndex] = optionIndex;
+    caseAnswers[q.id] = picks;
+    var done = true;
+    for (var i = 0; i < q.subparts.length; i++) {
+      if (q.subparts[i].isChoice && (i >= picks.length || picks[i] < 0)) done = false;
+    }
+    if (!done) {
+      setState(() {});
+      return;
+    }
+    final correct = _caseCorrect(q);
+    if (attemptId != null) {
+      await Dao.recordAnswer(attemptId!, q.id,
+          answer: picks.map((e) => String.fromCharCode(65 + (e < 0 ? 0 : e))).join(','),
+          correct: correct,
+          marks: correct ? q.marks : 0);
+    }
+    setState(() => answered = true);
+    if (!correctNow) _next();
+  }
+
+  Widget _caseChoices(Question q) {
+    final picks = caseAnswers[q.id] ?? const <int>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var si = 0; si < q.subparts.length; si++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${si + 1}. ${q.subparts[si].prompt}',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink, height: 1.5)),
+                const SizedBox(height: 6),
+                if (q.subparts[si].isChoice)
+                  for (var oi = 0; oi < q.subparts[si].options.length; oi++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: InkWell(
+                        onTap: _reveal ? null : () => _answerCase(q, si, oi),
+                        borderRadius: BorderRadius.circular(9),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _reveal && q.subparts[si].options[oi].isCorrect
+                                ? T.greenSoft
+                                : (_reveal && si < picks.length && picks[si] == oi ? T.redSoft : Colors.white),
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: _reveal && q.subparts[si].options[oi].isCorrect
+                                  ? T.green
+                                  : (_reveal && si < picks.length && picks[si] == oi
+                                      ? T.red
+                                      : (si < picks.length && picks[si] == oi ? T.indigo : T.border)),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Text(q.subparts[si].options[oi].label,
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.muted)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(q.subparts[si].options[oi].text,
+                                    style: TextStyle(fontSize: 13, color: T.ink, height: 1.4)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                else
+                  Text('Written answer (not marked automatically)',
+                      style: TextStyle(fontSize: 11.5, color: T.muted)),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
   bool _isCorrect(Question q, int chosenIndex) {
@@ -454,7 +567,9 @@ class _PracticePageState extends State<PracticePage> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                for (var i = 0; i < q.options.length; i++)
+                if (_hasChoices(q)) _caseChoices(q),
+                if (!_hasChoices(q))
+                  for (var i = 0; i < q.options.length; i++)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: InkWell(

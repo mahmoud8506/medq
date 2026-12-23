@@ -45,6 +45,10 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   List<TextEditingController> subPrompts = [];
   List<TextEditingController> subMarks = [];
   List<TextEditingController> subAnswers = [];
+  // One list per sub-question: the choices it offers when it is answered by
+  // picking an option instead of writing an answer.
+  List<List<TextEditingController>> subChoices = [];
+  List<List<bool>> subChoiceCorrect = [];
   bool loading = true;
   bool saving = false;
 
@@ -61,6 +65,11 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     }
     for (final c in [...optionTexts, ...subPrompts, ...subMarks, ...subAnswers]) {
       c.dispose();
+    }
+    for (final list in subChoices) {
+      for (final c in list) {
+        c.dispose();
+      }
     }
     super.dispose();
   }
@@ -113,6 +122,8 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             subPrompts.add(TextEditingController(text: s.prompt));
             subMarks.add(TextEditingController(text: s.marks.toStringAsFixed(0)));
             subAnswers.add(TextEditingController(text: s.modelAnswer ?? ''));
+            subChoices.add([for (final o in s.options) TextEditingController(text: o.text)]);
+            subChoiceCorrect.add([for (final o in s.options) o.isCorrect]);
           }
         }
       }
@@ -158,6 +169,8 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       subPrompts.add(TextEditingController());
       subMarks.add(TextEditingController(text: '2'));
       subAnswers.add(TextEditingController());
+      subChoices.add(<TextEditingController>[]);
+      subChoiceCorrect.add(<bool>[]);
     });
   }
 
@@ -308,6 +321,16 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             prompt: subPrompts[i].text,
             marks: double.tryParse(subMarks[i].text.trim()) ?? 1,
             modelAnswer: subAnswers[i].text.trim().isEmpty ? null : subAnswers[i].text.trim(),
+            options: [
+              for (var j = 0; j < (i < subChoices.length ? subChoices[i].length : 0); j++)
+                if (subChoices[i][j].text.trim().isNotEmpty)
+                  QOption(
+                    id: 0,
+                    label: String.fromCharCode(65 + j),
+                    text: subChoices[i][j].text.trim(),
+                    isCorrect: j < subChoiceCorrect[i].length && subChoiceCorrect[i][j],
+                  ),
+            ],
           ),
       ],
     );
@@ -821,6 +844,12 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                           subPrompts.removeAt(i).dispose();
                           subMarks.removeAt(i).dispose();
                           subAnswers.removeAt(i).dispose();
+                          if (i < subChoices.length) {
+                            for (final c in subChoices.removeAt(i)) {
+                              c.dispose();
+                            }
+                            subChoiceCorrect.removeAt(i);
+                          }
                         }),
                         icon: Icon(Icons.delete_outline, size: 16, color: T.muted),
                       ),
@@ -832,11 +861,112 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                     maxLines: 2,
                     decoration: const InputDecoration(hintText: 'Model answer for this sub-question'),
                   ),
+                  const SizedBox(height: 6),
+                  _subChoicesBlock(i),
                 ],
               ),
             ),
         ],
       ),
+    );
+  }
+
+  /// The choices of one sub-question. Empty means the sub-question is answered
+  /// in writing; with choices it is marked like a multiple choice question.
+  Widget _subChoicesBlock(int i) {
+    final choices = i < subChoices.length ? subChoices[i] : <TextEditingController>[];
+    if (choices.isEmpty) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => setState(() {
+            while (subChoices.length <= i) {
+              subChoices.add(<TextEditingController>[]);
+              subChoiceCorrect.add(<bool>[]);
+            }
+            for (var k = 0; k < 4; k++) {
+              subChoices[i].add(TextEditingController());
+              subChoiceCorrect[i].add(k == 0);
+            }
+          }),
+          icon: const Icon(Icons.radio_button_checked, size: 15),
+          label: const Text('Answer this sub-question with choices'),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 4),
+        Text('Choices (tap the circle to mark the correct one)',
+            style: TextStyle(fontSize: 11, color: T.muted)),
+        for (var j = 0; j < choices.length; j++)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Correct answer',
+                  onPressed: () => setState(() {
+                    for (var k = 0; k < subChoiceCorrect[i].length; k++) {
+                      subChoiceCorrect[i][k] = k == j;
+                    }
+                  }),
+                  icon: Icon(
+                    j < subChoiceCorrect[i].length && subChoiceCorrect[i][j]
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    size: 18,
+                    color: j < subChoiceCorrect[i].length && subChoiceCorrect[i][j] ? T.green : T.muted,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+                SizedBox(
+                  width: 18,
+                  child: Text(String.fromCharCode(65 + j),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.ink)),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: choices[j],
+                    decoration: const InputDecoration(hintText: 'Choice'),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove choice',
+                  onPressed: () => setState(() {
+                    subChoices[i].removeAt(j).dispose();
+                    subChoiceCorrect[i].removeAt(j);
+                  }),
+                  icon: Icon(Icons.close, size: 15, color: T.muted),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+          ),
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: () => setState(() {
+                subChoices[i].add(TextEditingController());
+                subChoiceCorrect[i].add(false);
+              }),
+              icon: const Icon(Icons.add, size: 15),
+              label: const Text('Add choice'),
+            ),
+            TextButton(
+              onPressed: () => setState(() {
+                for (final c in subChoices[i]) {
+                  c.dispose();
+                }
+                subChoices[i].clear();
+                subChoiceCorrect[i].clear();
+              }),
+              child: const Text('Back to a written answer'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
