@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'package:file_picker/file_picker.dart';
 import 'blueprint_overview.dart';
 import 'course_spec.dart';
+import 'generate_from_blueprint.dart';
 import 'osce_list.dart';
 import 'widgets.dart';
 
@@ -463,12 +464,24 @@ class _SemesterPageState extends State<SemesterPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _sectionHeader('Blueprint', '${blueprint.questions} questions · ${_fmt(blueprint.marks)} marks',
-              action: TextButton(
-                onPressed: () async {
-                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BlueprintOverviewPage()));
-                  if (mounted) _load();
-                },
-                child: const Text('Full'),
+              action: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BlueprintOverviewPage()));
+                      if (mounted) _load();
+                    },
+                    child: const Text('Full'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final made = await generateExamFromBlueprint(context);
+                      if (made && mounted) _load();
+                    },
+                    child: const Text('Generate'),
+                  ),
+                ],
               )),
           const SizedBox(height: 6),
           for (final m in modules) _blueprintRow(m),

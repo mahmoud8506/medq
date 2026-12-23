@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'exam_paper.dart';
+import 'generate_from_blueprint.dart';
 import 'widgets.dart';
 
 /// Builds a paper: pick the modules, pull questions in, set the marks.
@@ -639,6 +640,24 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                       onPressed: _fillFromBlueprint,
                       icon: const Icon(Icons.playlist_add_check, size: 16),
                       label: const Text('Fill from blueprint'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final ok = await generateExamFromBlueprint(context, examId: savedId);
+                        if (!ok || !mounted) return;
+                        final list = await Dao.examQuestions(savedId!);
+                        setState(() {
+                          chosen
+                            ..clear()
+                            ..addAll(list);
+                          marks.clear();
+                          for (final q in list) {
+                            marks[q.id] = q.marks;
+                          }
+                        });
+                      },
+                      icon: const Icon(Icons.auto_awesome, size: 16),
+                      label: const Text('Generate from blueprint'),
                     ),
                   ],
                 ),
