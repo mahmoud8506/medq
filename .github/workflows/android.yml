@@ -28,6 +28,15 @@ jobs:
       - name: Apply the patches
         run: git apply medq-0.2.8.patch medq-0.3.0.patch
 
+      # 0.2.9 shipped compressed native libraries and installs on his Honor.
+      # With the AGP 9 default the .so files are stored uncompressed (35 MB APK,
+      # too big to upload outside CI), and compressing them by hand made the
+      # package invalid. AGP 9 rejects the manifest attribute, so set the DSL.
+      - name: Legacy native lib packaging
+        run: |
+          sed -i 's/^    buildTypes {/    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n\n    buildTypes {/' android/app/build.gradle.kts
+          grep -n -A5 'packaging {' android/app/build.gradle.kts
+
       - name: Bump version for this build
         run: |
           sed -i 's/^version: 0.2.8+10$/version: 0.3.0+12/' pubspec.yaml
@@ -70,8 +79,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Republishing over the same tag: clear the old release and its tag first.
-          gh release delete medq-build-2026-12-25a --yes --cleanup-tag || true
-          gh release create medq-build-2026-12-25a \
+          gh release delete medq-build-2026-12-25c --yes --cleanup-tag || true
+          gh release create medq-build-2026-12-25c \
             --title "MedQ 0.3.0 - question preview, lessons, option B dialogs" \
             --notes "Student preview beside Save question; lessons with topic, lecturer and reminder; Schedule is the one page for the plan; Exams page redesigned with Questions to Excel; dialogs on the option B frame. APK is unsigned here and signed outside CI with the MedQ release key." \
             build/app/outputs/flutter-apk/app-release.apk#MedQ-unsigned.apk \
