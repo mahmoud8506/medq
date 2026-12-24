@@ -1,10 +1,8 @@
 name: MedQ APK
 
 # Runs on the branch that carries medq-0.2.8.patch, applies it, builds the
-# APK and the web bundle, and tries to publish them as a release so they can
-# be fetched without a token. Needs the repository to allow write permission
-# for GITHUB_TOKEN; if it does not, the two upload steps fail and the files
-# are still available as run artifacts.
+# APK and the web bundle, and publishes them as a release so they can be
+# fetched without a token.
 
 on:
   workflow_dispatch:
@@ -27,14 +25,25 @@ jobs:
         with:
           channel: stable
 
-      - name: Apply the 0.2.8 patch
+      - name: Apply the patch
         run: git apply medq-0.2.8.patch
 
-      - name: Version check
-        run: grep '^version' pubspec.yaml
+      - name: Bump version for this build
+        run: |
+          sed -i 's/^version: 0.2.8+10$/version: 0.2.9+11/' pubspec.yaml
+          grep '^version' pubspec.yaml
 
       - name: Packages
         run: flutter pub get
+
+      # sqflite_common_ffi_web needs sqflite_sw.js and sqlite3.wasm beside the
+      # web build. Without them the browser build hangs on "Loading MedQ..."
+      # with a 404 for the worker, so the setup step runs before every web build
+      # and the build fails loudly if the files did not land.
+      - name: sqflite web runtime files
+        run: |
+          dart run sqflite_common_ffi_web:setup
+          ls -l web/sqflite_sw.js web/sqlite3.wasm
 
       - name: Build APK
         run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
@@ -42,24 +51,26 @@ jobs:
       - name: Build web
         run: flutter build web --release --no-wasm-dry-run
 
+      - name: Check the web build carries the sqflite files
+        run: ls -l build/web/sqflite_sw.js build/web/sqlite3.wasm
+
       - name: Zip web
-        run: cd build/web && zip -qr "$GITHUB_WORKSPACE/medq-web-0.2.8.zip" .
+        run: cd build/web && zip -qr "$GITHUB_WORKSPACE/medq-web-0.2.9.zip" .
 
       - name: Upload run artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: medq-0.2.8
+          name: medq-0.2.9
           path: |
             build/app/outputs/flutter-apk/app-release.apk
-            medq-web-0.2.8.zip
+            medq-web-0.2.9.zip
 
-      - name: Try to publish as a release
-        continue-on-error: true
+      - name: Publish as a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create medq-build-2026-12-24k \
-            --title "MedQ 0.2.8 - System A" \
-            --notes "Built from the patched tree; APK unsigned, signed outside CI." \
+          gh release create medq-build-2026-12-24l \
+            --title "MedQ 0.2.9 - PDF import fix" \
+            --notes "PDF import initialized for the web build; web bundle now ships the sqflite runtime files. APK is unsigned here and signed outside CI with the MedQ release key." \
             build/app/outputs/flutter-apk/app-release.apk#MedQ-unsigned.apk \
-            medq-web-0.2.8.zip
+            medq-web-0.2.9.zip
