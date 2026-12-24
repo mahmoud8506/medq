@@ -69,6 +69,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Republishing over the same tag: clear the old release and its tag first.
+          gh release delete medq-build-2026-12-25a --yes --cleanup-tag || true
           gh release create medq-build-2026-12-25a \
             --title "MedQ 0.3.0 - question preview, lessons, option B dialogs" \
             --notes "Student preview beside Save question; lessons with topic, lecturer and reminder; Schedule is the one page for the plan; Exams page redesigned with Questions to Excel; dialogs on the option B frame. APK is unsigned here and signed outside CI with the MedQ release key." \
