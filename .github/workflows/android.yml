@@ -1,28 +1,65 @@
 name: MedQ APK
 
+# Runs on the branch that carries medq-0.2.8.patch, applies it, builds the
+# APK and the web bundle, and tries to publish them as a release so they can
+# be fetched without a token. Needs the repository to allow write permission
+# for GITHUB_TOKEN; if it does not, the two upload steps fail and the files
+# are still available as run artifacts.
+
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Flutter packages
+
+      - name: Apply the 0.2.8 patch
+        run: git apply medq-0.2.8.patch
+
+      - name: Version check
+        run: grep '^version' pubspec.yaml
+
+      - name: Packages
         run: flutter pub get
+
       - name: Build APK
-        run: flutter build apk --release --target-platform android-arm64
-      - name: Upload APK
+        run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
+
+      - name: Build web
+        run: flutter build web --release --no-wasm-dry-run
+
+      - name: Zip web
+        run: cd build/web && zip -qr "$GITHUB_WORKSPACE/medq-web-0.2.8.zip" .
+
+      - name: Upload run artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: medq-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: medq-0.2.8
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            medq-web-0.2.8.zip
+
+      - name: Try to publish as a release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create medq-build-2026-12-24k \
+            --title "MedQ 0.2.8 - System A" \
+            --notes "Built from the patched tree; APK unsigned, signed outside CI." \
+            build/app/outputs/flutter-apk/app-release.apk#MedQ-unsigned.apk \
+            medq-web-0.2.8.zip
