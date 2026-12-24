@@ -976,10 +976,10 @@ index 2d30e9d..765c377 100644
    );
  }
 diff --git a/lib/ui/placeholders.dart b/lib/ui/placeholders.dart
-index e65c9c1..1afcbf9 100644
+index e65c9c1..71ac016 100644
 --- a/lib/ui/placeholders.dart
 +++ b/lib/ui/placeholders.dart
-@@ -14,7 +14,9 @@ import '../db/db.dart';
+@@ -14,12 +14,13 @@ import '../db/db.dart';
  import '../models.dart';
  import '../state.dart';
  import '../theme.dart';
@@ -989,7 +989,12 @@ index e65c9c1..1afcbf9 100644
  import 'groups.dart';
  import 'material_viewer.dart';
  import 'save_file.dart';
-@@ -51,141 +53,251 @@ class _ExamsPageState extends State<ExamsPage> {
+ import 'widgets.dart';
+-import 'system.dart';
+ 
+ class ExamsPage extends StatefulWidget {
+   const ExamsPage({super.key});
+@@ -51,141 +52,250 @@ class _ExamsPageState extends State<ExamsPage> {
      }
    }
  
@@ -1089,7 +1094,6 @@ index e65c9c1..1afcbf9 100644
 +            runSpacing: 8,
 +            crossAxisAlignment: WrapCrossAlignment.center,
 +            children: [
-+              const TermChip(),
 +              OutlinedButton.icon(
 +                onPressed: _questionsToExcel,
 +                icon: const Icon(Icons.grid_on_outlined, size: 16),
@@ -1357,7 +1361,7 @@ index e65c9c1..1afcbf9 100644
  }
  
  class MaterialsPage extends StatefulWidget {
-@@ -608,10 +720,10 @@ class MorePage extends StatelessWidget {
+@@ -608,10 +718,10 @@ class MorePage extends StatelessWidget {
          4
        ),
        (
@@ -3886,7 +3890,7 @@ index 0000000..c65d44b
 +  }
 +}
 diff --git a/lib/ui/term_page.dart b/lib/ui/term_page.dart
-index 161a4b2..9de6719 100644
+index 161a4b2..c9bbc73 100644
 --- a/lib/ui/term_page.dart
 +++ b/lib/ui/term_page.dart
 @@ -16,6 +16,8 @@ import '../theme.dart';
@@ -4200,7 +4204,7 @@ index 161a4b2..9de6719 100644
    Future<void> _editTerm() async {
      final termId = AppState.I.currentTermId;
      if (termId == null) return;
-@@ -1172,6 +1055,67 @@ class _TermPageState extends State<TermPage> {
+@@ -1172,6 +1055,58 @@ class _TermPageState extends State<TermPage> {
                    'Semester settings', Icons.settings_outlined, _editTerm),
              ],
            ),
@@ -4211,7 +4215,6 @@ index 161a4b2..9de6719 100644
 +              runSpacing: 8,
 +              crossAxisAlignment: WrapCrossAlignment.center,
 +              children: [
-+                const TermChip(),
 +                SizedBox(
 +                  width: compact ? c.maxWidth : 260,
 +                  child: DropdownButtonFormField<int>(
@@ -4235,18 +4238,10 @@ index 161a4b2..9de6719 100644
 +                  ),
 +                ),
 +                if (compact) ...[
-+                  IconButton.outlined(
-+                      tooltip: 'New plan',
-+                      onPressed: _newPlan,
-+                      icon: const Icon(Icons.add, size: 18)),
-+                  IconButton.outlined(
-+                      tooltip: 'Rename plan',
-+                      onPressed: _renamePlan,
-+                      icon: const Icon(Icons.edit_outlined, size: 18)),
-+                  IconButton.outlined(
-+                      tooltip: 'Delete plan',
-+                      onPressed: plans.length > 1 ? _deletePlan : null,
-+                      icon: const Icon(Icons.delete_outline, size: 18)),
++                  ActionTile(Icons.add, tooltip: 'New plan', onTap: _newPlan),
++                  ActionTile(Icons.edit_outlined, tooltip: 'Rename plan', onTap: _renamePlan),
++                  ActionTile(Icons.delete_outline,
++                      tooltip: 'Delete plan', onTap: plans.length > 1 ? _deletePlan : null),
 +                ] else ...[
 +                  OutlinedButton.icon(
 +                      onPressed: _newPlan,
