@@ -1,3 +1,108 @@
+diff --git a/android-0.3.0.yml b/android-0.3.0.yml
+new file mode 100644
+index 0000000..7a3562a
+--- /dev/null
++++ b/android-0.3.0.yml
+@@ -0,0 +1,78 @@
++name: MedQ APK
++
++# Runs on the branch that carries medq-0.2.8.patch and medq-0.3.0.patch,
++# applies both, builds the APK and the web bundle, and publishes them as a
++# release so they can be fetched without a token.
++
++on:
++  workflow_dispatch:
++
++permissions:
++  contents: write
++
++jobs:
++  build:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++
++      - uses: actions/setup-java@v4
++        with:
++          distribution: temurin
++          java-version: '17'
++
++      - uses: subosito/flutter-action@v2
++        with:
++          channel: stable
++
++      - name: Apply the patches
++        run: git apply medq-0.2.8.patch medq-0.3.0.patch
++
++      - name: Bump version for this build
++        run: |
++          sed -i 's/^version: 0.2.8+10$/version: 0.3.0+12/' pubspec.yaml
++          grep '^version' pubspec.yaml
++
++      - name: Packages
++        run: flutter pub get
++
++      # sqflite_common_ffi_web needs sqflite_sw.js and sqlite3.wasm beside the
++      # web build. Without them the browser build hangs on "Loading MedQ..."
++      # with a 404 for the worker, so the setup step runs before every web build
++      # and the build fails loudly if the files did not land.
++      - name: sqflite web runtime files
++        run: |
++          dart run sqflite_common_ffi_web:setup
++          ls -l web/sqflite_sw.js web/sqlite3.wasm
++
++      - name: Build APK
++        run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
++
++      - name: Build web
++        run: flutter build web --release --no-wasm-dry-run
++
++      - name: Check the web build carries the sqflite files
++        run: ls -l build/web/sqflite_sw.js build/web/sqlite3.wasm
++
++      - name: Zip web
++        run: cd build/web && zip -qr "$GITHUB_WORKSPACE/medq-web-0.3.0.zip" .
++
++      - name: Upload run artifacts
++        uses: actions/upload-artifact@v4
++        with:
++          name: medq-0.3.0
++          path: |
++            build/app/outputs/flutter-apk/app-release.apk
++            medq-web-0.3.0.zip
++
++      - name: Publish as a release
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: |
++          # Republishing over the same tag: clear the old release and its tag first.
++          gh release delete medq-build-2026-12-25a --yes --cleanup-tag || true
++          gh release create medq-build-2026-12-25a \
++            --title "MedQ 0.3.0 - question preview, lessons, option B dialogs" \
++            --notes "Student preview beside Save question; lessons with topic, lecturer and reminder; Schedule is the one page for the plan; Exams page redesigned with Questions to Excel; dialogs on the option B frame. APK is unsigned here and signed outside CI with the MedQ release key." \
++            build/app/outputs/flutter-apk/app-release.apk#MedQ-unsigned.apk \
++            medq-web-0.3.0.zip
+diff --git a/lib/backup.dart b/lib/backup.dart
+index c49a667..85de449 100644
+--- a/lib/backup.dart
++++ b/lib/backup.dart
+@@ -9,6 +9,7 @@ import 'db/db.dart';
+ import 'state.dart';
+ import 'theme.dart';
+ import 'ui/save_file.dart';
++import 'ui/medq_dialog.dart';
+ 
+ /// Tables in the order they must be written back, so foreign keys resolve.
+ const _tables = [
+@@ -189,7 +190,7 @@ Future<void> restoreFlow(BuildContext context) async {
+   if (picked == null || !context.mounted) return;
+   final ok = await showDialog<bool>(
+     context: context,
+-    builder: (ctx) => AlertDialog(
++    builder: (ctx) => MedqAlertDialog(
+       title: const Text('Replace everything with this backup?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+       content: const Text(
+         'The modules, questions, exams, accounts and results on this device will be replaced by what is inside the backup file. This cannot be undone.',
 diff --git a/lib/db/dao.dart b/lib/db/dao.dart
 index 69539c4..3a03ab1 100644
 --- a/lib/db/dao.dart
@@ -71,9 +176,18 @@ index e100ec8..b93810c 100644
  }
  
 diff --git a/lib/state.dart b/lib/state.dart
-index bfd4803..32f1d32 100644
+index bfd4803..628b770 100644
 --- a/lib/state.dart
 +++ b/lib/state.dart
+@@ -25,7 +25,7 @@ class AppState extends ChangeNotifier {
+     'Settings',
+     'Users & roles',
+     'Groups',
+-    'Study plan',
++    'Teaching schedule',
+     'More',
+     'Schedule',
+     'Semesters',
 @@ -178,6 +178,19 @@ class AppState extends ChangeNotifier {
      notifyListeners();
    }
@@ -94,8 +208,59 @@ index bfd4803..32f1d32 100644
    /// Practice limited to one topic, started from the topic page.
    void practiceTopic(int topicId, String topicName) {
      practiceTopicId = topicId;
+diff --git a/lib/ui/auto_backup_card.dart b/lib/ui/auto_backup_card.dart
+index 1423981..77b98ef 100644
+--- a/lib/ui/auto_backup_card.dart
++++ b/lib/ui/auto_backup_card.dart
+@@ -6,6 +6,7 @@ import '../backup.dart';
+ import '../db/dao.dart';
+ import '../state.dart';
+ import '../theme.dart';
++import 'medq_dialog.dart';
+ 
+ /// The copies MedQ keeps on its own, and a one-tap restore from any of them.
+ class AutoBackupCard extends StatefulWidget {
+@@ -84,7 +85,7 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
+     if (!mounted) return;
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Replace everything with this file?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: const Text(
+           'Importing a file replaces every module, question, exam and setting on this device with what the file holds. '
+@@ -138,7 +139,7 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
+   Future<void> _restore(BackupCopy copy) async {
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Restore this copy?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: Text(
+           'Everything on this device goes back to how it was on ${_when(copy.at)}. '
+diff --git a/lib/ui/course_spec.dart b/lib/ui/course_spec.dart
+index 9dc9bab..a08122e 100644
+--- a/lib/ui/course_spec.dart
++++ b/lib/ui/course_spec.dart
+@@ -5,6 +5,7 @@ import '../models.dart';
+ import '../state.dart';
+ import '../theme.dart';
+ import 'widgets.dart';
++import 'medq_dialog.dart';
+ 
+ /// One row of a module's assessment plan: what it is called and what it is
+ /// worth. Stored inside the specification as one line per row, "Final | 60".
+@@ -281,7 +282,7 @@ class _CourseSpecSheetState extends State<CourseSpecSheet> {
+   Widget build(BuildContext context) {
+     final marks = parseSpecMarks(assessment.text);
+     final total = marks.fold<double>(0, (a, b) => a + b.marks);
+-    return AlertDialog(
++    return MedqAlertDialog(
+       title: Text('${widget.module.code} · ${widget.module.name}',
+           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+       content: SizedBox(
 diff --git a/lib/ui/exam_builder.dart b/lib/ui/exam_builder.dart
-index 5339d37..511b68b 100644
+index 5339d37..7306644 100644
 --- a/lib/ui/exam_builder.dart
 +++ b/lib/ui/exam_builder.dart
 @@ -6,6 +6,7 @@ import '../state.dart';
@@ -129,8 +294,26 @@ index 5339d37..511b68b 100644
        ),
      );
      if (name == null || name.trim().isEmpty) return;
+@@ -171,7 +174,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
+     }
+     final saved = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Blueprint from the course specification'),
+         content: SizedBox(
+           width: 520,
+@@ -285,7 +288,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
+     if (id == null) return;
+     final yes = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Delete this exam?'),
+         content: const Text('The exam and its forms are deleted. The questions themselves stay in the bank.'),
+         actions: [
 diff --git a/lib/ui/exam_paper.dart b/lib/ui/exam_paper.dart
-index e00edb9..a8d9f55 100644
+index e00edb9..263103f 100644
 --- a/lib/ui/exam_paper.dart
 +++ b/lib/ui/exam_paper.dart
 @@ -15,6 +15,7 @@ import '../xlsx.dart';
@@ -193,8 +376,38 @@ index e00edb9..a8d9f55 100644
        ),
      );
      if (ok != true) return;
+@@ -381,7 +385,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
+     setState(() => message = 'Form script saved to $where');
+     await showDialog<void>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Make the Google Form', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: const SingleChildScrollView(
+           child: Text(
+diff --git a/lib/ui/generate_from_blueprint.dart b/lib/ui/generate_from_blueprint.dart
+index dc40a5b..4bb8132 100644
+--- a/lib/ui/generate_from_blueprint.dart
++++ b/lib/ui/generate_from_blueprint.dart
+@@ -4,6 +4,7 @@ import '../db/dao.dart';
+ import '../models.dart';
+ import '../state.dart';
+ import '../theme.dart';
++import 'medq_dialog.dart';
+ 
+ const _bloomOrder = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
+ 
+@@ -85,7 +86,7 @@ Future<bool> generateExamFromBlueprint(BuildContext context, {int? examId}) asyn
+   if (!context.mounted) return false;
+   final go = await showDialog<bool>(
+     context: context,
+-    builder: (ctx) => AlertDialog(
++    builder: (ctx) => MedqAlertDialog(
+       title: const Text('Generate from the blueprint', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+       content: SizedBox(
+         width: 560,
 diff --git a/lib/ui/groups.dart b/lib/ui/groups.dart
-index c537547..413486e 100644
+index c537547..7d8e433 100644
 --- a/lib/ui/groups.dart
 +++ b/lib/ui/groups.dart
 @@ -5,6 +5,7 @@ import '../db/dao.dart';
@@ -244,6 +457,24 @@ index c537547..413486e 100644
        ),
      );
      if (ok == true) _load();
+@@ -75,7 +71,7 @@ class _GroupsPageState extends State<GroupsPage> {
+     await showDialog<void>(
+       context: context,
+       builder: (ctx) => StatefulBuilder(
+-        builder: (ctx, setLocal) => AlertDialog(
++        builder: (ctx, setLocal) => MedqAlertDialog(
+           title: Text(group['name'] as String,
+               style:
+                   const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+@@ -238,7 +234,7 @@ Future<bool> showAssignDialog(BuildContext context, ExamRow exam) async {
+   final saved = await showDialog<bool>(
+     context: context,
+     builder: (ctx) => StatefulBuilder(
+-      builder: (ctx, setLocal) => AlertDialog(
++      builder: (ctx, setLocal) => MedqAlertDialog(
+         title: Text('Send "${exam.title}"',
+             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: SizedBox(
 @@ -373,8 +369,7 @@ class _AssignmentsCardState extends State<AssignmentsCard> {
    Widget build(BuildContext context) {
      return AppCard(
@@ -256,34 +487,48 @@ index c537547..413486e 100644
                icon: Icons.send_outlined,
 diff --git a/lib/ui/lesson_form.dart b/lib/ui/lesson_form.dart
 new file mode 100644
-index 0000000..c417ab1
+index 0000000..9c4c8d6
 --- /dev/null
 +++ b/lib/ui/lesson_form.dart
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,199 @@
 +import 'package:flutter/material.dart';
 +
-+import '../db/dao.dart';
 +import '../models.dart';
 +import '../theme.dart';
 +import 'medq_dialog.dart';
 +
-+/// Attaches a lesson to a session that already sits on the schedule: the
-+/// topic it teaches, picked from the app's modules and topics, and how long
-+/// before it the reminder shows.
++/// Attaches a lesson to a session that already sits on the schedule: the topic
++/// it teaches (picked from the topics that already exist in the app), who
++/// teaches it, and how long before the session the reminder shows.
 +class LessonDialog extends StatefulWidget {
 +  final StudySession session;
 +  final List<Module> modules;
++  final List<Topic> topics;
++  final Map<int, String> moduleCodes;
 +
-+  const LessonDialog({super.key, required this.session, required this.modules});
++  const LessonDialog({
++    super.key,
++    required this.session,
++    this.modules = const [],
++    this.topics = const [],
++    this.moduleCodes = const {},
++  });
 +
 +  static Future<StudySession?> show(
 +    BuildContext context, {
 +    required StudySession session,
-+    required List<Module> modules,
++    List<Module> modules = const [],
++    List<Topic> topics = const [],
++    Map<int, String> moduleCodes = const {},
 +  }) {
 +    return showDialog<StudySession>(
 +      context: context,
-+      builder: (_) => LessonDialog(session: session, modules: modules),
++      builder: (_) => LessonDialog(
++        session: session,
++        modules: modules,
++        topics: topics,
++        moduleCodes: moduleCodes,
++      ),
 +    );
 +  }
 +
@@ -295,21 +540,16 @@ index 0000000..c417ab1
 +  static const _reminders = [0, 5, 10, 15, 30];
 +  static const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 +
-+  int? moduleId;
 +  int? topicId;
 +  late int remindMinutes = widget.session.remindMinutes == 0 && widget.session.topicId == null
 +      ? 15
 +      : widget.session.remindMinutes;
-+  List<Topic> topics = [];
-+  bool loadingTopics = false;
 +  late final _lecturer = TextEditingController(text: widget.session.lecturer ?? '');
 +
 +  @override
 +  void initState() {
 +    super.initState();
-+    moduleId = widget.session.moduleId;
 +    topicId = widget.session.topicId;
-+    _loadTopics();
 +  }
 +
 +  @override
@@ -318,23 +558,13 @@ index 0000000..c417ab1
 +    super.dispose();
 +  }
 +
-+  Future<void> _loadTopics() async {
-+    final id = moduleId;
-+    if (id == null) {
-+      if (mounted) setState(() => topics = []);
-+      return;
-+    }
-+    setState(() => loadingTopics = true);
-+    final list = await Dao.topics(id);
-+    if (!mounted) return;
-+    setState(() {
-+      topics = list;
-+      loadingTopics = false;
-+    });
++  String _topicLabel(Topic t) {
++    final code = widget.moduleCodes[t.moduleId] ?? '';
++    return code.isEmpty ? t.name : '$code · ${t.name}';
 +  }
 +
 +  void _save() {
-+    final chosen = topics.where((t) => t.id == topicId).firstOrNull;
++    final chosen = widget.topics.where((t) => t.id == topicId).firstOrNull;
 +    final s = widget.session;
 +    Navigator.pop(
 +      context,
@@ -344,10 +574,10 @@ index 0000000..c417ab1
 +        weekday: s.weekday,
 +        start: s.start,
 +        end: s.end,
-+        topic: chosen?.name ?? s.topic,
++        topic: chosen?.name ?? (topicId == null ? '' : s.topic),
 +        place: s.place,
 +        university: s.university,
-+        moduleId: moduleId,
++        moduleId: chosen?.moduleId ?? (topicId == null ? null : s.moduleId),
 +        done: s.done,
 +        date: s.date,
 +        remindMinutes: remindMinutes,
@@ -367,10 +597,14 @@ index 0000000..c417ab1
 +  @override
 +  Widget build(BuildContext context) {
 +    final s = widget.session;
++    final when = [
++      '${_dayNames[s.weekday - 1]} · ${s.start} - ${s.end}',
++      if ((s.place ?? '').isNotEmpty) s.place!,
++      if ((s.university ?? '').isNotEmpty) s.university!,
++    ].join(' · ');
 +    return MedqDialog(
-+      title: 'Attach the lesson',
-+      subtitle: '${_dayNames[s.weekday - 1]} · ${s.start} - ${s.end}'
-+          '${(s.place ?? '').isEmpty ? '' : ' · ${s.place}'}',
++      title: 'The lesson',
++      subtitle: 'The session keeps its day, time and place from the Schedule page. Here you pick the topic it teaches and who teaches it.',
 +      saveLabel: 'Save lesson',
 +      onCancel: () => Navigator.pop(context),
 +      onSave: _save,
@@ -378,96 +612,49 @@ index 0000000..c417ab1
 +        mainAxisSize: MainAxisSize.min,
 +        crossAxisAlignment: CrossAxisAlignment.start,
 +        children: [
-+          // The session as it stands on the schedule: read only here, because
-+          // its day, time, place and university come from the Schedule page.
 +          Container(
 +            width: double.infinity,
 +            padding: const EdgeInsets.all(11),
 +            decoration: BoxDecoration(
-+              color: const Color(0xFFF7F8FC),
++              color: T.canvas,
 +              borderRadius: BorderRadius.circular(10),
 +              border: Border.all(color: T.border),
 +            ),
-+            child: Column(
-+              crossAxisAlignment: CrossAxisAlignment.start,
++            child: Row(
 +              children: [
-+                Row(
-+                  children: [
-+                    Icon(Icons.event_note_outlined, size: 14, color: T.muted),
-+                    const SizedBox(width: 6),
-+                    Expanded(
-+                      child: Text(
-+                        '${_dayNames[s.weekday - 1]} · ${s.start} - ${s.end}',
-+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink),
-+                      ),
-+                    ),
-+                  ],
-+                ),
-+                if ([
-+                  if ((s.place ?? '').isNotEmpty) s.place!,
-+                  if ((s.university ?? '').isNotEmpty) s.university!,
-+                ].isNotEmpty)
-+                  Padding(
-+                    padding: const EdgeInsets.only(top: 4, left: 20),
-+                    child: Text(
-+                      [
-+                        if ((s.place ?? '').isNotEmpty) s.place!,
-+                        if ((s.university ?? '').isNotEmpty) s.university!,
-+                      ].join(' · '),
-+                      style: TextStyle(fontSize: 11.5, color: T.muted),
-+                    ),
-+                  ),
-+                Padding(
-+                  padding: const EdgeInsets.only(top: 4, left: 20),
-+                  child: Text('From the schedule; change it there.',
-+                      style: TextStyle(fontSize: 10.5, color: T.faint)),
++                Icon(Icons.event_note_outlined, size: 14, color: T.muted),
++                const SizedBox(width: 6),
++                Expanded(
++                  child: Text(when,
++                      maxLines: 2,
++                      style: TextStyle(fontSize: 12, color: T.muted, height: 1.35)),
 +                ),
 +              ],
 +            ),
 +          ),
 +          const SizedBox(height: 14),
-+          _label('Module'),
-+          DropdownButtonFormField<int>(
-+            initialValue: moduleId,
-+            isExpanded: true,
-+            decoration: const InputDecoration(hintText: 'No module'),
-+            items: [
-+              const DropdownMenuItem<int>(value: null, child: Text('No module', style: TextStyle(fontSize: 13))),
-+              for (final m in widget.modules)
-+                DropdownMenuItem(
-+                    value: m.id,
-+                    child: Text('${m.code} - ${m.name}',
-+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
-+            ],
-+            onChanged: (v) async {
-+              setState(() {
-+                moduleId = v;
-+                topicId = null;
-+                topics = [];
-+              });
-+              await _loadTopics();
-+            },
-+          ),
-+          const SizedBox(height: 12),
 +          _label('Topic this session teaches'),
 +          DropdownButtonFormField<int>(
 +            initialValue: topicId,
 +            isExpanded: true,
-+            decoration: InputDecoration(hintText: loadingTopics ? 'Loading topics...' : 'Choose a topic'),
++            decoration: const InputDecoration(hintText: 'Choose a topic'),
 +            items: [
-+              const DropdownMenuItem<int>(value: null, child: Text('No topic yet', style: TextStyle(fontSize: 13))),
-+              for (final t in topics)
++              const DropdownMenuItem<int>(
++                  value: null, child: Text('No topic', style: TextStyle(fontSize: 13))),
++              for (final t in widget.topics)
 +                DropdownMenuItem(
 +                    value: t.id,
-+                    child: Text(t.name,
-+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
++                    child: Text(_topicLabel(t),
++                        maxLines: 1,
++                        overflow: TextOverflow.ellipsis,
++                        style: const TextStyle(fontSize: 13))),
 +            ],
 +            onChanged: (v) => setState(() => topicId = v),
 +          ),
-+          if (moduleId == null)
++          if (widget.topics.isEmpty)
 +            Padding(
 +              padding: const EdgeInsets.only(top: 6),
-+              child: Text('Choose the module first; its topics are what the lesson can teach.',
++              child: Text('No topics yet. Add them to a module, or on the Schedule page when you add the session.',
 +                  style: TextStyle(fontSize: 11.5, color: T.faint, height: 1.4)),
 +            ),
 +          const SizedBox(height: 12),
@@ -488,12 +675,12 @@ index 0000000..c417ab1
 +                  selected: remindMinutes == r,
 +                  onSelected: (_) => setState(() => remindMinutes = r),
 +                  selectedColor: T.indigoSoft,
-+                  backgroundColor: const Color(0xFFF7F8FC),
++                  backgroundColor: T.canvas,
 +                  labelStyle: TextStyle(
 +                      fontSize: 11.5,
 +                      color: remindMinutes == r ? T.indigo : T.inkSoft,
 +                      fontWeight: FontWeight.w600),
-+                  side: BorderSide(color: remindMinutes == r ? const Color(0xFFC7CBF8) : T.border),
++                  side: BorderSide(color: remindMinutes == r ? T.indigo : T.border),
 +                  showCheckmark: false,
 +                ),
 +            ],
@@ -505,27 +692,23 @@ index 0000000..c417ab1
 +}
 diff --git a/lib/ui/lesson_page.dart b/lib/ui/lesson_page.dart
 new file mode 100644
-index 0000000..52c5069
+index 0000000..607adc1
 --- /dev/null
 +++ b/lib/ui/lesson_page.dart
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,408 @@
 +import 'package:flutter/material.dart';
 +
 +import '../db/dao.dart';
 +import '../models.dart';
 +import '../state.dart';
 +import '../theme.dart';
-+import 'lesson_form.dart';
 +import 'material_actions.dart';
 +import 'question_preview.dart';
-+import 'system.dart';
-+import 'medq_dialog.dart';
-+import 'session_form.dart';
 +import 'widgets.dart';
 +
-+/// The lesson screen: a session's topic with that topic's material and files
-+/// above it and its questions below, each opening, read only. The editing
-+/// actions stay on the topic page itself.
++/// The lesson itself: the session as it sits on the week, the topic it teaches,
++/// that topic's material and its questions. Read only; the editing happens on
++/// the Teaching schedule page and on the topic page.
 +class LessonPage extends StatefulWidget {
 +  final StudySession session;
 +  const LessonPage({super.key, required this.session});
@@ -536,12 +719,14 @@ index 0000000..52c5069
 +
 +class _LessonPageState extends State<LessonPage> {
 +  static const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
++  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 +
 +  bool loading = true;
 +  Topic? topic;
 +  Module? module;
 +  List<MaterialItem> materials = [];
 +  List<Question> questions = [];
++  String groupName = '';
 +
 +  @override
 +  void initState() {
@@ -551,9 +736,16 @@ index 0000000..52c5069
 +
 +  Future<void> _load() async {
 +    final s = widget.session;
++    final groups = await Dao.classGroups();
++    final group = groups.where((g) => g.id == s.groupId).firstOrNull;
 +    final topicId = s.topicId;
 +    if (topicId == null) {
-+      if (mounted) setState(() => loading = false);
++      if (mounted) {
++        setState(() {
++          groupName = group?.name ?? '';
++          loading = false;
++        });
++      }
 +      return;
 +    }
 +    final t = await Dao.topic(topicId);
@@ -569,6 +761,7 @@ index 0000000..52c5069
 +      module = m;
 +      questions = qs;
 +      materials = mats;
++      groupName = group?.name ?? '';
 +      loading = false;
 +    });
 +  }
@@ -579,192 +772,365 @@ index 0000000..52c5069
 +    await QuestionPreviewDialog.show(context, full);
 +  }
 +
-+  @override
-+  Widget build(BuildContext context) {
++  String _reminderLabel(int minutes) {
++    if (minutes <= 0) return 'No reminder';
++    if (minutes % 60 == 0) {
++      final h = minutes ~/ 60;
++      return h == 1 ? '1 hour before' : '$h hours before';
++    }
++    return '$minutes minutes before';
++  }
++
++  String _marks(double marks) =>
++      '${marks == marks.roundToDouble() ? marks.toInt() : marks} mark${marks == 1 ? '' : 's'}';
++
++  Widget _backLink() {
++    return Padding(
++      padding: const EdgeInsets.only(bottom: 10),
++      child: InkWell(
++        onTap: () => AppState.I.closeLesson(),
++        borderRadius: BorderRadius.circular(8),
++        child: Padding(
++          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
++          child: Row(
++            mainAxisSize: MainAxisSize.min,
++            children: [
++              Icon(Icons.chevron_left_rounded, size: 20, color: T.indigo),
++              const SizedBox(width: 2),
++              Text('Back to the week',
++                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: T.indigo)),
++            ],
++          ),
++        ),
++      ),
++    );
++  }
++
++  Widget _sessionCard() {
 +    final s = widget.session;
-+    final when = '${_dayNames[s.weekday - 1]} · ${s.start} - ${s.end}';
++    final d = DateTime.tryParse(s.date ?? '');
++    final day = d == null
++        ? _dayNames[s.weekday - 1]
++        : '${_dayNames[s.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 +    final where = [
-+      if ((s.place ?? '').isNotEmpty) s.place!,
-+      if ((s.university ?? '').isNotEmpty) s.university!,
++      if ((s.place ?? '').trim().isNotEmpty) s.place!.trim(),
++      if ((s.university ?? '').trim().isNotEmpty) s.university!.trim(),
 +    ].join(' · ');
-+    return Column(
-+      children: [
-+        Expanded(
-+          child: SingleChildScrollView(
-+            padding: const EdgeInsets.all(16),
-+            child: Column(
-+              crossAxisAlignment: CrossAxisAlignment.stretch,
-+              children: [
-+                PageHeader(
-+                  title: topic?.name ?? s.topic,
-+                  subtitle: [
-+                    when,
-+                    if (where.isNotEmpty) where,
-+                    if ((s.lecturer ?? '').trim().isNotEmpty) s.lecturer!.trim(),
-+                  ].join(' · '),
-+                  actions: [
-+                    ActionTile(Icons.arrow_back, tooltip: 'Back', onTap: () => AppState.I.closeLesson()),
-+                  ],
-+                ),
-+                if (loading)
-+                  const Padding(
-+                    padding: EdgeInsets.symmetric(vertical: 40),
-+                    child: Center(child: CircularProgressIndicator()),
-+                  )
-+                else if (topic == null)
-+                  AppCard(
-+                    child: Column(
-+                      crossAxisAlignment: CrossAxisAlignment.start,
-+                      children: [
-+                        Text('No lesson attached yet',
-+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: T.ink)),
-+                        const SizedBox(height: 4),
-+                        Text(
-+                            'Attach the topic from the Teaching schedule page, and the lesson shows that topic\'s material and questions here.',
-+                            style: TextStyle(fontSize: 12, color: T.muted, height: 1.5)),
-+                      ],
-+                    ),
-+                  )
-+                else ...[
-+                  if (module != null) ...[
-+                    Row(
-+                      children: [
-+                        Pill(module!.code, small: true),
-+                        const SizedBox(width: 8),
-+                        Expanded(
-+                          child: Text(module!.name,
-+                              style: TextStyle(fontSize: 12, color: T.muted),
-+                              maxLines: 1,
-+                              overflow: TextOverflow.ellipsis),
-+                        ),
-+                      ],
-+                    ),
-+                    const SizedBox(height: 6),
-+                    Row(
-+                      children: [
-+                        Icon(Icons.topic_outlined, size: 14, color: T.indigo),
-+                        const SizedBox(width: 6),
-+                        Expanded(
-+                          child: Text(topic!.name,
-+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink),
-+                              maxLines: 1,
-+                              overflow: TextOverflow.ellipsis),
-+                        ),
-+                      ],
-+                    ),
-+                    const SizedBox(height: 14),
-+                  ],
-+                  AppCard(
-+                    title: 'Material and files',
-+                    subtitle: materials.isEmpty
-+                        ? 'Nothing added to this topic yet'
-+                        : '${materials.length} item${materials.length == 1 ? '' : 's'} on the topic page',
-+                    child: materials.isEmpty
-+                        ? Text('Material for this topic is added on the topic page.',
-+                            style: TextStyle(fontSize: 12, color: T.faint))
-+                        : Column(
-+                            children: [
-+                              for (final mat in materials)
-+                                InkWell(
-+                                  onTap: () => openMaterialItem(context, mat),
-+                                  child: Padding(
-+                                    padding: const EdgeInsets.symmetric(vertical: 10),
-+                                    child: Row(
-+                                      children: [
-+                                        Icon(materialIsLink(mat) ? Icons.link : Icons.insert_drive_file_outlined,
-+                                            size: 16, color: T.indigo),
-+                                        const SizedBox(width: 10),
-+                                        Expanded(
-+                                          child: Text(mat.filename ?? mat.title,
-+                                              maxLines: 1,
-+                                              overflow: TextOverflow.ellipsis,
-+                                              style: TextStyle(fontSize: 12.5, color: T.ink)),
-+                                        ),
-+                                        Text(materialSizeLabel(mat),
-+                                            style: TextStyle(fontSize: 11, color: T.muted)),
-+                                      ],
-+                                    ),
-+                                  ),
-+                                ),
-+                            ],
-+                          ),
++    final lecturer = (s.lecturer ?? '').trim();
++    return AppCard(
++      padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Row(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: [
++              Expanded(
++                child: Text(day,
++                    style: TextStyle(
++                        fontFamily: 'Georgia',
++                        fontSize: 17,
++                        fontWeight: FontWeight.w700,
++                        color: T.ink)),
++              ),
++              if (s.remindMinutes > 0)
++                Container(
++                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
++                  decoration: BoxDecoration(
++                      color: T.amberSoft, borderRadius: BorderRadius.circular(20)),
++                  child: Row(
++                    mainAxisSize: MainAxisSize.min,
++                    children: [
++                      Icon(Icons.notifications_none_rounded, size: 13, color: T.amber),
++                      const SizedBox(width: 4),
++                      Text(_reminderLabel(s.remindMinutes),
++                          style: TextStyle(
++                              fontSize: 11, fontWeight: FontWeight.w600, color: T.amber)),
++                    ],
 +                  ),
-+                  const SizedBox(height: 14),
-+                  AppCard(
-+                    title: 'Questions',
-+                    subtitle: questions.isEmpty
-+                        ? 'No questions on this topic yet'
-+                        : '${questions.length} question${questions.length == 1 ? '' : 's'}, read only here',
-+                    child: questions.isEmpty
-+                        ? Text('Questions are written on the topic page and in the bank.',
-+                            style: TextStyle(fontSize: 12, color: T.faint))
-+                        : Column(
-+                            children: [
-+                              for (final q in questions)
-+                                InkWell(
-+                                  onTap: () => _openQuestion(q),
-+                                  child: Container(
-+                                    padding: const EdgeInsets.symmetric(vertical: 11),
-+                                    decoration: BoxDecoration(
-+                                        border: Border(bottom: BorderSide(color: T.borderSoft))),
-+                                    child: Row(
-+                                      crossAxisAlignment: CrossAxisAlignment.start,
-+                                      children: [
-+                                        Pill.type(q.type),
-+                                        const SizedBox(width: 10),
-+                                        Expanded(
-+                                          child: Text(questionSnippet(q),
-+                                              maxLines: 2,
-+                                              overflow: TextOverflow.ellipsis,
-+                                              style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.4)),
-+                                        ),
-+                                        const SizedBox(width: 8),
-+                                        Text(
-+                                          '${q.marks == q.marks.roundToDouble() ? q.marks.toInt() : q.marks}',
-+                                          style: TextStyle(fontSize: 11, color: T.muted),
-+                                        ),
-+                                      ],
-+                                    ),
-+                                  ),
-+                                ),
-+                            ],
++                ),
++            ],
++          ),
++          const SizedBox(height: 6),
++          Text('${s.start} - ${s.end}',
++              style: TextStyle(
++                  fontFamily: 'Georgia',
++                  fontSize: 22,
++                  fontWeight: FontWeight.w700,
++                  color: T.indigo,
++                  letterSpacing: -0.2)),
++          if (where.isNotEmpty)
++            Padding(
++              padding: const EdgeInsets.only(top: 6),
++              child: Row(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Padding(
++                    padding: const EdgeInsets.only(top: 1),
++                    child: Icon(Icons.place_outlined, size: 13, color: T.muted),
++                  ),
++                  const SizedBox(width: 5),
++                  Expanded(
++                    child: Text(where,
++                        style: TextStyle(fontSize: 12, color: T.muted, height: 1.35)),
++                  ),
++                ],
++              ),
++            ),
++          if (lecturer.isNotEmpty)
++            Padding(
++              padding: const EdgeInsets.only(top: 4),
++              child: Row(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Padding(
++                    padding: const EdgeInsets.only(top: 1),
++                    child: Icon(Icons.person_outline_rounded, size: 13, color: T.muted),
++                  ),
++                  const SizedBox(width: 5),
++                  Expanded(
++                    child: Text(lecturer,
++                        style: TextStyle(fontSize: 12, color: T.muted, height: 1.35)),
++                  ),
++                ],
++              ),
++            ),
++          if (groupName.isNotEmpty)
++            Padding(
++              padding: const EdgeInsets.only(top: 4),
++              child: Row(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Padding(
++                    padding: const EdgeInsets.only(top: 1),
++                    child: Icon(Icons.groups_outlined, size: 13, color: T.muted),
++                  ),
++                  const SizedBox(width: 5),
++                  Expanded(
++                    child: Text(groupName,
++                        style: TextStyle(fontSize: 12, color: T.muted, height: 1.35)),
++                  ),
++                ],
++              ),
++            ),
++        ],
++      ),
++    );
++  }
++
++  Widget _topicBlock() {
++    final course = module == null
++        ? ''
++        : [module!.code, module!.name].where((e) => e.isNotEmpty).join(' · ');
++    return Padding(
++      padding: const EdgeInsets.only(top: 16, bottom: 10),
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Text('TOPIC',
++              style: TextStyle(
++                  fontSize: 9.5, fontWeight: FontWeight.w700, color: T.muted, letterSpacing: 1.2)),
++          const SizedBox(height: 3),
++          Text(topic?.name ?? 'No topic yet',
++              style: TextStyle(
++                  fontFamily: 'Georgia',
++                  fontSize: 20,
++                  fontWeight: FontWeight.w700,
++                  color: T.ink,
++                  height: 1.2)),
++          if (course.isNotEmpty)
++            Padding(
++              padding: const EdgeInsets.only(top: 3),
++              child: Text(course, style: TextStyle(fontSize: 13, color: T.muted)),
++            ),
++        ],
++      ),
++    );
++  }
++
++  Widget _materialCard() {
++    final links = materials.where(materialIsLink).length;
++    final files = materials.length - links;
++    final counts = [
++      '$files file${files == 1 ? '' : 's'}',
++      '$links link${links == 1 ? '' : 's'}',
++    ].join(' · ');
++    return AppCard(
++      title: 'Material',
++      trailing: Text(counts, style: TextStyle(fontSize: 11.5, color: T.muted)),
++      child: materials.isEmpty
++          ? Text('No files or links in this topic yet. Add the lecture slides, a PDF or a reference link.',
++              style: TextStyle(fontSize: 12, color: T.faint, height: 1.5))
++          : Column(
++              children: [
++                for (var i = 0; i < materials.length; i++) ...[
++                  if (i > 0) Divider(height: 1, color: T.borderSoft),
++                  InkWell(
++                    onTap: () => openMaterialItem(context, materials[i]),
++                    child: Padding(
++                      padding: const EdgeInsets.symmetric(vertical: 11),
++                      child: Row(
++                        children: [
++                          Icon(
++                              materialIsLink(materials[i])
++                                  ? Icons.link_rounded
++                                  : Icons.insert_drive_file_outlined,
++                              size: 16,
++                              color: T.indigo),
++                          const SizedBox(width: 10),
++                          Expanded(
++                            child: Text(materials[i].filename ?? materials[i].title,
++                                maxLines: 1,
++                                overflow: TextOverflow.ellipsis,
++                                style: TextStyle(fontSize: 12.5, color: T.ink)),
 +                          ),
++                          const SizedBox(width: 8),
++                          Text(materialIsLink(materials[i]) ? 'Link' : materialSizeLabel(materials[i]),
++                              style: TextStyle(fontSize: 11, color: T.muted)),
++                          const SizedBox(width: 4),
++                          Icon(Icons.chevron_right_rounded, size: 17, color: T.faint),
++                        ],
++                      ),
++                    ),
 +                  ),
 +                ],
 +              ],
 +            ),
-+          ),
-+        ),
-+      ],
++    );
++  }
++
++  Widget _questionsCard() {
++    return AppCard(
++      title: 'Questions',
++      trailing: Text('${questions.length}', style: TextStyle(fontSize: 12, color: T.muted)),
++      child: questions.isEmpty
++          ? Text('No questions in this topic yet.',
++              style: TextStyle(fontSize: 12, color: T.faint, height: 1.5))
++          : Column(
++              children: [
++                for (var i = 0; i < questions.length; i++) ...[
++                  if (i > 0) Divider(height: 1, color: T.borderSoft),
++                  InkWell(
++                    onTap: () => _openQuestion(questions[i]),
++                    child: Padding(
++                      padding: const EdgeInsets.symmetric(vertical: 11),
++                      child: Row(
++                        crossAxisAlignment: CrossAxisAlignment.start,
++                        children: [
++                          Padding(
++                            padding: const EdgeInsets.only(top: 2),
++                            child: Pill.type(questions[i].type),
++                          ),
++                          const SizedBox(width: 10),
++                          Expanded(
++                            child: Column(
++                              crossAxisAlignment: CrossAxisAlignment.start,
++                              children: [
++                                Text(questionSnippet(questions[i]),
++                                    maxLines: 3,
++                                    overflow: TextOverflow.ellipsis,
++                                    style: TextStyle(
++                                        fontSize: 12.5, color: T.ink, height: 1.4)),
++                                const SizedBox(height: 4),
++                                Text(
++                                  [
++                                    _marks(questions[i].marks),
++                                    if (questions[i].options.isNotEmpty)
++                                      '${questions[i].options.length} options',
++                                    if (questions[i].usedCount > 0)
++                                      'used ${questions[i].usedCount}x'
++                                    else
++                                      (questions[i].status.isEmpty
++                                          ? 'new'
++                                          : questions[i].status),
++                                  ].join(' · '),
++                                  style: TextStyle(fontSize: 11, color: T.faint),
++                                ),
++                              ],
++                            ),
++                          ),
++                          const SizedBox(width: 6),
++                          Icon(Icons.chevron_right_rounded, size: 17, color: T.faint),
++                        ],
++                      ),
++                    ),
++                  ),
++                ],
++              ],
++            ),
++    );
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return SingleChildScrollView(
++      padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.stretch,
++        children: [
++          _backLink(),
++          _sessionCard(),
++          if (loading)
++            const Padding(
++              padding: EdgeInsets.symmetric(vertical: 40),
++              child: Center(child: CircularProgressIndicator()),
++            )
++          else if (topic == null)
++            Padding(
++              padding: const EdgeInsets.only(top: 14),
++              child: AppCard(
++                child: Column(
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: [
++                    Text('No topic on this lesson yet',
++                        style: TextStyle(
++                            fontSize: 13.5, fontWeight: FontWeight.w600, color: T.ink)),
++                    const SizedBox(height: 4),
++                    Text(
++                        'Pick the topic on the Teaching schedule page, and its material and questions show up here.',
++                        style: TextStyle(fontSize: 12, color: T.muted, height: 1.5)),
++                  ],
++                ),
++              ),
++            )
++          else ...[
++            _topicBlock(),
++            _materialCard(),
++            const SizedBox(height: 14),
++            _questionsCard(),
++          ],
++        ],
++      ),
 +    );
 +  }
 +}
-+
-+/// Opens the lesson editor for a session that already sits on the schedule,
-+/// saves what came back, and lets the caller refresh.
-+Future<StudySession?> editLesson(BuildContext context, StudySession session) async {
-+  final modules = await Dao.modules_();
-+  if (!context.mounted) return null;
-+  final updated = await LessonDialog.show(context, session: session, modules: modules);
-+  if (updated == null) return null;
-+  await Dao.saveStudySession(updated);
-+  return updated;
-+}
-+
-+/// Creates a session on the schedule: the day, the times, the place and the
-+/// university. The lesson is attached afterwards from the Teaching schedule.
-+Future<StudySession?> addSession(BuildContext context, int planId) async {
-+  final made = await SessionDialog.show(context, planId: planId);
-+  if (made == null) return null;
-+  final id = await Dao.saveStudySession(made);
-+  return id == 0 ? made : made;
-+}
+diff --git a/lib/ui/material_actions.dart b/lib/ui/material_actions.dart
+index 3dd746b..7a7e775 100644
+--- a/lib/ui/material_actions.dart
++++ b/lib/ui/material_actions.dart
+@@ -9,6 +9,7 @@ import '../material_fetch.dart';
+ import '../material_store.dart';
+ import '../models.dart';
+ import 'material_viewer.dart';
++import 'medq_dialog.dart';
+ 
+ /// Shared material actions, so the module page and the topic page add, open and
+ /// describe files and links in exactly the same way.
+@@ -85,7 +86,7 @@ Future<bool> addMaterialLink(
+   final ctrl = TextEditingController();
+   final choice = await showDialog<String>(
+     context: context,
+-    builder: (ctx) => AlertDialog(
++    builder: (ctx) => MedqAlertDialog(
+       title: const Text('Add a link'),
+       content: SizedBox(
+         width: 470,
 diff --git a/lib/ui/medq_dialog.dart b/lib/ui/medq_dialog.dart
 new file mode 100644
-index 0000000..32b3400
+index 0000000..71063c0
 --- /dev/null
 +++ b/lib/ui/medq_dialog.dart
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,295 @@
 +import 'package:flutter/material.dart';
 +
 +import '../theme.dart';
@@ -940,8 +1306,128 @@ index 0000000..32b3400
 +    );
 +  }
 +}
++
++/// The same frame as [MedqDialog], for every dialog that was written as a plain
++/// AlertDialog: a serif title, a scrolling body, and a Cancel / primary bar at
++/// the foot.
++///
++/// It only draws the frame. Fields, labels and what each button does stay
++/// exactly as the caller wrote them, so moving a dialog onto this frame never
++/// changes its behaviour.
++class MedqAlertDialog extends StatelessWidget {
++  final Widget? title;
++  final Widget? content;
++  final List<Widget>? actions;
++  final bool scrollable;
++  final EdgeInsets? insetPadding;
++  final EdgeInsetsGeometry? contentPadding;
++  final EdgeInsetsGeometry? titlePadding;
++  final EdgeInsetsGeometry? actionsPadding;
++  final ShapeBorder? shape;
++  final Color? backgroundColor;
++  final MainAxisAlignment? actionsAlignment;
++  final VerticalDirection? actionsOverflowDirection;
++  final double? actionsOverflowButtonSpacing;
++  final Clip? clipBehavior;
++  final String? semanticLabel;
++  final double? elevation;
++
++  const MedqAlertDialog({
++    super.key,
++    this.title,
++    this.content,
++    this.actions,
++    this.scrollable = false,
++    this.insetPadding,
++    this.contentPadding,
++    this.titlePadding,
++    this.actionsPadding,
++    this.shape,
++    this.backgroundColor,
++    this.actionsAlignment,
++    this.actionsOverflowDirection,
++    this.actionsOverflowButtonSpacing,
++    this.clipBehavior,
++    this.semanticLabel,
++    this.elevation,
++  });
++
++  Widget _styled(BuildContext context, bool primary, Widget child) {
++    return Theme(
++      data: Theme.of(context).copyWith(
++        textButtonTheme: TextButtonThemeData(
++          style: TextButton.styleFrom(
++            backgroundColor: primary ? T.indigo : Colors.transparent,
++            foregroundColor: primary ? Colors.white : T.inkSoft,
++            minimumSize: const Size(0, 38),
++            padding: const EdgeInsets.symmetric(horizontal: 14),
++            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
++            textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
++          ),
++        ),
++      ),
++      child: child,
++    );
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final acts = actions ?? const <Widget>[];
++    return Dialog(
++      insetPadding: insetPadding ?? const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
++      backgroundColor: backgroundColor ?? T.card,
++      surfaceTintColor: Colors.transparent,
++      clipBehavior: clipBehavior ?? Clip.none,
++      shape: shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
++      child: ConstrainedBox(
++        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 720),
++        child: Column(
++          mainAxisSize: MainAxisSize.min,
++          crossAxisAlignment: CrossAxisAlignment.stretch,
++          children: [
++            if (title != null)
++              Padding(
++                padding: titlePadding ?? const EdgeInsets.fromLTRB(18, 18, 18, 0),
++                child: DefaultTextStyle.merge(
++                  style: TextStyle(
++                      fontFamily: 'Georgia',
++                      fontSize: 17.5,
++                      fontWeight: FontWeight.w700,
++                      color: T.ink,
++                      height: 1.2),
++                  child: title!,
++                ),
++              ),
++            Flexible(
++              child: SingleChildScrollView(
++                padding: contentPadding ?? const EdgeInsets.fromLTRB(18, 12, 18, 6),
++                child: DefaultTextStyle.merge(
++                  style: TextStyle(fontSize: 13, color: T.inkSoft, height: 1.45),
++                  child: content ?? const SizedBox.shrink(),
++                ),
++              ),
++            ),
++            Container(
++              decoration: BoxDecoration(border: Border(top: BorderSide(color: T.borderSoft))),
++              padding: actionsPadding ?? const EdgeInsets.fromLTRB(14, 10, 14, 12),
++              child: Wrap(
++                alignment: WrapAlignment.end,
++                spacing: 8,
++                runSpacing: 8,
++                children: [
++                  for (var i = 0; i < acts.length; i++)
++                    _styled(context, i == acts.length - 1, acts[i]),
++                ],
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
 diff --git a/lib/ui/module_editor.dart b/lib/ui/module_editor.dart
-index 2d30e9d..765c377 100644
+index 2d30e9d..545d938 100644
 --- a/lib/ui/module_editor.dart
 +++ b/lib/ui/module_editor.dart
 @@ -8,6 +8,7 @@ import '../models.dart';
@@ -952,6 +1438,15 @@ index 2d30e9d..765c377 100644
  import 'widgets.dart';
  import 'system.dart';
  
+@@ -73,7 +74,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
+     if (id == null) return;
+     final yes = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Delete this module?'),
+         content: Text('“${_name.text}” and its topics and questions go to the trash. '
+             'Questions can still be brought back from the trash.'),
 @@ -494,13 +495,15 @@ Future<String?> _textDialog(BuildContext context, String title, String hint, {St
    final c = TextEditingController(text: initial ?? '');
    return showDialog<String>(
@@ -975,6 +1470,66 @@ index 2d30e9d..765c377 100644
      ),
    );
  }
+diff --git a/lib/ui/modules_page.dart b/lib/ui/modules_page.dart
+index dec531f..e01f036 100644
+--- a/lib/ui/modules_page.dart
++++ b/lib/ui/modules_page.dart
+@@ -6,6 +6,7 @@ import '../state.dart';
+ import '../theme.dart';
+ import 'widgets.dart';
+ import 'system.dart';
++import 'medq_dialog.dart';
+ 
+ class ModulesPage extends StatefulWidget {
+   const ModulesPage({super.key});
+@@ -133,7 +134,7 @@ class _ModulesPageState extends State<ModulesPage> {
+   Future<void> _deleteModule(Module m) async {
+     final yes = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Delete this module?'),
+         content: Text('\u201c${m.name}\u201d and its topics and questions go to the trash. '
+             'Questions can still be brought back from the trash.'),
+diff --git a/lib/ui/osce_list.dart b/lib/ui/osce_list.dart
+index 8f01383..eed7fb2 100644
+--- a/lib/ui/osce_list.dart
++++ b/lib/ui/osce_list.dart
+@@ -12,6 +12,7 @@ import '../theme.dart';
+ import 'widgets.dart';
+ import 'system.dart';
+ import 'export_actions.dart';
++import 'medq_dialog.dart';
+ 
+ /// One OSCE station as the list shows it.
+ class OsceRow {
+@@ -165,7 +166,7 @@ class OsceStationListState extends State<OsceStationList> {
+     if (!mounted) return;
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Import OSCE stations', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: SizedBox(
+           width: 460,
+@@ -275,7 +276,7 @@ class OsceStationListState extends State<OsceStationList> {
+             final ok = await showDialog<bool>(
+               context: ctx,
+               builder: (c2) => StatefulBuilder(
+-                builder: (c2, setInner) => AlertDialog(
++                builder: (c2, setInner) => MedqAlertDialog(
+                   title: Text(type == null ? 'New station type' : 'Edit station type',
+                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                   content: Column(
+@@ -331,7 +332,7 @@ class OsceStationListState extends State<OsceStationList> {
+             setLocal(() {});
+           }
+ 
+-          return AlertDialog(
++          return MedqAlertDialog(
+             title: const Text('Station types', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+             content: SizedBox(
+               width: 420,
 diff --git a/lib/ui/placeholders.dart b/lib/ui/placeholders.dart
 index e65c9c1..71ac016 100644
 --- a/lib/ui/placeholders.dart
@@ -1376,8 +1931,38 @@ index e65c9c1..71ac016 100644
        ),
        (
          Icons.swap_horiz_rounded,
+diff --git a/lib/ui/question_bank.dart b/lib/ui/question_bank.dart
+index 462d62d..4de8f84 100644
+--- a/lib/ui/question_bank.dart
++++ b/lib/ui/question_bank.dart
+@@ -17,6 +17,7 @@ import '../bank_export.dart' show bankHeaders, bankRows;
+ import '../print_view.dart';
+ import 'js_log.dart';
+ import 'package:flutter/foundation.dart' show kIsWeb;
++import 'medq_dialog.dart';
+ 
+ class QuestionBankPage extends StatefulWidget {
+   const QuestionBankPage({super.key});
+@@ -606,7 +607,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
+   Future<void> _confirmDelete(int count, Future<void> Function() run) async {
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: Text(
+             count == 1 ? 'Delete this question?' : 'Delete $count questions?',
+             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+@@ -640,7 +641,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
+     await showDialog<void>(
+       context: context,
+       builder: (ctx) => StatefulBuilder(
+-        builder: (ctx, setLocal) => AlertDialog(
++        builder: (ctx, setLocal) => MedqAlertDialog(
+           title: Text(
+               copy ? 'Copy selected questions' : 'Move selected questions',
+               style:
 diff --git a/lib/ui/question_editor.dart b/lib/ui/question_editor.dart
-index d4bc04b..0006288 100644
+index d4bc04b..53cdce0 100644
 --- a/lib/ui/question_editor.dart
 +++ b/lib/ui/question_editor.dart
 @@ -9,6 +9,8 @@ import '../models.dart';
@@ -1447,6 +2032,15 @@ index d4bc04b..0006288 100644
          ),
        ),
      );
+@@ -299,7 +293,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
+     if (id == null) return;
+     final yes = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Delete this question?'),
+         content: const Text('The question goes to the trash with its choices and sub-questions.'),
+         actions: [
 @@ -384,6 +378,76 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
      }
    }
@@ -2210,8 +2804,47 @@ index 0000000..a3b46ff
 +    return i < 0 ? '' : raw.substring(i + 1).trim();
 +  }
 +}
+diff --git a/lib/ui/semester_page.dart b/lib/ui/semester_page.dart
+index ca7c4e3..ab77006 100644
+--- a/lib/ui/semester_page.dart
++++ b/lib/ui/semester_page.dart
+@@ -11,6 +11,7 @@ import 'generate_from_blueprint.dart';
+ import 'osce_list.dart';
+ import 'widgets.dart';
+ import 'system.dart';
++import 'medq_dialog.dart';
+ 
+ /// The semester hub: the six things a semester is made of, in the order they
+ /// are read - its weeks, what each module promises, what the bank holds for it,
+@@ -123,7 +124,7 @@ class _SemesterPageState extends State<SemesterPage> {
+         text: (group?.studentCount ?? 0) == 0 ? '' : '${group!.studentCount}');
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: Text(group == null ? 'New group' : 'Edit group',
+             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: Column(
+@@ -167,7 +168,7 @@ class _SemesterPageState extends State<SemesterPage> {
+   Future<void> _deleteGroup(ClassGroup g) async {
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: Text('Delete ${g.name}?',
+             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: const Text(
+@@ -204,7 +205,7 @@ class _SemesterPageState extends State<SemesterPage> {
+     final bytes = await f.readAsBytes();
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Add a document',
+             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: TextField(
 diff --git a/lib/ui/semesters_page.dart b/lib/ui/semesters_page.dart
-index e6e7e99..ca557e0 100644
+index e6e7e99..075c635 100644
 --- a/lib/ui/semesters_page.dart
 +++ b/lib/ui/semesters_page.dart
 @@ -9,6 +9,7 @@ import '../models.dart';
@@ -2245,25 +2878,38 @@ index e6e7e99..ca557e0 100644
        ),
      );
    }
+@@ -111,7 +114,7 @@ class _SemestersPageState extends State<SemestersPage> {
+     if (!mounted) return;
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: Text('Delete "${t.name}"?', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: Column(
+           mainAxisSize: MainAxisSize.min,
 diff --git a/lib/ui/session_form.dart b/lib/ui/session_form.dart
 new file mode 100644
-index 0000000..965d1bd
+index 0000000..b3ba4db
 --- /dev/null
 +++ b/lib/ui/session_form.dart
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,239 @@
 +import 'package:flutter/material.dart';
 +
 +import '../models.dart';
 +import '../theme.dart';
 +import 'medq_dialog.dart';
 +
-+/// The slot a session takes on the schedule: the day, the times, where it is
-+/// and which university. The lesson itself, its topic, lecturer and reminder,
-+/// is attached on the Teaching schedule page, so nothing of that is asked here.
++/// The slot a session takes on the schedule: the day, the times, the topic it
++/// covers, where it is and which university.
++///
++/// The lecturer and the reminder are attached on the Teaching schedule page,
++/// where the lesson itself lives.
 +class SessionDialog extends StatefulWidget {
 +  final int planId;
 +  final StudySession? existing;
 +  final List<ClassGroup> groups;
++  final List<Topic> topics;
++  final Map<int, String> moduleCodes;
 +  final DateTime? day;
 +  final String? initialStart;
 +
@@ -2272,6 +2918,8 @@ index 0000000..965d1bd
 +    required this.planId,
 +    this.existing,
 +    this.groups = const [],
++    this.topics = const [],
++    this.moduleCodes = const {},
 +    this.day,
 +    this.initialStart,
 +  });
@@ -2281,6 +2929,8 @@ index 0000000..965d1bd
 +    required int planId,
 +    StudySession? existing,
 +    List<ClassGroup> groups = const [],
++    List<Topic> topics = const [],
++    Map<int, String> moduleCodes = const {},
 +    DateTime? day,
 +    String? initialStart,
 +  }) {
@@ -2290,6 +2940,8 @@ index 0000000..965d1bd
 +        planId: planId,
 +        existing: existing,
 +        groups: groups,
++        topics: topics,
++        moduleCodes: moduleCodes,
 +        day: day,
 +        initialStart: initialStart,
 +      ),
@@ -2309,11 +2961,13 @@ index 0000000..965d1bd
 +  late final _place = TextEditingController(text: widget.existing?.place ?? '');
 +  late final _university = TextEditingController(text: widget.existing?.university ?? '');
 +  int? groupId;
++  int? topicId;
 +
 +  @override
 +  void initState() {
 +    super.initState();
 +    groupId = widget.existing?.groupId;
++    topicId = widget.existing?.topicId;
 +  }
 +
 +  @override
@@ -2338,6 +2992,11 @@ index 0000000..965d1bd
 +      '${date.month.toString().padLeft(2, '0')}-'
 +      '${date.day.toString().padLeft(2, '0')}';
 +
++  String _topicLabel(Topic t) {
++    final code = widget.moduleCodes[t.moduleId] ?? '';
++    return code.isEmpty ? t.name : '$code · ${t.name}';
++  }
++
 +  void _save() {
 +    if (_bad(_start.text) != null || _bad(_end.text) != null) {
 +      ScaffoldMessenger.of(context).showSnackBar(
@@ -2345,6 +3004,7 @@ index 0000000..965d1bd
 +      return;
 +    }
 +    final old = widget.existing;
++    final chosen = widget.topics.where((t) => t.id == topicId).firstOrNull;
 +    Navigator.pop(
 +      context,
 +      StudySession(
@@ -2353,48 +3013,52 @@ index 0000000..965d1bd
 +        weekday: date.weekday,
 +        start: _start.text.trim(),
 +        end: _end.text.trim(),
-+        topic: old?.topic ?? '',
++        topic: chosen?.name ?? (topicId == null ? '' : (old?.topic ?? '')),
 +        place: _place.text.trim().isEmpty ? null : _place.text.trim(),
 +        university: _university.text.trim().isEmpty ? null : _university.text.trim(),
-+        moduleId: old?.moduleId,
++        moduleId: chosen?.moduleId ?? (topicId == null ? null : old?.moduleId),
 +        done: old?.done ?? false,
 +        date: _iso,
 +        remindMinutes: old?.remindMinutes ?? 0,
 +        groupId: groupId,
-+        topicId: old?.topicId,
++        topicId: topicId,
 +        lecturer: old?.lecturer,
 +      ),
 +    );
++  }
++
++  /// The week's days as a chip strip, the way every other dialog in the app
++  /// starts: no Material date picker, no second frame on top of this one.
++  List<Widget> _dayChips() {
++    final monday = DateTime(date.year, date.month, date.day)
++        .subtract(Duration(days: date.weekday - 1));
++    final out = <Widget>[];
++    for (var i = 0; i < 7; i++) {
++      final d = monday.add(Duration(days: i));
++      final selected = d.year == date.year && d.month == date.month && d.day == date.day;
++      out.add(ChoiceChip(
++        label: Text('${_dayNames[i].substring(0, 3)} ${d.day}',
++            style: TextStyle(
++                fontSize: 11.5,
++                fontWeight: FontWeight.w600,
++                color: selected ? T.indigo : T.inkSoft)),
++        selected: selected,
++        onSelected: (_) => setState(() => date = d),
++        selectedColor: T.indigoSoft,
++        backgroundColor: T.canvas,
++        side: BorderSide(color: selected ? T.indigo : T.border),
++        showCheckmark: false,
++      ));
++    }
++    return out;
 +  }
 +
 +  @override
 +  Widget build(BuildContext context) {
 +    return MedqDialog(
 +      title: widget.existing == null ? 'Add a session' : 'Edit the session',
-+      subtitle: 'A slot on the week. The topic, the lecturer and the reminder are attached on the Teaching schedule page.',
-+      choices: [
-+        OutlinedButton.icon(
-+          onPressed: () async {
-+            final picked = await showDatePicker(
-+              context: context,
-+              initialDate: date,
-+              firstDate: DateTime(2020),
-+              lastDate: DateTime(2040),
-+            );
-+            if (picked != null) setState(() => date = picked);
-+          },
-+          icon: const Icon(Icons.calendar_month_outlined, size: 16),
-+          label: Text('${_dayNames[date.weekday - 1]} ${date.day}/${date.month}',
-+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-+          style: OutlinedButton.styleFrom(
-+            minimumSize: const Size(0, 40),
-+            padding: const EdgeInsets.symmetric(horizontal: 12),
-+            side: BorderSide(color: T.border),
-+            foregroundColor: T.ink,
-+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-+          ),
-+        ),
-+      ],
++      subtitle: 'The day, the times, where it is and which university. The topic, the lecturer and the reminder belong to the lesson, on the Teaching schedule page.',
++      choices: _dayChips(),
 +      saveLabel: widget.existing == null ? 'Save session' : 'Save changes',
 +      onCancel: () => Navigator.pop(context),
 +      onSave: _save,
@@ -2416,6 +3080,24 @@ index 0000000..965d1bd
 +            ],
 +          ),
 +          const SizedBox(height: 12),
++          DropdownButtonFormField<int>(
++            initialValue: topicId,
++            isExpanded: true,
++            decoration: const InputDecoration(labelText: 'Topic'),
++            items: [
++              const DropdownMenuItem<int>(
++                  value: null, child: Text('No topic', style: TextStyle(fontSize: 13))),
++              for (final t in widget.topics)
++                DropdownMenuItem(
++                    value: t.id,
++                    child: Text(_topicLabel(t),
++                        maxLines: 1,
++                        overflow: TextOverflow.ellipsis,
++                        style: const TextStyle(fontSize: 13))),
++            ],
++            onChanged: (v) => setState(() => topicId = v),
++          ),
++          const SizedBox(height: 12),
 +          TextField(
 +              controller: _place,
 +              decoration: const InputDecoration(labelText: 'Place', hintText: 'e.g. Lecture hall B')),
@@ -2429,7 +3111,7 @@ index 0000000..965d1bd
 +            DropdownButtonFormField<int>(
 +              initialValue: groupId,
 +              isExpanded: true,
-+              decoration: const InputDecoration(labelText: 'Group'),
++              decoration: const InputDecoration(labelText: 'Students group'),
 +              items: [
 +                const DropdownMenuItem<int>(value: null, child: Text('No group', style: TextStyle(fontSize: 13))),
 +                for (final g in widget.groups)
@@ -2439,14 +3121,19 @@ index 0000000..965d1bd
 +              ],
 +              onChanged: (v) => setState(() => groupId = v),
 +            ),
-+          ],
++          ] else
++            Padding(
++              padding: const EdgeInsets.only(top: 10),
++              child: Text('No students groups yet. Add one in Groups and it shows up here.',
++                  style: TextStyle(fontSize: 11.5, color: T.faint, height: 1.4)),
++            ),
 +        ],
 +      ),
 +    );
 +  }
 +}
 diff --git a/lib/ui/shell.dart b/lib/ui/shell.dart
-index 12eae84..d6c62e1 100644
+index 12eae84..a8f0c46 100644
 --- a/lib/ui/shell.dart
 +++ b/lib/ui/shell.dart
 @@ -18,7 +18,8 @@ import 'placeholders.dart';
@@ -2459,7 +3146,15 @@ index 12eae84..d6c62e1 100644
  import 'term_page.dart';
  import 'question_bank.dart';
  import 'question_editor.dart';
-@@ -153,6 +154,9 @@ class _AppShellState extends State<AppShell> {
+@@ -27,6 +28,7 @@ import 'topic_page.dart';
+ import 'users_page.dart';
+ import 'widgets.dart';
+ import 'system.dart';
++import 'medq_dialog.dart';
+ 
+ class AppShell extends StatefulWidget {
+   const AppShell({super.key});
+@@ -153,6 +155,9 @@ class _AppShellState extends State<AppShell> {
      if (s.topicPageId != null) {
        return TopicPage(topicId: s.topicPageId!);
      }
@@ -2469,7 +3164,7 @@ index 12eae84..d6c62e1 100644
      return switch (s.nav) {
        0 => const DashboardPage(),
        1 => const ModulesPage(),
-@@ -164,10 +168,10 @@ class _AppShellState extends State<AppShell> {
+@@ -164,10 +169,10 @@ class _AppShellState extends State<AppShell> {
        7 => const SettingsPage(),
        8 => const UsersPage(),
        9 => const GroupsPage(),
@@ -2481,7 +3176,7 @@ index 12eae84..d6c62e1 100644
        _ => const MorePage(),
      };
    }
-@@ -262,10 +266,6 @@ class _AppShellState extends State<AppShell> {
+@@ -262,10 +267,6 @@ class _AppShellState extends State<AppShell> {
                      label: 'Materials',
                      index: 6,
                      count: counts['materials']),
@@ -2492,6 +3187,93 @@ index 12eae84..d6c62e1 100644
                  _NavItem(
                      icon: Icons.event_note_outlined,
                      label: 'Schedule',
+@@ -465,7 +466,7 @@ class _AppShellState extends State<AppShell> {
+         } else if (v == 'delete' && current != null) {
+           final ok = await showDialog<bool>(
+             context: context,
+-            builder: (ctx) => AlertDialog(
++            builder: (ctx) => MedqAlertDialog(
+               title: Text('Delete "${current.name}"?',
+                   style: const TextStyle(
+                       fontSize: 16, fontWeight: FontWeight.w700)),
+@@ -614,7 +615,7 @@ class _AppShellState extends State<AppShell> {
+     if (!mounted) return;
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('New semester'),
+         content: SizedBox(
+           width: 460,
+@@ -707,7 +708,7 @@ class _AppShellState extends State<AppShell> {
+     final c = TextEditingController(text: initial ?? '');
+     return showDialog<String>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: Text(title,
+             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: TextField(
+@@ -839,7 +840,6 @@ class _AppShellState extends State<AppShell> {
+         'Question bank' => 'Bank',
+         'Import & Export' => 'Import',
+         'Users & roles' => 'Users',
+-        'Study plan' => 'Plan',
+         _ => t,
+       };
+ 
+@@ -856,15 +856,21 @@ class _AppShellState extends State<AppShell> {
+   AppBar _mobileBar(BuildContext context) {
+     final s = AppState.I;
+     final editing = s.inEditor;
++    // The lesson screen carries its own "Back to the week" link and its own
++    // header card, so it gets no app bar at all: no title to repeat and no
++    // action tiles beside it.
++    final bare = s.lessonSession != null;
+     return AppBar(
+       backgroundColor: T.canvas,
+       surfaceTintColor: T.canvas,
+       elevation: 0,
+       scrolledUnderElevation: 0,
+       automaticallyImplyLeading: false,
+-      toolbarHeight: 56,
++      toolbarHeight: bare ? 0 : 56,
+       titleSpacing: editing ? 2 : 16,
+-      title: Row(
++      title: bare
++          ? null
++          : Row(
+         children: [
+           if (editing)
+             IconButton(
+@@ -899,7 +905,9 @@ class _AppShellState extends State<AppShell> {
+           ),
+         ],
+       ),
+-      actions: [
++      actions: bare
++          ? const []
++          : [
+         PopupMenuButton<String>(
+           tooltip: 'Account',
+           position: PopupMenuPosition.under,
+@@ -943,10 +951,12 @@ class _AppShellState extends State<AppShell> {
+         ),
+         const SizedBox(width: 8),
+       ],
+-      bottom: PreferredSize(
+-        preferredSize: const Size.fromHeight(1),
+-        child: Divider(height: 1, color: T.border),
+-      ),
++      bottom: bare
++          ? null
++          : PreferredSize(
++              preferredSize: const Size.fromHeight(1),
++              child: Divider(height: 1, color: T.border),
++            ),
+     );
+   }
+ 
 diff --git a/lib/ui/study_plan.dart b/lib/ui/study_plan.dart
 deleted file mode 100644
 index d7ee6d4..0000000
@@ -3668,27 +4450,27 @@ index fe7cc16..3409f85 100644
              child: PrimaryAction(
 diff --git a/lib/ui/teaching_schedule.dart b/lib/ui/teaching_schedule.dart
 new file mode 100644
-index 0000000..c65d44b
+index 0000000..c2f88ac
 --- /dev/null
 +++ b/lib/ui/teaching_schedule.dart
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,440 @@
 +import 'package:flutter/material.dart';
 +
 +import '../db/dao.dart';
-+import '../notifications.dart';
 +import '../models.dart';
++import '../notifications.dart';
 +import '../state.dart';
 +import '../theme.dart';
 +import 'lesson_form.dart';
-+import 'lesson_page.dart';
-+import 'system.dart';
++import 'session_form.dart';
 +import 'widgets.dart';
++import 'medq_dialog.dart';
 +
-+/// Every session that already sits on the schedule, grouped by day, with the
-+/// lesson attached to it here: the topic it teaches and its reminder.
++/// The lessons he teaches: one card per day, in the order they happen, with the
++/// topic and the lecturer that the lesson carries.
 +///
-+/// It does not create times of its own; sessions are added on the Schedule
-+/// page, and this page completes them.
++/// Sessions come from the Schedule page; this page completes them and opens the
++/// lesson itself.
 +class TeachingSchedulePage extends StatefulWidget {
 +  const TeachingSchedulePage({super.key});
 +
@@ -3698,12 +4480,16 @@ index 0000000..c65d44b
 +
 +class _TeachingSchedulePageState extends State<TeachingSchedulePage> {
 +  static const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
++  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 +
 +  bool loading = true;
 +  List<StudyPlan> plans = [];
 +  int? planId;
 +  List<StudySession> sessions = [];
 +  List<Module> modules = [];
++  List<Topic> topics = [];
++  Map<int, String> moduleCodes = {};
++  Map<int, String> groupNames = {};
 +
 +  @override
 +  void initState() {
@@ -3721,19 +4507,50 @@ index 0000000..c65d44b
 +    if (current == null || !list.any((p) => p.id == current)) current = list.isEmpty ? null : list.first.id;
 +    final rows = current == null ? <StudySession>[] : await Dao.studySessions(current);
 +    final mods = await Dao.modules_();
++    final groups = await Dao.classGroups();
++    final allTopics = <Topic>[];
++    final codes = <int, String>{};
++    for (final m in mods) {
++      codes[m.id] = m.code;
++      allTopics.addAll(await Dao.topics(m.id));
++    }
 +    if (!mounted) return;
 +    setState(() {
 +      plans = list;
 +      planId = current;
 +      sessions = rows;
 +      modules = mods;
++      topics = allTopics;
++      moduleCodes = codes;
++      groupNames = {for (final g in groups) g.id: g.name};
 +      loading = false;
 +    });
 +  }
 +
-+  Future<void> _attach(StudySession s) async {
-+    final updated = await LessonDialog.show(context, session: s, modules: modules);
-+    if (updated == null) return;
++  String _reminderLabel(int minutes) {
++    if (minutes <= 0) return 'No reminder';
++    if (minutes % 60 == 0) {
++      final h = minutes ~/ 60;
++      return h == 1 ? '1 hour before' : '$h hours before';
++    }
++    return '$minutes minutes before';
++  }
++
++  String _dayLabel(StudySession s) {
++    final name = _dayNames[s.weekday - 1];
++    final d = DateTime.tryParse(s.date ?? '');
++    if (d == null) return name;
++    return '$name ${d.day} ${_months[d.month - 1]}';
++  }
++
++  String? _codeFor(StudySession s) {
++    final id = s.moduleId;
++    if (id == null) return null;
++    final code = moduleCodes[id];
++    return (code == null || code.isEmpty) ? null : code;
++  }
++
++  Future<void> _save(StudySession updated, String message) async {
 +    await Dao.saveStudySession(updated);
 +    if (updated.remindMinutes > 0 && Reminders.supported) {
 +      await Reminders.askPermission();
@@ -3741,76 +4558,272 @@ index 0000000..c65d44b
 +    }
 +    await _load();
 +    if (!mounted) return;
-+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-+        content: Text(updated.topicId == null ? 'Lesson cleared.' : 'Lesson attached: ${updated.topic}')));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 +  }
 +
-+  String _reminderLabel(int minutes) => minutes == 0 ? 'No reminder' : '$minutes min before';
++  Future<void> _editLesson(StudySession s) async {
++    final updated = await LessonDialog.show(
++      context,
++      session: s,
++      modules: modules,
++      topics: topics,
++      moduleCodes: moduleCodes,
++    );
++    if (updated == null) return;
++    await _save(updated, updated.topicId == null ? 'No topic on this lesson.' : 'Lesson saved: ${updated.topic}');
++  }
 +
-+  Widget _row(StudySession s) {
-+    final attached = s.topicId != null;
-+    final meta = [
-+      if ((s.place ?? '').isNotEmpty) s.place!,
-+      if ((s.university ?? '').isNotEmpty) s.university!,
-+      if ((s.lecturer ?? '').trim().isNotEmpty) s.lecturer!.trim(),
-+    ].join(' · ');
-+    return Container(
-+      padding: const EdgeInsets.symmetric(vertical: 10),
-+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
-+      child: Row(
-+        crossAxisAlignment: CrossAxisAlignment.start,
-+        children: [
-+          SizedBox(
-+            width: 92,
-+            child: Text('${s.start} - ${s.end}',
-+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.ink)),
-+          ),
-+          Expanded(
-+            child: Column(
-+              crossAxisAlignment: CrossAxisAlignment.start,
-+              children: [
-+                Text(attached ? s.topic : 'No lesson attached yet',
-+                    maxLines: 2,
-+                    overflow: TextOverflow.ellipsis,
-+                    style: TextStyle(
-+                        fontSize: 12.5,
-+                        fontWeight: attached ? FontWeight.w600 : FontWeight.w400,
-+                        color: attached ? T.ink : T.faint,
-+                        height: 1.4)),
-+                if (meta.isNotEmpty) ...[
++  Future<void> _removeLesson(StudySession s) async {
++    final ok = await showDialog<bool>(
++      context: context,
++      builder: (ctx) => MedqAlertDialog(
++        title: const Text('Remove this lesson?'),
++        content: Text(
++            '${s.topic.isEmpty ? 'This session' : s.topic} stays on the schedule; its topic, lecturer and reminder are cleared.',
++            style: TextStyle(fontSize: 13, color: T.muted, height: 1.45)),
++        actions: [
++          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
++          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
++        ],
++      ),
++    );
++    if (ok != true) return;
++    await _save(
++      StudySession(
++        id: s.id,
++        planId: s.planId,
++        weekday: s.weekday,
++        start: s.start,
++        end: s.end,
++        topic: '',
++        place: s.place,
++        university: s.university,
++        moduleId: null,
++        done: s.done,
++        date: s.date,
++        remindMinutes: 0,
++        groupId: s.groupId,
++        topicId: null,
++        lecturer: null,
++      ),
++      'Lesson removed from this session.',
++    );
++  }
++
++  Future<void> _addLesson() async {
++    final id = planId;
++    if (id == null) return;
++    final made = await SessionDialog.show(
++      context,
++      planId: id,
++      topics: topics,
++      moduleCodes: moduleCodes,
++    );
++    if (made == null) return;
++    await Dao.saveStudySession(made);
++    await _load();
++  }
++
++  Future<void> _pickTerm() async {
++    final terms = AppState.I.terms;
++    if (terms.length < 2) return;
++    final picked = await showModalBottomSheet<int>(
++      context: context,
++      backgroundColor: T.card,
++      builder: (ctx) => SafeArea(
++        child: Column(
++          mainAxisSize: MainAxisSize.min,
++          children: [
++            Padding(
++              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
++              child: Align(
++                alignment: AlignmentDirectional.centerStart,
++                child: Text('Switch term',
++                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: T.ink)),
++              ),
++            ),
++            for (final t in terms)
++              ListTile(
++                dense: true,
++                title: Text(t.name, style: const TextStyle(fontSize: 13.5)),
++                trailing: t.id == AppState.I.currentTermId
++                    ? Icon(Icons.check_rounded, size: 18, color: T.indigo)
++                    : null,
++                onTap: () => Navigator.pop(ctx, t.id),
++              ),
++            const SizedBox(height: 8),
++          ],
++        ),
++      ),
++    );
++    if (picked == null) return;
++    await AppState.I.setTerm(picked);
++    setState(() => planId = null);
++    await _load();
++  }
++
++  Widget _termRow() {
++    final term = AppState.I.currentTerm;
++    return InkWell(
++      onTap: _pickTerm,
++      borderRadius: BorderRadius.circular(12),
++      child: Container(
++        padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
++        decoration: BoxDecoration(
++          color: T.card,
++          borderRadius: BorderRadius.circular(12),
++          border: Border.all(color: T.border),
++        ),
++        child: Row(
++          children: [
++            Expanded(
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Text('TERM',
++                      style: TextStyle(
++                          fontSize: 9.5, fontWeight: FontWeight.w700, color: T.muted, letterSpacing: 1.2)),
 +                  const SizedBox(height: 2),
-+                  Text(meta, style: TextStyle(fontSize: 11, color: T.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
++                  Text(
++                    term?.name ?? 'No term yet',
++                    maxLines: 1,
++                    overflow: TextOverflow.ellipsis,
++                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: T.ink),
++                  ),
 +                ],
-+                const SizedBox(height: 4),
-+                Row(
-+                  children: [
-+                    Pill(_reminderLabel(s.remindMinutes),
-+                        small: true,
-+                        color: s.remindMinutes == 0 ? T.faint : T.indigo,
-+                        bg: s.remindMinutes == 0 ? const Color(0xFFF1F2F6) : T.indigoSoft),
-+                    const SizedBox(width: 6),
-+                    if (attached)
-+                      TextButton(
-+                        onPressed: () => AppState.I.openLesson(s),
-+                        style: TextButton.styleFrom(
-+                            padding: const EdgeInsets.symmetric(horizontal: 6),
-+                            minimumSize: const Size(0, 28),
-+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-+                        child: const Text('Open lesson', style: TextStyle(fontSize: 11.5)),
++              ),
++            ),
++            Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: T.faint),
++          ],
++        ),
++      ),
++    );
++  }
++
++  Widget _lessonRow(StudySession s) {
++    final attached = s.topicId != null;
++    final code = _codeFor(s);
++    final meta = [
++      if ((s.place ?? '').trim().isNotEmpty) s.place!.trim(),
++      if ((s.university ?? '').trim().isNotEmpty) s.university!.trim(),
++      if ((s.lecturer ?? '').trim().isNotEmpty) s.lecturer!.trim(),
++      if (groupNames[s.groupId] != null) groupNames[s.groupId]!,
++    ].join(' · ');
++    return InkWell(
++      onTap: () => AppState.I.openLesson(s),
++      child: Padding(
++        padding: const EdgeInsets.symmetric(vertical: 11),
++        child: Row(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: [
++            SizedBox(
++              width: 84,
++              child: Text('${s.start} - ${s.end}',
++                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
++            ),
++            const SizedBox(width: 6),
++            Expanded(
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Text(attached ? s.topic : 'No lesson attached yet',
++                      maxLines: 2,
++                      overflow: TextOverflow.ellipsis,
++                      style: TextStyle(
++                        fontFamily: 'Georgia',
++                        fontSize: 15,
++                        fontWeight: FontWeight.w700,
++                        color: attached ? T.ink : T.faint,
++                        height: 1.25,
++                      )),
++                  if (meta.isNotEmpty)
++                    Padding(
++                      padding: const EdgeInsets.only(top: 3),
++                      child: Text(meta,
++                          maxLines: 2,
++                          overflow: TextOverflow.ellipsis,
++                          style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.35)),
++                    ),
++                  const SizedBox(height: 6),
++                  Wrap(
++                    spacing: 8,
++                    runSpacing: 6,
++                    crossAxisAlignment: WrapCrossAlignment.center,
++                    children: [
++                      if (code != null) Pill(code, small: true, color: T.amber, bg: T.amberSoft),
++                      Row(
++                        mainAxisSize: MainAxisSize.min,
++                        children: [
++                          Icon(Icons.notifications_none_rounded, size: 13, color: T.muted),
++                          const SizedBox(width: 3),
++                          Text(_reminderLabel(s.remindMinutes),
++                              style: TextStyle(fontSize: 11, color: T.muted)),
++                        ],
 +                      ),
-+                  ],
++                    ],
++                  ),
++                ],
++              ),
++            ),
++            PopupMenuButton<String>(
++              tooltip: 'Lesson actions',
++              padding: EdgeInsets.zero,
++              icon: Icon(Icons.more_horiz_rounded, size: 18, color: T.muted),
++              onSelected: (v) {
++                if (v == 'edit') _editLesson(s);
++                if (v == 'remove') _removeLesson(s);
++              },
++              itemBuilder: (ctx) => const [
++                PopupMenuItem<String>(
++                  value: 'edit',
++                  child: Row(children: [
++                    Icon(Icons.edit_outlined, size: 16),
++                    SizedBox(width: 10),
++                    Text('Edit lesson', style: TextStyle(fontSize: 13)),
++                  ]),
++                ),
++                PopupMenuItem<String>(
++                  value: 'remove',
++                  child: Row(children: [
++                    Icon(Icons.delete_outline_rounded, size: 16, color: Color(0xFFB4552F)),
++                    SizedBox(width: 10),
++                    Text('Remove lesson', style: TextStyle(fontSize: 13, color: Color(0xFFB4552F))),
++                  ]),
 +                ),
 +              ],
 +            ),
-+          ),
-+          TextButton(
-+            onPressed: () => _attach(s),
-+            style: TextButton.styleFrom(
-+                padding: const EdgeInsets.symmetric(horizontal: 6),
-+                minimumSize: const Size(0, 30),
-+                tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-+            child: Text(attached ? 'Change' : 'Attach lesson', style: const TextStyle(fontSize: 11.5)),
-+          ),
++            Icon(Icons.chevron_right_rounded, size: 18, color: T.faint),
++          ],
++        ),
++      ),
++    );
++  }
++
++  /// The rows of one day, hairline separated, inside a single card.
++  List<Widget> _rowsFor(int day) {
++    final rows = sessions.where((s) => s.weekday == day).toList()
++      ..sort((a, b) => a.start.compareTo(b.start));
++    final out = <Widget>[];
++    for (var i = 0; i < rows.length; i++) {
++      if (i > 0) out.add(Divider(height: 1, color: T.borderSoft));
++      out.add(_lessonRow(rows[i]));
++    }
++    return out;
++  }
++
++  Widget _dayHeader(int day, List<StudySession> rows) {
++    return Padding(
++      padding: const EdgeInsets.only(top: 16, bottom: 8, left: 2, right: 2),
++      child: Row(
++        crossAxisAlignment: CrossAxisAlignment.baseline,
++        textBaseline: TextBaseline.alphabetic,
++        children: [
++          Text(_dayLabel(rows.first),
++              style: TextStyle(
++                  fontFamily: 'Georgia', fontSize: 16, fontWeight: FontWeight.w700, color: T.ink)),
++          const Spacer(),
++          Text('${rows.length} lesson${rows.length == 1 ? '' : 's'}',
++              style: TextStyle(fontSize: 12, color: T.muted)),
 +        ],
 +      ),
 +    );
@@ -3820,77 +4833,69 @@ index 0000000..c65d44b
 +  Widget build(BuildContext context) {
 +    if (loading) return const Center(child: CircularProgressIndicator());
 +    return SingleChildScrollView(
-+      padding: const EdgeInsets.all(16),
++      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
 +      child: Column(
 +        crossAxisAlignment: CrossAxisAlignment.stretch,
 +        children: [
-+          PageHeader(
-+            title: 'Teaching schedule',
-+            subtitle: 'Every session on the schedule, with the lesson it teaches and its reminder.',
-+            actions: [
-+              ActionTile(Icons.event_note_outlined, tooltip: 'Schedule', onTap: () => AppState.I.go(12)),
++          Row(
++            children: [
++              Expanded(
++                child: Text('The lessons you teach',
++                    style: TextStyle(fontSize: 12.5, color: T.muted)),
++              ),
++              const SizedBox(width: 8),
++              FilledButton.icon(
++                onPressed: _addLesson,
++                icon: const Icon(Icons.add_rounded, size: 17),
++                label: const Text('Add lesson', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
++                style: FilledButton.styleFrom(
++                  backgroundColor: T.indigo,
++                  foregroundColor: Colors.white,
++                  padding: const EdgeInsets.symmetric(horizontal: 12),
++                  minimumSize: const Size(0, 38),
++                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
++                ),
++              ),
 +            ],
 +          ),
-+          if (plans.length > 1) ...[
-+            DropdownButtonFormField<int>(
-+              initialValue: planId,
-+              isExpanded: true,
-+              decoration: const InputDecoration(labelText: 'Plan'),
-+              items: [
-+                for (final p in plans)
-+                  DropdownMenuItem(
-+                      value: p.id,
-+                      child: Text(p.name, style: const TextStyle(fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis)),
-+              ],
-+              onChanged: (v) async {
-+                if (v == null) return;
-+                setState(() => planId = v);
-+                await _load();
-+              },
-+            ),
-+            const SizedBox(height: 14),
-+          ],
++          const SizedBox(height: 12),
++          _termRow(),
 +          if (sessions.isEmpty)
-+            AppCard(
-+              child: Column(
-+                crossAxisAlignment: CrossAxisAlignment.start,
-+                children: [
-+                  Text('No sessions on the schedule yet',
-+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: T.ink)),
-+                  const SizedBox(height: 4),
-+                  Text('Add them on the Schedule page with their day, time, place and university, then come back here to attach each lesson.',
-+                      style: TextStyle(fontSize: 12, color: T.muted, height: 1.5)),
-+                ],
++            Padding(
++              padding: const EdgeInsets.only(top: 16),
++              child: AppCard(
++                child: Column(
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: [
++                    Text('No lessons yet',
++                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: T.ink)),
++                    const SizedBox(height: 4),
++                    Text(
++                        'Add a lesson with its day, time, topic, place and university, then attach the lecturer and the reminder to it.',
++                        style: TextStyle(fontSize: 12, color: T.muted, height: 1.5)),
++                  ],
++                ),
 +              ),
 +            )
 +          else
 +            for (var day = 1; day <= 7; day++)
-+              if (sessions.any((s) => s.weekday == day))
-+                Padding(
-+                  padding: const EdgeInsets.only(bottom: 12),
-+                  child: AppCard(
-+                    title: _dayNames[day - 1],
-+                    subtitle: () {
-+                      final n = sessions.where((s) => s.weekday == day).length;
-+                      final withLesson = sessions.where((s) => s.weekday == day && s.topicId != null).length;
-+                      return '$n session${n == 1 ? '' : 's'} · $withLesson with a lesson';
-+                    }(),
-+                    child: Column(
-+                      children: [
-+                        for (final s in sessions.where((s) => s.weekday == day).toList()
-+                          ..sort((a, b) => a.start.compareTo(b.start)))
-+                          _row(s),
-+                      ],
-+                    ),
-+                  ),
++              if (sessions.any((s) => s.weekday == day)) ...[
++                _dayHeader(
++                    day,
++                    sessions.where((s) => s.weekday == day).toList()
++                      ..sort((a, b) => a.start.compareTo(b.start))),
++                AppCard(
++                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
++                  child: Column(children: _rowsFor(day)),
 +                ),
++              ],
 +        ],
 +      ),
 +    );
 +  }
 +}
 diff --git a/lib/ui/term_page.dart b/lib/ui/term_page.dart
-index 161a4b2..c9bbc73 100644
+index 161a4b2..1e006ec 100644
 --- a/lib/ui/term_page.dart
 +++ b/lib/ui/term_page.dart
 @@ -16,6 +16,8 @@ import '../theme.dart';
@@ -3936,7 +4941,18 @@ index 161a4b2..c9bbc73 100644
        sessions = s;
        examDays = days;
        loading = false;
-@@ -439,196 +446,16 @@ class _TermPageState extends State<TermPage> {
+@@ -377,8 +384,8 @@ class _TermPageState extends State<TermPage> {
+       child: empty
+           ? Text(
+               mock
+-                  ? 'No mock exam yet. Mark an exam as a mock in the exam editor, or add a mock exam day in the study plan.'
+-                  : 'No exam yet. Build one in Exams, or add an exam day in the study plan.',
++                  ? 'No mock exam yet. Mark an exam as a mock in the exam editor, or add a mock exam day on the Schedule page.'
++                  : 'No exam yet. Build one in Exams, or add an exam day on the Schedule page.',
+               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+             )
+           : Column(
+@@ -439,196 +446,26 @@ class _TermPageState extends State<TermPage> {
    Future<void> _addSession(DateTime day, [String? from]) async {
      final plan = planId;
      if (plan == null) return;
@@ -4092,6 +5108,14 @@ index 161a4b2..c9bbc73 100644
 -    if (remind > 0) await _askForReminderPermission();
 -    await Dao.saveStudySession(StudySession(
 -      id: 0,
++    final mods = await Dao.modules_();
++    final topics = <Topic>[];
++    final codes = <int, String>{};
++    for (final m in mods) {
++      codes[m.id] = m.code;
++      topics.addAll(await Dao.topics(m.id));
++    }
++    if (!mounted) return;
 +    final made = await SessionDialog.show(
 +      context,
        planId: plan,
@@ -4131,6 +5155,8 @@ index 161a4b2..c9bbc73 100644
 -        ],
 -      ),
 +      groups: classGroups,
++      topics: topics,
++      moduleCodes: codes,
 +      day: day,
 +      initialStart: from,
      );
@@ -4141,7 +5167,16 @@ index 161a4b2..c9bbc73 100644
    }
  
    Future<void> _deleteSession(StudySession s) async {
-@@ -1000,6 +827,62 @@ class _TermPageState extends State<TermPage> {
+@@ -706,7 +543,7 @@ class _TermPageState extends State<TermPage> {
+     final c = TextEditingController(text: weekNames[weekNo] ?? '');
+     final name = await showDialog<String>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: Text('Name week $weekNo'),
+         content: TextField(
+           controller: c,
+@@ -1000,6 +837,62 @@ class _TermPageState extends State<TermPage> {
  
    // ---------------------------------------------------------- term settings
  
@@ -4204,7 +5239,16 @@ index 161a4b2..c9bbc73 100644
    Future<void> _editTerm() async {
      final termId = AppState.I.currentTermId;
      if (termId == null) return;
-@@ -1172,6 +1055,58 @@ class _TermPageState extends State<TermPage> {
+@@ -1014,7 +907,7 @@ class _TermPageState extends State<TermPage> {
+     final ok = await showDialog<bool>(
+       context: context,
+       builder: (ctx) => StatefulBuilder(
+-        builder: (ctx, setLocal) => AlertDialog(
++        builder: (ctx, setLocal) => MedqAlertDialog(
+           title: const Text('Semester settings'),
+           content: SizedBox(
+             width: 460,
+@@ -1172,6 +1065,58 @@ class _TermPageState extends State<TermPage> {
                    'Semester settings', Icons.settings_outlined, _editTerm),
              ],
            ),
@@ -4264,10 +5308,18 @@ index 161a4b2..c9bbc73 100644
            const SizedBox(height: 14),
            _examDaysCard(mock: true),
 diff --git a/lib/ui/timetable.dart b/lib/ui/timetable.dart
-index 6d5ffba..54c057c 100644
+index 6d5ffba..152afa9 100644
 --- a/lib/ui/timetable.dart
 +++ b/lib/ui/timetable.dart
-@@ -494,7 +494,9 @@ class _TimetableSectionState extends State<TimetableSection> {
+@@ -12,6 +12,7 @@ import '../xlsx.dart';
+ import 'save_file.dart';
+ import 'widgets.dart';
+ import 'system.dart';
++import 'medq_dialog.dart';
+ 
+ /// The semester's teaching schedule as a real timetable: a strip of the
+ /// semester's own weeks over a week grid with the days across the top and the
+@@ -494,7 +495,9 @@ class _TimetableSectionState extends State<TimetableSection> {
            Padding(
              padding: const EdgeInsets.symmetric(vertical: 16),
              child: Text(
@@ -4278,3 +5330,137 @@ index 6d5ffba..54c057c 100644
                style: TextStyle(fontSize: 12.5, color: T.muted),
              ),
            )
+@@ -549,9 +552,12 @@ class _TimetableSectionState extends State<TimetableSection> {
+     final code = _moduleCode(s);
+     final group = _groupName(s);
+     final place = (s.place ?? '').trim();
++    final university = (s.university ?? '').trim();
++    final hasTopic = s.topic.trim().isNotEmpty;
+     final meta = [
+       if (code.isNotEmpty) code,
+       if (place.isNotEmpty) place,
++      if (university.isNotEmpty) university,
+       if (group.isNotEmpty) group,
+     ].join(' · ');
+     return Container(
+@@ -578,10 +584,13 @@ class _TimetableSectionState extends State<TimetableSection> {
+               crossAxisAlignment: CrossAxisAlignment.start,
+               mainAxisSize: MainAxisSize.min,
+               children: [
+-                Text(s.topic,
++                Text(hasTopic ? s.topic : 'No topic yet',
+                     maxLines: 2,
+                     overflow: TextOverflow.ellipsis,
+-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: T.ink)),
++                    style: TextStyle(
++                        fontSize: 13.5,
++                        fontWeight: hasTopic ? FontWeight.w600 : FontWeight.w400,
++                        color: hasTopic ? T.ink : T.faint)),
+                 if (meta.isNotEmpty)
+                   Padding(
+                     padding: const EdgeInsets.only(top: 3),
+@@ -763,7 +772,7 @@ class _TimetableSectionState extends State<TimetableSection> {
+     }
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Import from Excel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: SizedBox(
+           width: 480,
+@@ -875,7 +884,7 @@ class _TimetableSectionState extends State<TimetableSection> {
+             final count = TextEditingController(text: (g?.studentCount ?? 0) == 0 ? '' : '${g!.studentCount}');
+             final ok = await showDialog<bool>(
+               context: ctx,
+-              builder: (c2) => AlertDialog(
++              builder: (c2) => MedqAlertDialog(
+                 title: Text(g == null ? 'New group' : 'Edit group',
+                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                 content: Column(mainAxisSize: MainAxisSize.min, children: [
+@@ -903,7 +912,7 @@ class _TimetableSectionState extends State<TimetableSection> {
+             setLocal(() {});
+           }
+ 
+-          return AlertDialog(
++          return MedqAlertDialog(
+             title: const Text('Groups', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+             content: SizedBox(
+               width: 380,
+@@ -971,7 +980,7 @@ class _TimetableSectionState extends State<TimetableSection> {
+           final plan = _preview(moduleId, weeks.text, perWeek.text, days);
+           final groups = widget.groups;
+           final chosen = groups.isEmpty ? 1 : math.max(1, pickedGroups.length);
+-          return AlertDialog(
++          return MedqAlertDialog(
+             title: const Text('Fill from a module', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+             content: SizedBox(
+               width: 460,
+diff --git a/lib/ui/topic_page.dart b/lib/ui/topic_page.dart
+index eccda43..105127e 100644
+--- a/lib/ui/topic_page.dart
++++ b/lib/ui/topic_page.dart
+@@ -13,6 +13,7 @@ import 'widgets.dart';
+ import 'system.dart';
+ import '../bank_export.dart';
+ import 'export_actions.dart';
++import 'medq_dialog.dart';
+ 
+ /// One topic on its own page: the material for it first, then its questions.
+ /// Opened by tapping a topic in the module page.
+@@ -434,7 +435,7 @@ class _TopicPageState extends State<TopicPage> {
+     final name = mat.filename ?? mat.title;
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Remove this file?',
+             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: Text(
+@@ -472,7 +473,7 @@ class _TopicPageState extends State<TopicPage> {
+         TextEditingController(text: isLink ? (mat.link ?? '') : '');
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: Text(isLink ? 'Edit link' : 'Edit file'),
+         content: Column(
+           mainAxisSize: MainAxisSize.min,
+@@ -714,7 +715,7 @@ class _TopicPageState extends State<TopicPage> {
+   Future<void> _deleteQuestion(Question q) async {
+     final yes = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: const Text('Delete this question?'),
+         content: const Text('It goes to the trash and can be brought back from there.'),
+         actions: [
+diff --git a/lib/ui/users_page.dart b/lib/ui/users_page.dart
+index b9d1b95..51553c7 100644
+--- a/lib/ui/users_page.dart
++++ b/lib/ui/users_page.dart
+@@ -5,6 +5,7 @@ import '../state.dart';
+ import '../theme.dart';
+ import 'widgets.dart';
+ import 'system.dart';
++import 'medq_dialog.dart';
+ 
+ /// Admin only: accounts and what each one is allowed to do.
+ class UsersPage extends StatefulWidget {
+@@ -35,7 +36,7 @@ class _UsersPageState extends State<UsersPage> {
+     final created = await showDialog<bool>(
+       context: context,
+       builder: (ctx) => StatefulBuilder(
+-        builder: (ctx, setLocal) => AlertDialog(
++        builder: (ctx, setLocal) => MedqAlertDialog(
+           title: const Text('New account',
+               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+           content: SizedBox(
+@@ -117,7 +118,7 @@ class _UsersPageState extends State<UsersPage> {
+     final password = TextEditingController();
+     final ok = await showDialog<bool>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
++      builder: (ctx) => MedqAlertDialog(
+         title: Text('New password for ${u.username}',
+             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+         content: TextField(
