@@ -4452,10 +4452,10 @@ index fe7cc16..3409f85 100644
              child: PrimaryAction(
 diff --git a/lib/ui/teaching_schedule.dart b/lib/ui/teaching_schedule.dart
 new file mode 100644
-index 0000000..3086abf
+index 0000000..5632126
 --- /dev/null
 +++ b/lib/ui/teaching_schedule.dart
-@@ -0,0 +1,442 @@
+@@ -0,0 +1,449 @@
 +import 'package:flutter/material.dart';
 +
 +import '../db/dao.dart';
@@ -4769,9 +4769,14 @@ index 0000000..3086abf
 +                ],
 +              ),
 +            ),
-+            PopupMenuButton<String>(
++            Row(
++              mainAxisSize: MainAxisSize.min,
++              children: [
++                PopupMenuButton<String>(
 +              tooltip: 'Lesson actions',
 +              padding: EdgeInsets.zero,
++              iconSize: 18,
++              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
 +              icon: Icon(Icons.more_horiz_rounded, size: 18, color: T.muted),
 +              onSelected: (v) {
 +                if (v == 'edit') _editLesson(s);
@@ -4796,7 +4801,9 @@ index 0000000..3086abf
 +                ),
 +              ],
 +            ),
-+            Icon(Icons.chevron_right_rounded, size: 18, color: T.faint),
++                Icon(Icons.chevron_right_rounded, size: 18, color: T.faint),
++              ],
++            ),
 +          ],
 +        ),
 +      ),
