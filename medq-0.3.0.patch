@@ -2889,10 +2889,10 @@ index e6e7e99..075c635 100644
            mainAxisSize: MainAxisSize.min,
 diff --git a/lib/ui/session_form.dart b/lib/ui/session_form.dart
 new file mode 100644
-index 0000000..b3ba4db
+index 0000000..7837b1a
 --- /dev/null
 +++ b/lib/ui/session_form.dart
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,241 @@
 +import 'package:flutter/material.dart';
 +
 +import '../models.dart';
@@ -3037,6 +3037,8 @@ index 0000000..b3ba4db
 +      final d = monday.add(Duration(days: i));
 +      final selected = d.year == date.year && d.month == date.month && d.day == date.day;
 +      out.add(ChoiceChip(
++        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
++        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
 +        label: Text('${_dayNames[i].substring(0, 3)} ${d.day}',
 +            style: TextStyle(
 +                fontSize: 11.5,
@@ -4450,10 +4452,10 @@ index fe7cc16..3409f85 100644
              child: PrimaryAction(
 diff --git a/lib/ui/teaching_schedule.dart b/lib/ui/teaching_schedule.dart
 new file mode 100644
-index 0000000..c2f88ac
+index 0000000..3086abf
 --- /dev/null
 +++ b/lib/ui/teaching_schedule.dart
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,442 @@
 +import 'package:flutter/material.dart';
 +
 +import '../db/dao.dart';
@@ -4494,6 +4496,8 @@ index 0000000..c2f88ac
 +  @override
 +  void initState() {
 +    super.initState();
++    // This page draws its own header, so it names itself in the app bar.
++    AppState.headerTitle.value = 'Teaching schedule';
 +    _load();
 +  }
 +
