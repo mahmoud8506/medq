@@ -39,7 +39,7 @@ jobs:
 
       - name: Bump version for this build
         run: |
-          sed -i 's/^version: 0.2.8+10$/version: 0.3.0+12/' pubspec.yaml
+          sed -i 's/^version: 0.2.8+10$/version: 0.3.1+13/' pubspec.yaml
           grep '^version' pubspec.yaml
 
       - name: Packages
@@ -64,7 +64,7 @@ jobs:
         run: ls -l build/web/sqflite_sw.js build/web/sqlite3.wasm
 
       - name: Zip web
-        run: cd build/web && zip -qr "$GITHUB_WORKSPACE/medq-web-0.3.0.zip" .
+        run: cd build/web && zip -qr "$GITHUB_WORKSPACE/medq-web-0.3.1.zip" .
 
       - name: Upload run artifacts
         uses: actions/upload-artifact@v4
@@ -72,16 +72,16 @@ jobs:
           name: medq-0.3.0
           path: |
             build/app/outputs/flutter-apk/app-release.apk
-            medq-web-0.3.0.zip
+            medq-web-0.3.1.zip
 
       - name: Publish as a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Republishing over the same tag: clear the old release and its tag first.
-          gh release delete medq-build-2026-12-25c --yes --cleanup-tag || true
-          gh release create medq-build-2026-12-25c \
-            --title "MedQ 0.3.0 - question preview, lessons, option B dialogs" \
+          gh release delete medq-build-2026-12-25d --yes --cleanup-tag || true
+          gh release create medq-build-2026-12-25d \
+            --title "MedQ 0.3.1 - teaching schedule and lesson page, dialogs on the B frame" \
             --notes "Student preview beside Save question; lessons with topic, lecturer and reminder; Schedule is the one page for the plan; Exams page redesigned with Questions to Excel; dialogs on the option B frame. APK is unsigned here and signed outside CI with the MedQ release key." \
             build/app/outputs/flutter-apk/app-release.apk#MedQ-unsigned.apk \
-            medq-web-0.3.0.zip
+            medq-web-0.3.1.zip
