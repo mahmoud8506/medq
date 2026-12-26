@@ -34,7 +34,8 @@ jobs:
           grep -n -A5 'packaging {' android/app/build.gradle.kts
 
       - name: Verify release version
-        run: grep -qx 'version: 0.3.2+14' pubspec.yaml
+        run: |
+          grep -qx 'version: 0.3.2+14' pubspec.yaml
 
       - name: Set up the release signing key
         env:
