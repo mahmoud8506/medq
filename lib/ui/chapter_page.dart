@@ -527,27 +527,28 @@ class _ChapterPageState extends State<ChapterPage> {
         ));
         out.add(const SizedBox(height: 8));
       } else {
-        for (final sentence in splitSentences(block.text)) {
-          out.add(SelectableText.rich(
-            TextSpan(children: [
-              for (final r in inlineRuns(sentence))
-                TextSpan(
-                    text: r.text,
-                    style: TextStyle(
-                        fontWeight: r.bold ? FontWeight.w700 : FontWeight.w400)),
-            ]),
-            textAlign: sentenceFillsLine(plainText(sentence))
-                ? TextAlign.justify
-                : TextAlign.left,
-            style: TextStyle(
-                fontFamily: 'Georgia',
-                fontSize: body,
-                height: 1.85,
-                color: Color(rt.ink)),
-          ));
-          out.add(const SizedBox(height: 5));
+        // The sentences of a paragraph stay one per line, and the paragraph is
+        // set justified as a block: both edges are even, and only the last line
+        // of the paragraph is left, the way a book sets it.
+        final sentences = splitSentences(block.text);
+        final spans = <TextSpan>[];
+        for (var k = 0; k < sentences.length; k++) {
+          for (final r in inlineRuns(sentences[k])) {
+            spans.add(_span(r));
+          }
+          if (k < sentences.length - 1) spans.add(const TextSpan(text: '\n'));
         }
-        out.add(const SizedBox(height: 8));
+        out.add(SelectableText.rich(
+          contextMenuBuilder: _selectionMenu,
+          TextSpan(children: spans),
+          textAlign: block.align != 0 ? _alignOf(block) : TextAlign.justify,
+          style: TextStyle(
+              fontFamily: 'Georgia',
+              fontSize: body,
+              height: 1.85,
+              color: Color(rt.ink)),
+        ));
+        out.add(const SizedBox(height: 10));
       }
       // Spread the pictures and tables through the text, one after each
       // stretch of prose, so nothing is stacked at the end.

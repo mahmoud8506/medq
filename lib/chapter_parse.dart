@@ -33,7 +33,11 @@ bool _looksLikeHeading(String text, {bool bold = false}) {
       .hasMatch(t)) {
     return true;
   }
-  if (RegExp(r'^\d{1,2}\s*[.)\-]\s*\S').hasMatch(t) && t.length < 90) return true;
+  if (RegExp(r'^\d{1,2}\s*[.)\-]\s*\S').hasMatch(t) &&
+      t.length < 60 &&
+      !t.endsWith('.')) {
+    return true;
+  }
   if (bold && !t.endsWith('.') && t.split(' ').length <= 12) return true;
   return false;
 }
@@ -81,16 +85,20 @@ List<ChapterDraft> _fromDocx(Uint8List bytes) {
     tables = 0;
   }
 
-  bool isHeading(XmlElement p) {
+  /// How deep a heading is: 1 for a chapter title, 2 and more for a section
+  /// inside the chapter, 0 when the paragraph is not a heading at all.
+  int headingLevel(XmlElement p) {
     final style =
         p.findAllElements('w:pStyle').firstOrNull?.getAttribute('w:val') ?? '';
     final s = style.toLowerCase();
     final outline =
         p.findAllElements('w:outlineLvl').firstOrNull?.getAttribute('w:val');
     final level = outline == null ? null : int.tryParse(outline);
-    if (s.contains('heading') || s == 'title' || s == 'subtitle') return true;
-    if (level != null && level >= 0 && level < 9) return true;
-    return false;
+    if (s == 'title') return 1;
+    final digit = RegExp(r'(\d+)').firstMatch(s)?.group(1);
+    if (s.contains('heading')) return int.tryParse(digit ?? '1') ?? 1;
+    if (level != null && level >= 0 && level < 9) return level + 1;
+    return 0;
   }
 
   String textOf(XmlElement p) {
@@ -107,8 +115,28 @@ List<ChapterDraft> _fromDocx(Uint8List bytes) {
   void addParagraph(XmlElement p) {
     final text = textOf(p);
     if (text.isEmpty) return;
-    final heading = styledHeadings ? isHeading(p) : _looksLikeHeading(text);
-    if (heading) {
+    if (styledHeadings) {
+      final level = headingLevel(p);
+      if (level == 1) {
+        // Only a chapter-level heading starts a new chapter: a section
+        // heading belongs inside the chapter it is in.
+        flush();
+        title = text;
+        return;
+      }
+      if (level >= 2) {
+        lines.add('## $text');
+        return;
+      }
+      lines.add(text);
+      return;
+    }
+    // With no heading styles to go on, only a line that says it is a chapter
+    // starts one. Guessing from the shape of a line turned every numbered
+    // section of a well-structured file into a chapter of its own.
+    if (RegExp(r'^(chapter|unit|part|section|فصل|الفصل|الباب|الوحدة)\b',
+            caseSensitive: false)
+        .hasMatch(text)) {
       flush();
       title = text;
     } else {
@@ -129,7 +157,9 @@ List<ChapterDraft> _fromDocx(Uint8List bytes) {
             .trim();
         cells.add(text);
       }
-      if (cells.any((c) => c.isNotEmpty)) rows.add(cells.join(' | '));
+      if (cells.any((c) => c.isNotEmpty)) {
+        rows.add('| ${cells.join(' | ')} |');
+      }
     }
     if (rows.isEmpty) return;
     tables++;
