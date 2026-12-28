@@ -153,6 +153,7 @@ class AppState extends ChangeNotifier {
 
   void go(int index) {
     nav = index;
+    bookModuleId = null;
     moduleEditorId = null;
     topicPageId = null;
     questionEditorId = null;
@@ -181,6 +182,7 @@ class AppState extends ChangeNotifier {
   }
 
   void openModule(int id) {
+    bookModuleId = null;
     moduleEditorId = id;
     topicPageId = null;
     questionEditorId = null;

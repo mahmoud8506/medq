@@ -147,9 +147,6 @@ class _AppShellState extends State<AppShell> {
       return ModuleEditorPage(
           moduleId: s.moduleEditorId == 0 ? null : s.moduleEditorId);
     }
-    if (s.bookModuleId != null) {
-      return BookPage(moduleId: s.bookModuleId!);
-    }
     if (s.paperExamId != null) {
       return ExamPaperPage(examId: s.paperExamId!);
     }
@@ -157,8 +154,13 @@ class _AppShellState extends State<AppShell> {
       return ExamBuilderPage(
           examId: s.examEditorId == 0 ? null : s.examEditorId);
     }
+    // A chapter opens over its book, so it is checked before it: the book
+    // stays set underneath and back returns to it.
     if (s.topicPageId != null) {
       return ChapterPage(topicId: s.topicPageId!);
+    }
+    if (s.bookModuleId != null) {
+      return BookPage(moduleId: s.bookModuleId!);
     }
     if (s.lessonSession != null) {
       return LessonPage(session: s.lessonSession!);
@@ -737,7 +739,9 @@ class _AppShellState extends State<AppShell> {
   Widget _topBar() {
     final s = AppState.I;
     final crumbs = <String>[];
-    if (s.moduleEditorId != null) {
+    if (s.bookModuleId != null && s.topicPageId == null) {
+      crumbs.addAll(['Semester', 'Book']);
+    } else if (s.moduleEditorId != null) {
       crumbs.addAll(
           ['Modules', s.moduleEditorId == 0 ? 'New module' : 'Module details']);
     } else if (s.questionEditorId != null) {
@@ -758,7 +762,7 @@ class _AppShellState extends State<AppShell> {
         children: [
           if (crumbs.length > 1) ...[
             InkWell(
-              onTap: s.closeEditor,
+              onTap: s.bookModuleId != null ? s.closeBook : s.closeEditor,
               child: Text(crumbs.first,
                   style: TextStyle(fontSize: 12.5, color: T.muted)),
             ),
@@ -774,6 +778,20 @@ class _AppShellState extends State<AppShell> {
                 style: TextStyle(
                     fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
           const Spacer(),
+          if (s.bookImportAction != null)
+            IconButton(
+              tooltip: 'Import chapters',
+              onPressed: s.bookImportAction,
+              icon: Icon(Icons.upload_file_outlined, size: 18, color: T.indigo),
+              visualDensity: VisualDensity.compact,
+            ),
+          if (s.bookExportAction != null)
+            IconButton(
+              tooltip: 'Export the book',
+              onPressed: s.bookExportAction,
+              icon: Icon(Icons.ios_share_rounded, size: 18, color: T.indigo),
+              visualDensity: VisualDensity.compact,
+            ),
           _termSwitcher(s),
           IconButton(
             tooltip: 'New semester',
@@ -914,6 +932,20 @@ class _AppShellState extends State<AppShell> {
       actions: bare
           ? const []
           : [
+        if (s.bookImportAction != null)
+          IconButton(
+            tooltip: 'Import chapters',
+            onPressed: s.bookImportAction,
+            icon: Icon(Icons.upload_file_outlined, size: 20, color: T.ink),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+          ),
+        if (s.bookExportAction != null)
+          IconButton(
+            tooltip: 'Export the book',
+            onPressed: s.bookExportAction,
+            icon: Icon(Icons.ios_share_rounded, size: 20, color: T.ink),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+          ),
         PopupMenuButton<String>(
           tooltip: 'Account',
           position: PopupMenuPosition.under,

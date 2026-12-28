@@ -19,6 +19,10 @@ const double kCardTile = 36;
 const double kCardIcon = 19;
 const double kPrimaryHeight = 52;
 
+/// "1 question" / "2 questions": a count never reads as a plural when it is one.
+String count(int n, String singular, [String? plural]) =>
+    '$n ${n == 1 ? singular : (plural ?? '${singular}s')}';
+
 /// The 40 dp tile look, for menus and buttons that supply their own child.
 Widget tileVisual(IconData icon, {bool active = false}) {
   return SizedBox(

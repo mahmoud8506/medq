@@ -42,6 +42,26 @@ class _ChapterPageState extends State<ChapterPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    // Hand the app bar back to the book or the page underneath.
+    AppState.headerTitle.value = '';
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(ChapterPage old) {
+    super.didUpdateWidget(old);
+    // The page edge turns to another chapter: same screen, new chapter.
+    if (old.topicId != widget.topicId) {
+      setState(() {
+        loading = true;
+        imageBytes.clear();
+      });
+      _load();
+    }
+  }
+
   Future<void> _load() async {
     final t = await Dao.topic(widget.topicId);
     Module? mod;
@@ -58,6 +78,7 @@ class _ChapterPageState extends State<ChapterPage> {
       if (b != null && b.isNotEmpty) bytes[m.id] = Uint8List.fromList(b);
     }
     AppState.I.chapterBook = mod?.name;
+    AppState.headerTitle.value = mod?.name ?? 'Chapter';
     if (!mounted) return;
     setState(() {
       topic = t;

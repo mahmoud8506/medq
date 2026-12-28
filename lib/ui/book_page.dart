@@ -36,6 +36,11 @@ class _BookPageState extends State<BookPage> {
     super.initState();
     AppState.I.bookImportAction = _import;
     AppState.I.bookExportAction = _exportBook;
+    // The app bar is built before the page in the same frame, so it only sees
+    // these two once the page has asked for one more frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppState.I.refresh();
+    });
     _load();
   }
 
@@ -43,6 +48,8 @@ class _BookPageState extends State<BookPage> {
   void dispose() {
     AppState.I.bookImportAction = null;
     AppState.I.bookExportAction = null;
+    // Hand the app bar back to whatever page comes next.
+    AppState.headerTitle.value = '';
     super.dispose();
   }
 
@@ -70,6 +77,7 @@ class _BookPageState extends State<BookPage> {
       tables..clear()..addAll(tab);
       loading = false;
     });
+    if (mod != null) AppState.headerTitle.value = mod.name;
   }
 
   Future<void> _addChapter() async {
@@ -211,9 +219,9 @@ class _BookPageState extends State<BookPage> {
   String _meta(Topic t) {
     final parts = <String>[
       (t.body ?? '').trim().isEmpty ? 'No text yet' : 'Text',
-      if ((images[t.id] ?? 0) > 0) '${images[t.id]} images',
-      if ((tables[t.id] ?? 0) > 0) '${tables[t.id]} tables',
-      '${t.questionCount} questions',
+      if ((images[t.id] ?? 0) > 0) count(images[t.id]!, 'image'),
+      if ((tables[t.id] ?? 0) > 0) count(tables[t.id]!, 'table'),
+      count(t.questionCount, 'question'),
     ];
     return parts.join(' · ');
   }
@@ -269,7 +277,7 @@ class _BookPageState extends State<BookPage> {
                                         color: T.ink)),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${mod.code} · ${chapters.length} chapters · ${mod.questionCount} questions',
+                                  '${mod.code} · ${count(chapters.length, 'chapter')} · ${count(mod.questionCount, 'question')}',
                                   style: TextStyle(
                                       fontSize: 12, color: T.muted),
                                 ),
@@ -298,9 +306,11 @@ class _BookPageState extends State<BookPage> {
                 AppCard(
                   title: 'Chapters',
                   subtitle: 'A chapter is the topic of this module',
-                  stackTrailingWhenNarrow: true,
                   trailing: Text('${chapters.length}',
-                      style: TextStyle(fontSize: 12, color: T.muted)),
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: T.inkSoft)),
                   child: chapters.isEmpty
                       ? EmptyState(
                           icon: Icons.menu_book_outlined,
@@ -328,7 +338,7 @@ class _BookPageState extends State<BookPage> {
                         icon: Icons.download_outlined,
                         title: 'Export the whole book',
                         detail:
-                            'PDF, Word or PowerPoint · all ${chapters.length} chapters',
+                            'PDF, Word or PowerPoint · all ${count(chapters.length, 'chapter')}',
                         onTap: () => exportBookSheet(context, book: mod),
                       ),
                       Container(height: 1, color: T.borderSoft),
@@ -344,12 +354,6 @@ class _BookPageState extends State<BookPage> {
               ],
             ),
           ),
-        ),
-        EditorSaveBar(
-          saveLabel: 'Done',
-          onSave: () => AppState.I.closeBook(),
-          onCancel: () => AppState.I.openModule(mod.id),
-          cancelLabel: 'Open module',
         ),
       ],
     );
