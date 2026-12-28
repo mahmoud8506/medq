@@ -360,10 +360,36 @@ subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
 
   // Book -------------------------------------------------------------------
 
+  /// Whether the Book section is folded. Kept in the app's settings so it stays
+  /// the way he left it.
+  bool booksOpen = true;
+  bool _booksLoaded = false;
+
+  Future<void> _loadBooksOpen() async {
+    if (_booksLoaded) return;
+    _booksLoaded = true;
+    final raw = await Dao.setting('book_section_open');
+    if (!mounted) return;
+    setState(() => booksOpen = raw != '0');
+  }
+
+  Future<void> _toggleBooks() async {
+    final next = !booksOpen;
+    setState(() => booksOpen = next);
+    await Dao.setSetting('book_section_open', next ? '1' : '0');
+  }
+
   /// The books of this semester: one per module, each opening its chapters.
   Widget _bookSection() {
+    _loadBooksOpen();
     return AppCard(
       title: 'Book',
+      onHeaderTap: _toggleBooks,
+      headerTrailing: AnimatedRotation(
+        turns: booksOpen ? 0.25 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: Icon(Icons.chevron_right_rounded, size: 20, color: T.muted),
+      ),
       leading: Container(
         width: 34,
         height: 34,
@@ -378,7 +404,9 @@ subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
         icon: const Icon(Icons.add, size: 15),
         label: const Text('Add book'),
       ),
-      child: modules.isEmpty
+      child: !booksOpen
+          ? const SizedBox.shrink()
+          : modules.isEmpty
           ? EmptyState(
               icon: Icons.menu_book_outlined,
               title: 'No books yet',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../book_layout.dart';
+import '../last_read.dart';
 import '../bookmarks.dart';
 import '../db/dao.dart';
 import '../models.dart';
@@ -26,6 +27,7 @@ class _BookContentsPageState extends State<BookContentsPage> {
   Module? book;
   List<Topic> chapters = const [];
   Set<int> marks = {};
+  int? current;
 
   @override
   void initState() {
@@ -38,11 +40,13 @@ class _BookContentsPageState extends State<BookContentsPage> {
     final mod = mods.where((m) => m.id == widget.moduleId).firstOrNull;
     final list = mod == null ? <Topic>[] : await Dao.topics(mod.id);
     final m = await Bookmarks.load();
+    final here = await LastRead.get(widget.moduleId);
     if (!mounted) return;
     setState(() {
       book = mod;
       chapters = list;
       marks = m;
+      current = here;
       loading = false;
     });
   }
@@ -81,8 +85,11 @@ class _BookContentsPageState extends State<BookContentsPage> {
                       color: T.muted),
                 ),
                 const SizedBox(height: 10),
-                AppCard(
-                  padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+                Container(
+                  decoration: BoxDecoration(
+                      color: T.card,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: T.border)),
                   child: Column(
                     children: [
                       for (var i = 0; i < chapters.length; i++)
@@ -103,49 +110,80 @@ class _BookContentsPageState extends State<BookContentsPage> {
 
   Widget _row(int i, Topic t, BookPages pages, bool last) {
     final marked = marks.contains(t.id);
+    final isCurrent = current == t.id;
+    final hasText = (t.body ?? '').trim().isNotEmpty;
+    final state = <String>[
+      hasText ? 'Read' : 'No text yet',
+      if (t.questionCount > 0) count(t.questionCount, 'question'),
+    ].join(' · ');
     return InkWell(
       onTap: () => _open(t.id),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+        constraints: const BoxConstraints(minHeight: 60),
         decoration: BoxDecoration(
             border: Border(
                 bottom: BorderSide(
                     color: last ? Colors.transparent : T.borderSoft))),
         child: Row(
           children: [
+            // The current chapter carries a copper edge, the way a bookmark
+            // ribbon marks the page you are on.
+            Container(
+              width: 3,
+              height: 44,
+              margin: const EdgeInsets.only(right: 12),
+              decoration: BoxDecoration(
+                  color: isCurrent ? T.indigo : Colors.transparent,
+                  borderRadius: BorderRadius.circular(2)),
+            ),
             SizedBox(
-              width: 24,
+              width: 22,
               child: Text('${i + 1}',
                   textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 12, color: T.muted)),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isCurrent ? T.indigo : T.faint)),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(t.name,
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: T.ink)),
-                  const SizedBox(height: 2),
-                  Text(
-                    (t.body ?? '').trim().isEmpty
-                        ? 'No text yet'
-                        : count(t.questionCount, 'question'),
-                    style: TextStyle(fontSize: 11, color: T.muted),
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(t.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15,
+                            height: 1.25,
+                            fontWeight:
+                                isCurrent ? FontWeight.w700 : FontWeight.w600,
+                            color: isCurrent ? T.indigo : T.ink)),
+                    const SizedBox(height: 3),
+                    Text(state,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: T.muted)),
+                  ],
+                ),
               ),
             ),
             if (marked)
               Padding(
-                padding: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.bookmark_rounded, size: 15, color: T.indigo),
               ),
-            Text('${pages.pageOf(i)}',
-                style: TextStyle(fontSize: 12, color: T.muted)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
+              child: Text('${pages.pageOf(i)}',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: T.muted)),
+            ),
           ],
         ),
       ),

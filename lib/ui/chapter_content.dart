@@ -107,6 +107,57 @@ class _ChapterTextDialog extends StatefulWidget {
   State<_ChapterTextDialog> createState() => _ChapterTextDialogState();
 }
 
+class _TableSizeDialog extends StatefulWidget {
+  @override
+  State<_TableSizeDialog> createState() => _TableSizeDialogState();
+}
+
+class _TableSizeDialogState extends State<_TableSizeDialog> {
+  int rows = 3;
+  int cols = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    return MedqDialog(
+      title: 'Insert a table',
+      saveLabel: 'Insert ${rows} × $cols',
+      onCancel: () => Navigator.pop(context),
+      onSave: () => Navigator.pop(context, [rows, cols]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _stepper('Rows', rows, (v) => setState(() => rows = v.clamp(1, 12))),
+          const SizedBox(height: 10),
+          _stepper('Columns', cols, (v) => setState(() => cols = v.clamp(1, 6))),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepper(String label, int value, ValueChanged<int> onChanged) {
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: TextStyle(fontSize: 13, color: T.ink))),
+        IconButton(
+          onPressed: () => onChanged(value - 1),
+          icon: const Icon(Icons.remove_circle_outline, size: 20),
+        ),
+        SizedBox(
+          width: 28,
+          child: Text('$value',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        ),
+        IconButton(
+          onPressed: () => onChanged(value + 1),
+          icon: const Icon(Icons.add_circle_outline, size: 20),
+        ),
+      ],
+    );
+  }
+}
+
 class _ChapterTextDialogState extends State<_ChapterTextDialog> {
   late final TextEditingController ctrl =
       TextEditingController(text: widget.current ?? '');
@@ -176,6 +227,99 @@ class _ChapterTextDialogState extends State<_ChapterTextDialog> {
     setState(() => note = level == 0
         ? 'Set as normal text.'
         : (level == 1 ? 'Set as a main heading.' : 'Set as a subheading.'));
+  }
+
+  /// Wraps the selection in a pair of marks; with no selection it wraps the
+  /// word the cursor is in, so a tap still does something sensible.
+  void _wrap(String open, String close) {
+    final text = ctrl.text;
+    var sel = ctrl.selection;
+    if (sel.isCollapsed) {
+      var start = sel.start;
+      while (start > 0 && !RegExp(r'[\s\n]').hasMatch(text[start - 1])) {
+        start--;
+      }
+      var end = sel.end;
+      while (end < text.length && !RegExp(r'[\s\n]').hasMatch(text[end])) {
+        end++;
+      }
+      if (start == end) {
+        setState(() => note = 'Select the words first.');
+        return;
+      }
+      sel = TextSelection(baseOffset: start, extentOffset: end);
+    }
+    final chosen = text.substring(sel.start, sel.end);
+    final next = text.replaceRange(sel.start, sel.end, '$open$chosen$close');
+    ctrl.value = TextEditingValue(
+        text: next,
+        selection: TextSelection(
+            baseOffset: sel.start, extentOffset: sel.end + open.length + close.length));
+    setState(() => note = '');
+  }
+
+  /// Asks for rows and columns, then writes an empty table into the text as
+  /// `| a | b |` lines: it saves with the chapter and exports with it.
+  Future<void> _insertTable() async {
+    final size = await showDialog<List<int>>(
+      context: context,
+      builder: (ctx) => _TableSizeDialog(),
+    );
+    if (size == null) return;
+    final rows = size[0];
+    final cols = size[1];
+    final buffer = StringBuffer();
+    for (var r = 0; r < rows; r++) {
+      buffer.write('\n');
+      buffer.write('|');
+      for (var c = 0; c < cols; c++) {
+        buffer.write(r == 0 ? ' Column ${c + 1} |' : '  |');
+      }
+    }
+    final text = ctrl.text;
+    final at = ctrl.selection.start < 0 ? text.length : ctrl.selection.end;
+    final next = '${text.substring(0, at)}\n$buffer\n${text.substring(at)}';
+    ctrl.value = TextEditingValue(
+        text: next, selection: TextSelection.collapsed(offset: at + buffer.length + 2));
+    setState(() => note = 'Table of $rows × $cols added: tap a cell in the text to fill it.');
+  }
+
+  void _picture() =>
+      Navigator.pop(context, ChapterTextResult(ctrl.text, addPicture: true));
+
+  void _numbered() {
+    final range = _lines();
+    final text = ctrl.text;
+    final lines = text.substring(range.start, range.end).split('\n');
+    var n = 1;
+    final next = lines.map((l) {
+      if (l.trim().isEmpty) return l;
+      final stripped = l.replaceFirst(RegExp(r'^\d{1,3}\.\s+'), '');
+      return '${n++}. $stripped';
+    }).join('\n');
+    ctrl.value = TextEditingValue(
+        text: text.replaceRange(range.start, range.end, next),
+        selection: TextSelection.collapsed(offset: range.start + next.length));
+    setState(() {});
+  }
+
+  /// 0 left, 1 centre, 2 right, applied to every line of the selection.
+  void _align(int align) {
+    final range = _lines();
+    final text = ctrl.text;
+    final mark = align == 1 ? '^c ' : (align == 2 ? '^r ' : '');
+    final next = text
+        .substring(range.start, range.end)
+        .split('\n')
+        .map((l) {
+          final bare = l.replaceFirst(RegExp(r'^\^[cr] '), '');
+          return l.trim().isEmpty ? l : '$mark$bare';
+        })
+        .join('\n');
+    ctrl.value = TextEditingValue(
+        text: text.replaceRange(range.start, range.end, next),
+        selection: TextSelection.collapsed(offset: range.start + next.length));
+    setState(() {});
   }
 
   void _highlight() {
@@ -252,13 +396,17 @@ class _ChapterTextDialogState extends State<_ChapterTextDialog> {
         : 'Read ${drafts.length} chapters from ${file.name}, as headings in this text.');
   }
 
+  Widget _divider() => Container(
+      width: 1, height: 18, margin: const EdgeInsets.symmetric(horizontal: 3), color: T.border);
+
   Widget _tool(IconData icon, String tip, VoidCallback onTap) {
     return IconButton(
       tooltip: tip,
       onPressed: onTap,
-      icon: Icon(icon, size: 19, color: T.ink),
+      icon: Icon(icon, size: 20, color: T.inkSoft),
+      padding: EdgeInsets.zero,
       visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+      constraints: const BoxConstraints.tightFor(width: 38, height: 40),
     );
   }
 
@@ -280,37 +428,55 @@ class _ChapterTextDialogState extends State<_ChapterTextDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                PopupMenuButton<int>(
-                  tooltip: 'Text style',
-                  onSelected: _style,
-                  icon: Icon(Icons.format_size_rounded, size: 19, color: T.ink),
-                  itemBuilder: (ctx) => const [
-                    PopupMenuItem(
-                        value: 1,
-                        child: Text('Main heading',
-                            style: TextStyle(
-                                fontSize: 15, fontWeight: FontWeight.w700))),
-                    PopupMenuItem(
-                        value: 2,
-                        child: Text('Subheading',
-                            style: TextStyle(
-                                fontSize: 13.5, fontWeight: FontWeight.w600))),
-                    PopupMenuItem(value: 0, child: Text('Normal text')),
+            SizedBox(
+              height: 44,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    PopupMenuButton<int>(
+                      tooltip: 'Text style',
+                      onSelected: _style,
+                      icon: Icon(Icons.format_size_rounded, size: 20, color: T.inkSoft),
+                      itemBuilder: (ctx) => const [
+                        PopupMenuItem(
+                            value: 1,
+                            child: Text('Main heading',
+                                style: TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.w700))),
+                        PopupMenuItem(
+                            value: 2,
+                            child: Text('Subheading',
+                                style: TextStyle(
+                                    fontSize: 13.5, fontWeight: FontWeight.w600))),
+                        PopupMenuItem(value: 0, child: Text('Normal text')),
+                      ],
+                    ),
+                    _tool(Icons.format_bold_rounded, 'Bold', () => _wrap('**', '**')),
+                    _tool(Icons.format_italic_rounded, 'Italic',
+                        () => _wrap('*', '*')),
+                    _tool(Icons.format_underlined_rounded, 'Underline',
+                        () => _wrap('__', '__')),
+                    _tool(Icons.brush_rounded, 'Highlight', _highlight),
+                    _tool(Icons.palette_rounded, 'Text colour',
+                        () => _wrap('[r]', '[/]')),
+                    _divider(),
+                    _tool(Icons.format_list_bulleted_rounded, 'Bullet',
+                        () => _prefixLine('- ')),
+                    _tool(Icons.format_list_numbered_rounded, 'Numbered list',
+                        _numbered),
+                    _divider(),
+                    _tool(Icons.format_align_left_rounded, 'Left', () => _align(0)),
+                    _tool(Icons.format_align_center_rounded, 'Centre',
+                        () => _align(1)),
+                    _tool(Icons.format_align_right_rounded, 'Right', () => _align(2)),
+                    _divider(),
+                    _tool(Icons.table_chart_rounded, 'Insert a table', _insertTable),
+                    _tool(Icons.image_rounded, 'Insert a picture', _picture),
+                    _tool(Icons.upload_file_rounded, 'From a file', _fromFile),
                   ],
                 ),
-                _tool(Icons.format_bold_rounded, 'Bold', _bold),
-                _tool(Icons.format_list_bulleted_rounded, 'Bullet',
-                    () => _prefixLine('- ')),
-                _tool(Icons.brush_rounded, 'Highlight', _highlight),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _fromFile,
-                  icon: const Icon(Icons.upload_file_outlined, size: 16),
-                  label: const Text('From a file'),
-                ),
-              ],
+              ),
             ),
             if (note.isNotEmpty)
               Padding(

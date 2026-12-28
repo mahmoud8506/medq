@@ -14,6 +14,11 @@ class AppCard extends StatelessWidget {
   /// A glyph in a tile beside the title, for cards that are a place of their
   /// own: the Book card, and the same on every book page.
   final Widget? leading;
+
+  /// Tapping the header folds or unfolds the card, and the chevron at its end
+  /// turns to say which way it is.
+  final VoidCallback? onHeaderTap;
+  final Widget? headerTrailing;
   final EdgeInsets padding;
   final EdgeInsets headerPadding;
 
@@ -29,6 +34,8 @@ class AppCard extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.leading,
+    this.onHeaderTap,
+    this.headerTrailing,
     this.padding = const EdgeInsets.fromLTRB(14, 12, 14, 14),
     this.headerPadding = const EdgeInsets.fromLTRB(14, 12, 14, 0),
     this.stackTrailingWhenNarrow = false,
@@ -47,7 +54,15 @@ class AppCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
-            Padding(padding: headerPadding, child: _header()),
+            Padding(
+                padding: headerPadding,
+                child: onHeaderTap == null
+                    ? _header()
+                    : InkWell(
+                        onTap: onHeaderTap,
+                        borderRadius: BorderRadius.circular(12),
+                        child: _header(),
+                      )),
           Padding(padding: padding, child: child),
         ],
       ),
@@ -78,7 +93,15 @@ class AppCard extends StatelessWidget {
         ),
       ],
     );
-    if (trailing == null) return block;
+    if (trailing == null) {
+      if (headerTrailing == null) return block;
+      return Row(
+        children: [
+          Expanded(child: block),
+          headerTrailing!,
+        ],
+      );
+    }
     final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [Expanded(child: block), trailing!],

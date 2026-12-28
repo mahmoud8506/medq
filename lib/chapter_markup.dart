@@ -1,9 +1,11 @@
 /// The small formatting a chapter body carries in its own text, so it needs no
 /// extra table and survives every save, restore and export.
 ///
-/// * a line starting with `# ` is a main heading and `## ` a subheading;
-/// * a line starting with `- ` is a bullet;
-/// * `**like this**` is bold, `==like this==` is highlighted.
+/// * `# ` main heading, `## ` subheading;
+/// * `- ` bullet, `1. ` numbered item;
+/// * `^c ` centres the line, `^r ` sets it right;
+/// * `| a | b |` lines make a table;
+/// * `**bold**`, `*italic*`, `__underline__`, `[r]colour[/]`, `==highlight==`.
 ///
 /// Anything else is an ordinary paragraph. A body written before this existed
 /// still reads exactly as it did.
@@ -17,12 +19,26 @@ class ChapterBlock {
   /// 1 for a main heading, 2 for a subheading, 0 for ordinary text.
   final int level;
 
+  /// 0 left, 1 centre, 2 right.
+  final int align;
+
+  /// The number of a numbered item, or null.
+  final String? number;
+
+  /// Rows of a table written as `| a | b |` lines, or null.
+  final List<List<String>>? table;
+
   const ChapterBlock(this.text,
-      {this.heading = false, this.bullet = false, this.level = 0});
+      {this.heading = false,
+      this.bullet = false,
+      this.level = 0,
+      this.align = 0,
+      this.number,
+      this.table});
 }
 
-/// Split a chapter body into blocks: blank lines separate them, and a heading
-/// or a bullet is a block of its own.
+/// Split a chapter body into blocks: blank lines separate them, and a heading,
+/// a bullet, a numbered item or an alignment mark is a block of its own.
 List<ChapterBlock> chapterBlocks(String body) {
   final out = <ChapterBlock>[];
   final paragraphs = body
@@ -30,44 +46,101 @@ List<ChapterBlock> chapterBlocks(String body) {
       .map((p) => p.trim())
       .where((p) => p.isNotEmpty);
   for (final para in paragraphs) {
-    for (final raw in para.split(RegExp(r'\r?\n'))) {
-      final line = raw.trim();
+    final lines = para.split(RegExp(r'\r?\n'));
+    // A run of | a | b | lines is one table.
+    if (lines.every((l) => l.trim().startsWith('|'))) {
+      final rows = <List<String>>[];
+      for (final l in lines) {
+        final cells = l
+            .trim()
+            .split('|')
+            .map((c) => c.trim())
+            .toList();
+        if (cells.isNotEmpty && cells.first.isEmpty) cells.removeAt(0);
+        if (cells.isNotEmpty && cells.last.isEmpty) cells.removeLast();
+        if (cells.any((c) => c.isNotEmpty)) rows.add(cells);
+      }
+      if (rows.isNotEmpty) out.add(ChapterBlock('', table: rows));
+      continue;
+    }
+    for (final raw in lines) {
+      var line = raw.trim();
       if (line.isEmpty) continue;
+      var align = 0;
+      if (line.startsWith('^c ')) {
+        align = 1;
+        line = line.substring(3).trim();
+      } else if (line.startsWith('^r ')) {
+        align = 2;
+        line = line.substring(3).trim();
+      }
       if (line.startsWith('## ')) {
         out.add(ChapterBlock(line.substring(3).trim(),
-            heading: true, level: 2));
+            heading: true, level: 2, align: align));
       } else if (line.startsWith('# ')) {
         out.add(ChapterBlock(line.substring(2).trim(),
-            heading: true, level: 1));
+            heading: true, level: 1, align: align));
       } else if (line.startsWith('- ') || line.startsWith('• ')) {
-        out.add(ChapterBlock(line.substring(2).trim(), bullet: true));
+        out.add(ChapterBlock(line.substring(2).trim(), bullet: true, align: align));
       } else {
-        out.add(ChapterBlock(line));
+        final numbered = RegExp(r'^(\d{1,3})\.\s+(.*)$').firstMatch(line);
+        if (numbered != null) {
+          out.add(ChapterBlock(numbered.group(2)!.trim(),
+              number: numbered.group(1), align: align));
+        } else {
+          out.add(ChapterBlock(line, align: align));
+        }
       }
     }
   }
   return out;
 }
 
-/// One run of text with its weight: the pieces between `**` markers.
+/// One run of text with its weight: the pieces between the markers.
 class ChapterRun {
   final String text;
   final bool bold;
+  final bool italic;
+  final bool underline;
   final bool highlight;
+  final bool colour;
 
-  const ChapterRun(this.text, {this.bold = false, this.highlight = false});
+  const ChapterRun(this.text,
+      {this.bold = false,
+      this.italic = false,
+      this.underline = false,
+      this.highlight = false,
+      this.colour = false});
 }
 
 List<ChapterRun> inlineRuns(String text) {
   final runs = <ChapterRun>[];
-  // Bold first, then the highlight inside each piece.
+  // Bold first, then the rest inside each piece.
   final boldParts = text.split('**');
   for (var i = 0; i < boldParts.length; i++) {
     final bold = i.isOdd;
     final hiParts = boldParts[i].split('==');
     for (var j = 0; j < hiParts.length; j++) {
-      if (hiParts[j].isEmpty) continue;
-      runs.add(ChapterRun(hiParts[j], bold: bold, highlight: j.isOdd));
+      final highlight = j.isOdd;
+      final colourParts = hiParts[j].split('[r]');
+      for (var k = 0; k < colourParts.length; k++) {
+        final coloured = k.isOdd;
+        final undParts = colourParts[k].split('__');
+        for (var m = 0; m < undParts.length; m++) {
+          final underline = m.isOdd;
+          final itParts = undParts[m].replaceAll('[/]', '').split('*');
+          for (var n = 0; n < itParts.length; n++) {
+            final piece = itParts[n];
+            if (piece.isEmpty) continue;
+            runs.add(ChapterRun(piece,
+                bold: bold,
+                italic: n.isOdd,
+                underline: underline,
+                highlight: highlight,
+                colour: coloured));
+          }
+        }
+      }
     }
   }
   if (runs.isEmpty) runs.add(ChapterRun(text));
@@ -75,9 +148,18 @@ List<ChapterRun> inlineRuns(String text) {
 }
 
 /// The text with its markers gone, for anything that cannot show them.
-String plainText(String text) =>
-    text.replaceAll('**', '').replaceAll('==', '').trim();
+String plainText(String text) => text
+    .replaceAll('**', '')
+    .replaceAll('*', '')
+    .replaceAll('__', '')
+    .replaceAll('[r]', '')
+    .replaceAll('[/]', '')
+    .replaceAll('==', '')
+    .trim();
 
-/// A block as one plain line, bullets kept as a leading dot.
-String plainLine(ChapterBlock b) =>
-    b.bullet ? '• ${plainText(b.text)}' : plainText(b.text);
+/// A block as one plain line, bullets and numbers kept.
+String plainLine(ChapterBlock b) {
+  if (b.bullet) return '• ${plainText(b.text)}';
+  if (b.number != null) return '${b.number}. ${plainText(b.text)}';
+  return plainText(b.text);
+}

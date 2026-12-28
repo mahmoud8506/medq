@@ -83,7 +83,19 @@ Future<Uint8List> _chapterPdfBytes(ChapterPack pack, {String? book}) async {
   final body = (pack.body ?? '').trim();
   if (body.isNotEmpty) {
     for (final b in chapterBlocks(body)) {
-      if (b.heading) {
+      if (b.table != null) {
+        final rows = b.table!;
+        final cols = rows.map((r) => r.length).reduce((a, c) => a > c ? a : c);
+        final head = [
+          for (var c = 0; c < cols; c++) c < rows.first.length ? rows.first[c] : ''
+        ];
+        final rest = [
+          for (final r in rows.skip(1))
+            [for (var c = 0; c < cols; c++) c < r.length ? r[c] : '']
+        ];
+        doc.table(head, rest, flex: [for (final _ in head) 1]);
+        doc.space(6);
+      } else if (b.heading) {
         doc.heading(plainText(b.text), size: 12.5);
       } else if (b.bullet) {
         doc.text(plainLine(b), size: 10.5);
@@ -182,7 +194,18 @@ List<Object> _chapterBlocks(ChapterPack pack, {bool first = false}) {
   final body = (pack.body ?? '').trim();
   if (body.isNotEmpty) {
     for (final b in chapterBlocks(body)) {
-      if (b.heading) {
+      if (b.table != null) {
+        final rows = b.table!;
+        final cols = rows.map((r) => r.length).reduce((a, c) => a > c ? a : c);
+        final head = [
+          for (var c = 0; c < cols; c++) c < rows.first.length ? rows.first[c] : ''
+        ];
+        final rest = [
+          for (final r in rows.skip(1))
+            [for (var c = 0; c < cols; c++) c < r.length ? r[c] : '']
+        ];
+        blocks.add(DocTable(head, rest));
+      } else if (b.heading) {
         blocks.add(DocBlock(plainText(b.text), bold: true, size: 26, spaceAfter: 80));
       } else if (b.bullet) {
         blocks.add(DocBlock(plainLine(b), size: 22, spaceAfter: 40));

@@ -224,6 +224,9 @@ class AppState extends ChangeNotifier {
     practiceTopicId = topicId;
     practiceTopicName = topicName;
     nav = 3;
+    // Practice replaces the book and the chapter it was started from: leaving
+    // the book set kept the book page drawn over the practice screen.
+    bookModuleId = null;
     moduleEditorId = null;
     topicPageId = null;
     questionEditorId = null;

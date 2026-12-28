@@ -383,6 +383,29 @@ class _ChapterPageState extends State<ChapterPage> {
 
   /// The prose with the pictures and tables set between the paragraphs, so the
   /// page reads as one column rather than three separate blocks.
+  TextSpan _span(ChapterRun r) {
+    final rt = _rt;
+    return TextSpan(
+      text: r.text,
+      style: TextStyle(
+        fontWeight: r.bold ? FontWeight.w700 : FontWeight.w400,
+        fontStyle: r.italic ? FontStyle.italic : FontStyle.normal,
+        decoration: r.underline ? TextDecoration.underline : TextDecoration.none,
+        decorationColor: Color(rt.ink),
+        color: r.colour
+            ? (night ? const Color(0xFFE0A96D) : T.indigo)
+            : Color(rt.ink),
+        backgroundColor: r.highlight ? T.amberSoft : null,
+      ),
+    );
+  }
+
+  TextAlign _alignOf(ChapterBlock b) => switch (b.align) {
+        1 => TextAlign.center,
+        2 => TextAlign.right,
+        _ => TextAlign.left,
+      };
+
   List<Widget> _blocks(Topic t) {
     final rt = _rt;
     final body = 15.5 * fontScale;
@@ -397,16 +420,49 @@ class _ChapterPageState extends State<ChapterPage> {
     var itemIndex = 0;
     for (var i = 0; i < blocks.length; i++) {
       final block = blocks[i];
+      if (block.table != null) {
+        final rows = block.table!;
+        final cols = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+        out.add(Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+              border: Border.all(color: T.border),
+              borderRadius: BorderRadius.circular(10)),
+          child: Table(
+            border: TableBorder.symmetric(
+                inside: BorderSide(color: T.borderSoft)),
+            defaultColumnWidth: const FlexColumnWidth(),
+            children: [
+              for (var r = 0; r < rows.length; r++)
+                TableRow(
+                  decoration: BoxDecoration(
+                      color: r == 0 ? T.indigoSoft.withValues(alpha: 0.35) : null),
+                  children: [
+                    for (var c = 0; c < cols; c++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 7),
+                        child: Text(c < rows[r].length ? rows[r][c] : '',
+                            style: TextStyle(
+                                fontFamily: 'Georgia',
+                                fontSize: 12.5,
+                                height: 1.35,
+                                fontWeight:
+                                    r == 0 ? FontWeight.w700 : FontWeight.w400,
+                                color: Color(_rt.ink))),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ));
+        continue;
+      }
       if (block.heading) {
         out.add(SelectableText.rich(
+          textAlign: _alignOf(block),
           TextSpan(children: [
-            for (final r in inlineRuns(block.text))
-              TextSpan(
-                  text: r.text,
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      backgroundColor:
-                          r.highlight ? T.amberSoft : null)),
+            for (final r in inlineRuns(block.text)) _span(r),
           ]),
           style: TextStyle(
               fontFamily: 'Georgia',
@@ -416,13 +472,13 @@ class _ChapterPageState extends State<ChapterPage> {
               color: Color(block.level == 2 ? rt.muted : rt.ink)),
         ));
         out.add(const SizedBox(height: 10));
-      } else if (block.bullet) {
+      } else if (block.bullet || block.number != null) {
         out.add(Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 1, right: 8),
-              child: Text('•',
+              child: Text(block.number == null ? '•' : '${block.number}.',
                   style: TextStyle(
                       fontFamily: 'Georgia',
                       fontSize: body,
@@ -431,16 +487,8 @@ class _ChapterPageState extends State<ChapterPage> {
             Expanded(
               child: SelectableText.rich(
                 contextMenuBuilder: _selectionMenu,
-                TextSpan(children: [
-                  for (final r in inlineRuns(block.text))
-                    TextSpan(
-                        text: r.text,
-                        style: TextStyle(
-                            fontWeight:
-                                r.bold ? FontWeight.w700 : FontWeight.w400,
-                            backgroundColor:
-                                r.highlight ? T.amberSoft : null)),
-                ]),
+                TextSpan(
+                    children: [for (final r in inlineRuns(block.text)) _span(r)]),
                 style: TextStyle(
                     fontFamily: 'Georgia',
                     fontSize: body,
@@ -588,34 +636,52 @@ class _ChapterPageState extends State<ChapterPage> {
   }
 
   Widget _runningHeader(Topic t, int index) {
+    final counter = Text(
+      'Chapter ${index < 0 ? 1 : index + 1} of ${chapters.length}',
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+          fontSize: 10.5,
+          letterSpacing: 1.1,
+          fontWeight: FontWeight.w600,
+          color: T.muted),
+    );
+    final name = (book?.name ?? '').toUpperCase();
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
       decoration: BoxDecoration(
           color: T.canvas,
           border: Border(bottom: BorderSide(color: T.borderSoft))),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              (book?.name ?? '').toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 10.5,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w600,
-                  color: T.muted),
+      child: LayoutBuilder(builder: (context, c) {
+        // On a narrow phone the header carries the book name and the chapter
+        // counter only; import and export live one tap away in the menu, so the
+        // name is never squeezed to «ANTENA…» against the counter.
+        final narrow = c.maxWidth < 400;
+        return Row(
+          children: [
+            Expanded(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 10.5,
+                    letterSpacing: narrow ? 0.6 : 1.1,
+                    fontWeight: FontWeight.w600,
+                    color: T.muted),
+              ),
             ),
+            const SizedBox(width: 10),
+            counter,
+            const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Edit the text',
+            onPressed: _editText,
+            icon: Icon(Icons.edit_rounded, size: 18, color: T.inkSoft),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+            padding: EdgeInsets.zero,
           ),
-          Text(
-            'Chapter ${index < 0 ? 1 : index + 1} of ${chapters.length}',
-            style: TextStyle(
-                fontSize: 10.5,
-                letterSpacing: 1.1,
-                fontWeight: FontWeight.w600,
-                color: T.muted),
-          ),
-          const SizedBox(width: 4),
           IconButton(
             tooltip: bookmarked ? 'Remove the bookmark' : 'Bookmark this chapter',
             onPressed: _toggleBookmark,
@@ -623,7 +689,7 @@ class _ChapterPageState extends State<ChapterPage> {
                 bookmarked
                     ? Icons.bookmark_rounded
                     : Icons.bookmark_border_rounded,
-                size: 17,
+                size: 18,
                 color: bookmarked ? T.indigo : T.inkSoft),
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
@@ -631,25 +697,27 @@ class _ChapterPageState extends State<ChapterPage> {
           ),
           // Import and export sit beside the chapter count, where the eye
           // already is: the same two actions the book page carries.
-          IconButton(
-            tooltip: 'Import chapters',
-            onPressed: _importChapters,
-            icon: Icon(Icons.upload_file_outlined, size: 17, color: T.inkSoft),
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
-            padding: EdgeInsets.zero,
-          ),
-          IconButton(
-            tooltip: 'Export this chapter',
-            onPressed: () => exportChapterSheet(context, book: book, topic: t),
-            icon: Icon(Icons.ios_share_rounded, size: 17, color: T.inkSoft),
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
-            padding: EdgeInsets.zero,
-          ),
+          if (!narrow) ...[
+            IconButton(
+              tooltip: 'Import chapters',
+              onPressed: _importChapters,
+              icon: Icon(Icons.upload_file_rounded, size: 18, color: T.inkSoft),
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+              padding: EdgeInsets.zero,
+            ),
+            IconButton(
+              tooltip: 'Export this chapter',
+              onPressed: () => exportChapterSheet(context, book: book, topic: t),
+              icon: Icon(Icons.ios_share_rounded, size: 18, color: T.inkSoft),
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+              padding: EdgeInsets.zero,
+            ),
+          ],
           PopupMenuButton<String>(
             tooltip: 'Chapter',
-            icon: Icon(Icons.more_vert, size: 18, color: T.muted),
+            icon: Icon(Icons.more_vert_rounded, size: 18, color: T.muted),
             onSelected: (v) {
               switch (v) {
                 case 'text':
@@ -680,8 +748,24 @@ class _ChapterPageState extends State<ChapterPage> {
               const PopupMenuItem(value: 'text', child: Text('Edit the text')),
               const PopupMenuItem(value: 'image', child: Text('Add a picture')),
               const PopupMenuItem(value: 'table', child: Text('Add a table')),
-              const PopupMenuItem(value: 'bigger', child: Text('Larger text')),
-              const PopupMenuItem(value: 'smaller', child: Text('Smaller text')),
+              const PopupMenuItem(
+                  value: 'bigger',
+                  child: Row(children: [
+                    Text('A',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700)),
+                    SizedBox(width: 2),
+                    Icon(Icons.add, size: 13),
+                  ])),
+              const PopupMenuItem(
+                  value: 'smaller',
+                  child: Row(children: [
+                    Text('A',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700)),
+                    SizedBox(width: 2),
+                    Icon(Icons.remove, size: 13),
+                  ])),
               const PopupMenuItem(value: 'night', child: Text('Night reading')),
               if (book != null)
                 const PopupMenuItem(
@@ -699,7 +783,8 @@ class _ChapterPageState extends State<ChapterPage> {
             ],
           ),
         ],
-      ),
+        );
+      }),
     );
   }
 

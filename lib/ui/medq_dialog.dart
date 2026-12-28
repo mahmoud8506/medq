@@ -120,65 +120,109 @@ class MedqDialog extends StatelessWidget {
 
   Widget _footer(BuildContext context) {
     final save = onSave;
+    if (save == null) {
+      return Container(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: T.border)),
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+        child: SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: FilledButton(
+            onPressed: onCancel ?? () => Navigator.pop(context),
+            style: FilledButton.styleFrom(
+              backgroundColor: T.indigo,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11)),
+            ),
+            child: _label(cancelLabel),
+          ),
+        ),
+      );
+    }
     return Container(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: T.border)),
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
       ),
       padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
-      child: save == null
-          ? SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: FilledButton(
-                onPressed: onCancel ?? () => Navigator.pop(context),
-                style: FilledButton.styleFrom(
-                  backgroundColor: T.indigo,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+      child: LayoutBuilder(builder: (context, c) {
+        final buttons = Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 44,
+                child: OutlinedButton(
+                  onPressed:
+                      busy ? null : (onCancel ?? () => Navigator.pop(context)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: T.inkSoft,
+                    side: BorderSide(color: T.border),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11)),
+                  ),
+                  child: _label(cancelLabel, colour: T.inkSoft),
                 ),
-                child: Text(cancelLabel,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
               ),
-            )
-          : Row(
-              children: [
-                if (extraAction != null) ...[
-                  extraAction!,
-                  const SizedBox(width: 6),
-                ],
-                Expanded(
-                  child: SizedBox(
-                    height: 44,
-                    child: OutlinedButton(
-                      onPressed: busy ? null : (onCancel ?? () => Navigator.pop(context)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: T.inkSoft,
-                        side: BorderSide(color: T.border),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                      ),
-                      child: Text(cancelLabel,
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: SizedBox(
-                    height: 44,
-                    child: FilledButton(
-                      onPressed: busy ? null : save,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: T.indigo,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                      ),
-                      child: Text(busy ? 'Saving...' : saveLabel,
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    ),
-                  ),
-                ),
-              ],
             ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: SizedBox(
+                height: 44,
+                child: FilledButton(
+                  onPressed: busy ? null : save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: T.indigo,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11)),
+                  ),
+                  child: _label(busy ? 'Saving...' : saveLabel),
+                ),
+              ),
+            ),
+          ],
+        );
+        // A third action beside two buttons squeezes the labels until one of
+        // them breaks mid-word on a narrow phone, so it gets its own row.
+        final extra = extraAction;
+        if (extra == null || c.maxWidth >= 400) {
+          return extra == null
+              ? buttons
+              : Row(children: [
+                  extra,
+                  const SizedBox(width: 8),
+                  Expanded(child: buttons),
+                ]);
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(height: 40, child: Center(child: extra)),
+            const SizedBox(height: 6),
+            buttons,
+          ],
+        );
+      }),
+    );
+  }
+
+  /// A button label that never wraps and never breaks a word.
+  Widget _label(String text, {Color? colour}) {
+    return Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: colour),
     );
   }
 }
