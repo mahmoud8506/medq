@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.4
+name: MedQ APK 0.3.6
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.4+16' pubspec.yaml
+          grep -qx 'version: 0.3.6+18' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -60,18 +60,23 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='16' versionName='0.3.4'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='18' versionName='0.3.6'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.4
-          name: MedQ 0.3.4 - Book page fixes and working chapter import
+          tag_name: medq-build-0.3.6
+          name: MedQ 0.3.6 - Book reading design, editor formatting, search and print
           body: |
-            The book page carries the book's name, its import and export icons, and no
-            editor footer; a chapter opens from its row and turns to the next one; and
-            Word, EPUB and text import reads the chapters out of the file.
+            The book opens on a cover with reading progress, a contents drawer and a
+            table of contents with page numbers; the reading page carries bookmark,
+            import and export beside the chapter count and a progress bar at the foot;
+            night mode and text size; it reopens where you stopped; search inside the
+            book or across all books; a page listing every question; a chapter editor
+            with headings, bold, bullets, highlight, pictures and import from Word or
+            EPUB; a passage turned into an MCQ in one tap; two pages side by side on a
+            tablet; and printing a chapter or the whole book.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
