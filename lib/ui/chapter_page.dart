@@ -14,6 +14,7 @@ import '../state.dart';
 import '../theme.dart';
 import 'chapter_content.dart';
 import 'book_contents_page.dart';
+import 'book_search_page.dart';
 import 'chapter_export.dart';
 import 'chapter_import.dart';
 import 'chapter_practice.dart';
@@ -266,9 +267,12 @@ class _ChapterPageState extends State<ChapterPage> {
     }
     final blocks = _blocks(t);
     final index = _index;
+    final pages = bookPagination(chapters);
+    final page = pages.pageOf(index);
     return Column(
       children: [
-        _runningHeader(t, index),
+        _readerHeader(t, index),
+        _progressStrip(pages, page),
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -283,33 +287,64 @@ class _ChapterPageState extends State<ChapterPage> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: Container(color: Color(_rt.paper)),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Color(_rt.paper),
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(22)),
+                    ),
                   ),
+                ),
                 LayoutBuilder(builder: (context, c) {
+                  final pages = bookPagination(chapters);
+                  final words = (t.body ?? '')
+                      .split(RegExp(r'\s+'))
+                      .where((w) => w.isNotEmpty)
+                      .length;
+                  final minutes = words == 0 ? 0 : (words / 200).ceil();
                   final head = <Widget>[
                     Text('CHAPTER ${index < 0 ? 1 : index + 1}',
                         style: TextStyle(
                             fontSize: 11,
                             letterSpacing: 2,
-                            fontWeight: FontWeight.w600,
-                            color:
-                                night ? const Color(0xFFD9A46B) : T.indigo)),
-                    const SizedBox(height: 8),
+                            fontWeight: FontWeight.w700,
+                            color: night
+                                ? const Color(0xFFD9A46B)
+                                : T.indigo)),
+                    const SizedBox(height: 10),
                     Text(t.name,
                         style: TextStyle(
                             fontFamily: 'Georgia',
-                            fontSize: 25 * fontScale,
+                            fontSize: 29 * fontScale,
                             color: Color(_rt.ink),
-                            height: 1.25,
+                            height: 1.15,
                             fontWeight: FontWeight.w700)),
                     if ((book?.name ?? '').isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      Text('${book!.name} · ${book!.code}',
-                          style: TextStyle(fontSize: 11.5, color: T.muted)),
+                      const SizedBox(height: 10),
+                      Text(
+                          '${book!.name} · Chapter ${index < 0 ? 1 : index + 1} of ${chapters.length}',
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.5,
+                              color: Color(_rt.muted))),
                     ],
+                    const SizedBox(height: 2),
+                    Text(
+                        [
+                          count(pages.pages[index < 0 ? 0 : index], 'page'),
+                          if (minutes > 0) '$minutes min read',
+                        ].join(' · '),
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.5,
+                            color: Color(_rt.muted))),
                     const SizedBox(height: 14),
-                    Container(height: 1, color: T.border),
-                    const SizedBox(height: 16),
+                    Container(
+                        height: 1,
+                        color: night
+                            ? const Color(0xFF3A332A)
+                            : const Color(0xFFD9C3A4)),
+                    const SizedBox(height: 18),
                   ];
                   final tail = <Widget>[
                     const SizedBox(height: 18),
@@ -376,7 +411,7 @@ class _ChapterPageState extends State<ChapterPage> {
             ),
           ),
         ),
-        _foot(index),
+        _readerBar(t, index),
       ],
     );
   }
@@ -489,14 +524,20 @@ class _ChapterPageState extends State<ChapterPage> {
         out.add(SelectableText.rich(
           textAlign: _alignOf(block),
           TextSpan(children: [
-            for (final r in inlineRuns(block.text)) _span(r),
+            for (final r in inlineRuns(_isSectionLabel(block)
+                ? block.text.toUpperCase()
+                : block.text))
+              _span(r),
           ]),
           style: TextStyle(
               fontFamily: 'Georgia',
               fontSize: (block.level == 2 ? 16.5 : 19) * fontScale,
               height: 1.4,
-              fontWeight: FontWeight.w700,
-              color: Color(block.level == 2 ? rt.muted : rt.ink)),
+              letterSpacing: _isSectionLabel(block) ? 1.6 : 0,
+              fontWeight: _isSectionLabel(block)
+                  ? FontWeight.w700
+                  : (block.level == 2 ? FontWeight.w600 : FontWeight.w700),
+              color: night ? const Color(0xFFD9A46B) : T.indigo),
         ));
         out.add(const SizedBox(height: 10));
       } else if (block.bullet || block.number != null) {
@@ -509,7 +550,10 @@ class _ChapterPageState extends State<ChapterPage> {
                   style: TextStyle(
                       fontFamily: 'Georgia',
                       fontSize: body,
-                      color: Color(rt.ink))),
+                      fontWeight: FontWeight.w700,
+                      color: block.number == null
+                          ? (night ? const Color(0xFFD9A46B) : T.indigo)
+                          : Color(rt.ink))),
             ),
             Expanded(
               child: SelectableText.rich(
@@ -660,6 +704,330 @@ class _ChapterPageState extends State<ChapterPage> {
           ],
         ),
       ],
+    );
+  }
+
+  bool _isSectionLabel(ChapterBlock b) {
+    final text = plainText(b.text);
+    if (!b.heading || text.isEmpty || text.length > 34) return false;
+    return !RegExp(r'^\d').hasMatch(text);
+  }
+
+  /// The top bar of the reader: back, the book name over the chapter position,
+  /// and the bookmark and search at the end.
+  Widget _readerHeader(Topic t, int index) {
+    return Container(
+      color: T.canvas,
+      padding: const EdgeInsets.fromLTRB(4, 6, 6, 6),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Back',
+            onPressed: () => AppState.I.back(),
+            icon: Icon(Icons.arrow_back_rounded, size: 21, color: T.ink),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(book?.name ?? 'Chapter',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: T.ink,
+                        letterSpacing: -0.2)),
+                const SizedBox(height: 1),
+                Text(
+                    'CHAPTER ${index < 0 ? 1 : index + 1} OF ${chapters.length}',
+                    maxLines: 1,
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        letterSpacing: 1.2,
+                        fontWeight: FontWeight.w600,
+                        color: T.muted)),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: bookmarked ? 'Remove the bookmark' : 'Bookmark this chapter',
+            onPressed: _toggleBookmark,
+            icon: Icon(
+                bookmarked
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                size: 21,
+                color: bookmarked ? T.indigo : T.inkSoft),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+          ),
+          IconButton(
+            tooltip: 'Search the book',
+            onPressed: () {
+              final b = book;
+              if (b == null) return;
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => BookSearchPage(moduleId: b.id)));
+            },
+            icon: Icon(Icons.search_rounded, size: 21, color: T.inkSoft),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Chapter',
+            icon: Icon(Icons.more_vert_rounded, size: 20, color: T.muted),
+            onSelected: (v) {
+              switch (v) {
+                case 'text':
+                  _editText();
+                case 'media':
+                  _mediaSheet();
+                case 'size':
+                  _fontSheet();
+                case 'night':
+                  _toggleNight();
+                case 'contents':
+                  _openContents();
+                case 'io':
+                  _importExportSheet(t);
+                case 'practice':
+                  AppState.I.practiceTopic(t.id, t.name);
+              }
+            },
+            itemBuilder: (ctx) => [
+              const PopupMenuItem(value: 'text', child: Text('Edit the text')),
+              const PopupMenuItem(
+                  value: 'media', child: Text('Add picture or table')),
+              PopupMenuItem(
+                value: 'size',
+                // A+ and A− as two icons on one row: a tap changes the size
+                // straight away and closes the menu.
+                child: Row(
+                  children: [
+                    Text('Text size',
+                        style: TextStyle(fontSize: 14, color: T.ink)),
+                    const Spacer(),
+                    InkWell(
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _setFont(-0.08);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Row(children: [
+                          Text('A',
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: T.ink)),
+                          Icon(Icons.remove, size: 12, color: T.ink),
+                        ]),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _setFont(0.08);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Row(children: [
+                          Text('A',
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: T.ink)),
+                          Icon(Icons.add, size: 12, color: T.ink),
+                        ]),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                  value: 'night', child: Text('Night reading')),
+              if (book != null)
+                const PopupMenuItem(
+                    value: 'io', child: Text('Import / Export')),
+              const PopupMenuItem(
+                  value: 'practice', child: Text('Practice this chapter')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The thin copper line under the header: how far into the book he is.
+  Widget _progressStrip(BookPages pages, int page) {
+    final value = pages.total <= 1 ? 1.0 : (page - 1) / pages.total;
+    return SizedBox(
+      height: 3,
+      child: LinearProgressIndicator(
+        value: value,
+        backgroundColor: night ? const Color(0xFF3A332A) : const Color(0xFFEFE3D0),
+        valueColor: AlwaysStoppedAnimation<Color>(
+            night ? const Color(0xFFD9A46B) : T.indigo),
+      ),
+    );
+  }
+
+  /// The reader bar: contents, bookmark, text size and night.
+  Widget _readerBar(Topic t, int index) {
+    Widget item(IconData icon, String label, VoidCallback onTap,
+        {bool active = false}) {
+      final colour = active ? T.indigo : T.muted;
+      return Expanded(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20, color: colour),
+                const SizedBox(height: 3),
+                Text(label,
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: colour)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+          color: T.canvas, border: Border(top: BorderSide(color: T.borderSoft))),
+      child: Row(
+        children: [
+          item(Icons.menu_rounded, 'Contents', _openContents),
+          item(
+              bookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+              'Bookmark', _toggleBookmark,
+              active: bookmarked),
+          item(Icons.format_size_rounded, 'Text size', _fontSheet),
+          item(night ? Icons.dark_mode_rounded : Icons.dark_mode_outlined,
+              'Night', _toggleNight,
+              active: night),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _mediaSheet() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: T.card,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.image_outlined, color: T.indigo),
+              title: const Text('Add a picture'),
+              onTap: () => Navigator.pop(ctx, 'image'),
+            ),
+            ListTile(
+              leading: Icon(Icons.table_chart_outlined, color: T.indigo),
+              title: const Text('Add a table'),
+              onTap: () => Navigator.pop(ctx, 'table'),
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+    if (choice == 'image') await _addImage();
+    if (choice == 'table') await _addTable();
+  }
+
+  Future<void> _importExportSheet(Topic t) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: T.card,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.upload_file_rounded, color: T.indigo),
+              title: const Text('Import chapters'),
+              onTap: () => Navigator.pop(ctx, 'import'),
+            ),
+            ListTile(
+              leading: Icon(Icons.ios_share_rounded, color: T.indigo),
+              title: const Text('Export this chapter'),
+              onTap: () => Navigator.pop(ctx, 'export'),
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+    if (choice == 'import') await _importChapters();
+    if (choice == 'export') await exportChapterSheet(context, book: book, topic: t);
+  }
+
+  Future<void> _fontSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: T.card,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Text size',
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        _setFont(-0.08);
+                        Navigator.pop(ctx);
+                      },
+                      icon: const Icon(Icons.text_decrease, size: 18),
+                      label: const Text('Smaller'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        _setFont(0.08);
+                        Navigator.pop(ctx);
+                      },
+                      style: FilledButton.styleFrom(backgroundColor: T.indigo),
+                      icon: const Icon(Icons.text_increase, size: 18),
+                      label: const Text('Larger'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

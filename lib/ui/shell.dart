@@ -108,7 +108,10 @@ class _AppShellState extends State<AppShell> {
                     child: page,
                   ),
                 ),
-                bottomNavigationBar: _mobileNav(),
+                // The book reader carries its own bar (Contents, Bookmark,
+                // Text size, Night), so the app's own nav steps aside there.
+                bottomNavigationBar:
+                    AppState.I.topicPageId != null ? null : _mobileNav(),
               ),
             );
           }
@@ -883,7 +886,9 @@ class _AppShellState extends State<AppShell> {
     // The lesson screen carries its own "Back to the week" link and its own
     // header card, so it gets no app bar at all: no title to repeat and no
     // action tiles beside it.
-    final bare = s.lessonSession != null;
+    // The lesson screen and the book reader carry their own headers, so the
+    // app bar steps out of the way and the page keeps its own chrome.
+    final bare = s.lessonSession != null || s.topicPageId != null;
     return AppBar(
       backgroundColor: T.canvas,
       surfaceTintColor: T.canvas,
