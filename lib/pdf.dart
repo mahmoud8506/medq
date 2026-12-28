@@ -36,6 +36,10 @@ class PdfDoc {
           {List<int> flex = const [5, 2, 2, 2], List<double>? bars}) =>
       _items.add(_Table(headers, rows, flex, bars));
 
+  /// A picture inside the document, kept to the text column's width.
+  void image(Uint8List bytes, {double width = 460}) =>
+      _items.add(_Image(bytes, width));
+
   static bool _isArabic(String s) {
     for (final rune in s.runes) {
       if (rune >= 0x0600 && rune <= 0x06FF) return true;
@@ -72,6 +76,12 @@ class PdfDoc {
   }
 
   pw.Widget _widget(pw.Font font, Object item) {
+    if (item is _Image) {
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 8),
+        child: pw.Image(pw.MemoryImage(item.bytes), width: item.width),
+      );
+    }
     if (item is _Table) return _table(font, item);
     final l = item as _Line;
     return pw.Padding(
@@ -190,6 +200,12 @@ class _Line {
   final double gapAfter;
   final String? detail;
   _Line(this.text, this.size, this.bold, {this.gapAfter = 2, this.detail});
+}
+
+class _Image {
+  final Uint8List bytes;
+  final double width;
+  _Image(this.bytes, this.width);
 }
 
 class _Table {

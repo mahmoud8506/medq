@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'widgets.dart';
+import 'medq_dialog.dart';
 
 /// One row of a module's assessment plan: what it is called and what it is
 /// worth. Stored inside the specification as one line per row, "Final | 60".
@@ -281,7 +282,7 @@ class _CourseSpecSheetState extends State<CourseSpecSheet> {
   Widget build(BuildContext context) {
     final marks = parseSpecMarks(assessment.text);
     final total = marks.fold<double>(0, (a, b) => a + b.marks);
-    return AlertDialog(
+    return MedqAlertDialog(
       title: Text('${widget.module.code} · ${widget.module.name}',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       content: SizedBox(

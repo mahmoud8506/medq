@@ -6,6 +6,7 @@ import '../backup.dart';
 import '../db/dao.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'medq_dialog.dart';
 
 /// The copies MedQ keeps on its own, and a one-tap restore from any of them.
 class AutoBackupCard extends StatefulWidget {
@@ -84,7 +85,7 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Replace everything with this file?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: const Text(
           'Importing a file replaces every module, question, exam and setting on this device with what the file holds. '
@@ -138,7 +139,7 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
   Future<void> _restore(BackupCopy copy) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Restore this copy?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: Text(
           'Everything on this device goes back to how it was on ${_when(copy.at)}. '

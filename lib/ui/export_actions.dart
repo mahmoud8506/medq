@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 
+import 'system.dart';
+
 /// The one action row shape the app uses for exports: a single Excel icon that
 /// opens a menu (template · import · export), then a PDF icon and a PowerPoint
 /// icon where those exports exist. Text stays inside the menus so a phone row
 /// never overflows.
 class ExcelActions extends StatelessWidget {
-  const ExcelActions({super.key, this.onTemplate, this.onImport, this.onExport, this.tooltip = 'Excel'});
+  const ExcelActions(
+      {super.key,
+      this.onTemplate,
+      this.onImport,
+      this.onExport,
+      this.tooltip = 'Excel'});
 
   final VoidCallback? onTemplate;
   final VoidCallback? onImport;
@@ -14,19 +21,25 @@ class ExcelActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (onTemplate == null && onImport == null && onExport == null) return const SizedBox.shrink();
+    if (onTemplate == null && onImport == null && onExport == null)
+      return const SizedBox.shrink();
     return PopupMenuButton<String>(
       tooltip: tooltip,
-      icon: const Icon(Icons.grid_on_outlined, size: 19),
+      child: tileVisual(Icons.grid_on_outlined),
       onSelected: (v) {
         if (v == 'template') onTemplate?.call();
         if (v == 'import') onImport?.call();
         if (v == 'export') onExport?.call();
       },
       itemBuilder: (ctx) => [
-        if (onTemplate != null) const PopupMenuItem(value: 'template', child: Text('Download template')),
-        if (onImport != null) const PopupMenuItem(value: 'import', child: Text('Import from Excel')),
-        if (onExport != null) const PopupMenuItem(value: 'export', child: Text('Export to Excel')),
+        if (onTemplate != null)
+          const PopupMenuItem(
+              value: 'template', child: Text('Download template')),
+        if (onImport != null)
+          const PopupMenuItem(
+              value: 'import', child: Text('Import from Excel')),
+        if (onExport != null)
+          const PopupMenuItem(value: 'export', child: Text('Export to Excel')),
       ],
     );
   }
@@ -46,18 +59,20 @@ class PdfAction extends StatelessWidget {
     if (items != null && items!.isNotEmpty) {
       return PopupMenuButton<int>(
         tooltip: 'PDF',
-        icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
+        child: tileVisual(Icons.picture_as_pdf_outlined),
         onSelected: (i) => items![i].onSelected(),
         itemBuilder: (ctx) => [
-          for (var i = 0; i < items!.length; i++) PopupMenuItem(value: i, child: Text(items![i].label)),
+          for (var i = 0; i < items!.length; i++)
+            PopupMenuItem(value: i, child: Text(items![i].label)),
         ],
       );
     }
-    return IconButton(
-      tooltip: 'PDF',
-      onPressed: onPressed,
-      icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    return Tooltip(
+      message: 'PDF',
+      child: InkResponse(
+          onTap: onPressed,
+          radius: 22,
+          child: tileVisual(Icons.picture_as_pdf_outlined)),
     );
   }
 }
@@ -71,11 +86,12 @@ class PptAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: const Icon(Icons.slideshow_outlined, size: 19),
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+          onTap: onPressed,
+          radius: 22,
+          child: tileVisual(Icons.slideshow_outlined)),
     );
   }
 }
@@ -83,7 +99,8 @@ class PptAction extends StatelessWidget {
 /// Secondary actions behind one overflow icon, so a phone row keeps only its
 /// primary buttons. Items stay labelled in words inside the menu.
 class OverflowActions extends StatelessWidget {
-  const OverflowActions({super.key, required this.items, this.tooltip = 'More'});
+  const OverflowActions(
+      {super.key, required this.items, this.tooltip = 'More'});
 
   final List<({String label, VoidCallback? onSelected})> items;
   final String tooltip;
@@ -94,10 +111,11 @@ class OverflowActions extends StatelessWidget {
     if (usable.isEmpty) return const SizedBox.shrink();
     return PopupMenuButton<int>(
       tooltip: tooltip,
-      icon: const Icon(Icons.more_horiz, size: 20),
+      child: tileVisual(Icons.more_horiz_rounded),
       onSelected: (i) => usable[i].onSelected?.call(),
       itemBuilder: (ctx) => [
-        for (var i = 0; i < usable.length; i++) PopupMenuItem(value: i, child: Text(usable[i].label)),
+        for (var i = 0; i < usable.length; i++)
+          PopupMenuItem(value: i, child: Text(usable[i].label)),
       ],
     );
   }
@@ -112,11 +130,12 @@ class WordAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: const Icon(Icons.description_outlined, size: 19),
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+          onTap: onPressed,
+          radius: 22,
+          child: tileVisual(Icons.description_outlined)),
     );
   }
 }

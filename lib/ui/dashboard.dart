@@ -9,6 +9,7 @@ import 'analytics.dart';
 import 'blueprint_overview.dart';
 import 'study_paths.dart';
 import 'widgets.dart';
+import 'system.dart';
 import 'export_actions.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -25,6 +26,7 @@ class _DashboardPageState extends State<DashboardPage> {
   List<BackupCopy> backups = const [];
   List<ExamDay> examDays = const [];
   List<StudySession> sessions = const [];
+  List<Module> books = const [];
   int _tick = 0;
 
   @override
@@ -55,6 +57,7 @@ class _DashboardPageState extends State<DashboardPage> {
     var copies = const <BackupCopy>[];
     var days = const <ExamDay>[];
     var sess = const <StudySession>[];
+    var bookList = const <Module>[];
     try {
       q = await Dao.bankQuality();
       due = await Dao.dueCount();
@@ -62,6 +65,7 @@ class _DashboardPageState extends State<DashboardPage> {
       days = await Dao.examDays();
       final plans = await Dao.studyPlans();
       if (plans.isNotEmpty) sess = await Dao.studySessions(plans.first.id);
+      bookList = await Dao.modules_();
     } catch (_) {}
     if (!mounted) return;
     setState(() {
@@ -71,123 +75,227 @@ class _DashboardPageState extends State<DashboardPage> {
       backups = copies;
       examDays = days;
       sessions = sess;
+      books = bookList;
     });
   }
 
   static String _when(DateTime at) {
     final now = DateTime.now();
-    final time = '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
-    final same = at.year == now.year && at.month == now.month && at.day == now.day;
+    final time =
+        '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final same =
+        at.year == now.year && at.month == now.month && at.day == now.day;
     if (same) return 'today at $time';
     final y = now.subtract(const Duration(days: 1));
-    if (at.year == y.year && at.month == y.month && at.day == y.day) return 'yesterday at $time';
+    if (at.year == y.year && at.month == y.month && at.day == y.day)
+      return 'yesterday at $time';
     return '${at.day}/${at.month}/${at.year} at $time';
   }
 
   @override
   Widget build(BuildContext context) {
     final s = stats;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PageHeader(
-            title: 'Dashboard',
-            subtitle: s == null
-                ? 'Loading your bank...'
-                : '${formatCount(s.questions)} questions · ${s.modules} modules · ${s.exams} exams',
-            actions: [
-              OverflowActions(items: [
-                (
-                  label: 'Performance',
-                  onSelected: () =>
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AnalyticsPage())),
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PageHeader(
+                  title: 'Dashboard',
+                  subtitle: s == null
+                      ? 'Loading your bank...'
+                      : '${formatCount(s.questions)} questions · ${s.modules} modules · ${s.exams} exams',
+                  actions: [
+                    ActionTile(
+                      Icons.insights_outlined,
+                      tooltip: 'Performance',
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const AnalyticsPage())),
+                    ),
+                    if (AppState.I.canEdit)
+                      ExcelActions(onImport: () => AppState.I.go(5)),
+                  ],
                 ),
-              ]),
-              if (AppState.I.canEdit) ...[
-                ExcelActions(onImport: () => AppState.I.go(5)),
-                FilledButton.icon(
-                  onPressed: () => AppState.I.newQuestion(),
-                  icon: const Icon(Icons.add, size: 17),
-                  label: const Text('New question'),
-                ),
+                _semesterCard(),
+                _bookCard(),
+                _upNextCard(),
+                _dueCard(),
+                _qualityCard(),
+                _semesterCard2(),
+                _backupCard(),
+                if (s == null)
+                  const Padding(
+                      padding: EdgeInsets.only(top: 60),
+                      child: Center(child: CircularProgressIndicator()))
+                else ...[
+                  LayoutBuilder(builder: (context, c) {
+                    final w = c.maxWidth;
+                    final perRow = w >= 900 ? 4 : (w >= 560 ? 2 : 1);
+                    final gap = 14.0;
+                    final itemWidth = (w - gap * (perRow - 1)) / perRow;
+                    final cards = [
+                      StatCard(
+                        label: 'Questions',
+                        value: formatCount(s.questions),
+                        sub:
+                            '${s.byType['mcq'] ?? 0} MCQ · ${s.byType['tf'] ?? 0} true/false',
+                        icon: Icons.help_outline_rounded,
+                      ),
+                      StatCard(
+                        label: 'Modules',
+                        value: '${s.modules}',
+                        sub: '${s.topics} topics',
+                        icon: Icons.layers_outlined,
+                        accent: T.teal,
+                        accentBg: T.tealSoft,
+                      ),
+                      StatCard(
+                        label: 'Exams',
+                        value: '${s.exams}',
+                        sub: 'draft and published',
+                        icon: Icons.description_outlined,
+                        accent: T.red,
+                        accentBg: T.redSoft,
+                      ),
+                      StatCard(
+                        label: 'With explanation',
+                        value: '${(s.coverage * 100).round()}%',
+                        sub:
+                            '${formatCount(s.withExplanation)} of ${formatCount(s.questions)}',
+                        icon: Icons.check_circle_outline_rounded,
+                        accent: T.green,
+                        accentBg: T.greenSoft,
+                      ),
+                    ];
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final c2 in cards)
+                          SizedBox(width: itemWidth, child: c2)
+                      ],
+                    );
+                  }),
+                  const SizedBox(height: 16),
+                  LayoutBuilder(builder: (context, c) {
+                    final wide = c.maxWidth >= 600;
+                    final left = _coverageCard(s);
+                    final right = _typesCard(s);
+                    if (!wide) {
+                      return Column(
+                          children: [left, const SizedBox(height: 16), right]);
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 5, child: left),
+                        const SizedBox(width: 16),
+                        Expanded(flex: 4, child: right),
+                      ],
+                    );
+                  }),
+                  const SizedBox(height: 16),
+                  _needsWorkCard(s),
+                ],
               ],
+            ),
+          ),
+        ),
+        if (AppState.I.canEdit)
+          PrimaryBar(
+            child: PrimaryAction(
+              label: 'New question',
+              icon: Icons.add,
+              onTap: () => AppState.I.newQuestion(),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The books of this semester, on the home page, with the book glyph.
+  Widget _bookCard() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AppCard(
+        title: 'Book',
+        leading: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+              color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+          child: Icon(Icons.menu_book_rounded, size: 18, color: T.indigo),
+        ),
+        subtitle: books.isEmpty
+            ? 'A book is a module with its chapters'
+            : '${books.length} books · tap one to read its chapters',
+        stackTrailingWhenNarrow: true,
+        trailing: TextButton(
+          onPressed: () => AppState.I.go(14),
+          child: const Text('All books'),
+        ),
+        child: books.isEmpty
+            ? EmptyState(
+                icon: Icons.menu_book_rounded,
+                title: 'No books yet',
+                message:
+                    'Add a book from Semester: it holds its chapters, their pictures, tables and questions.',
+                action: TextButton(
+                    onPressed: () => AppState.I.go(14),
+                    child: const Text('Go to Semester')),
+              )
+            : Column(
+                children: [
+                  for (var i = 0; i < books.length && i < 4; i++)
+                    _bookRow(books[i], i == books.length - 1 || i == 3),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _bookRow(Module m, bool last) {
+    return Container(
+      decoration: BoxDecoration(
+          border: Border(
+              bottom: BorderSide(
+                  color: last ? Colors.transparent : T.borderSoft))),
+      child: InkWell(
+        onTap: () => AppState.I.openBook(m.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                    color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+                child: Icon(Icons.menu_book_rounded, size: 18, color: T.indigo),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m.name,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: T.ink)),
+                    const SizedBox(height: 2),
+                    Text('${m.code} · ${m.topicCount} chapters',
+                        style: TextStyle(fontSize: 10.5, color: T.muted)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 17, color: T.faint),
             ],
           ),
-          _semesterCard(),
-          _upNextCard(),
-          _dueCard(),
-          _qualityCard(),
-          _semesterCard2(),
-          _backupCard(),
-          if (s == null)
-            const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: CircularProgressIndicator()))
-          else ...[
-            LayoutBuilder(builder: (context, c) {
-              final w = c.maxWidth;
-              final perRow = w >= 900 ? 4 : (w >= 560 ? 2 : 1);
-              final gap = 14.0;
-              final itemWidth = (w - gap * (perRow - 1)) / perRow;
-              final cards = [
-                StatCard(
-                  label: 'Questions',
-                  value: formatCount(s.questions),
-                  sub: '${s.byType['mcq'] ?? 0} MCQ · ${s.byType['tf'] ?? 0} true/false',
-                  icon: Icons.help_outline_rounded,
-                ),
-                StatCard(
-                  label: 'Modules',
-                  value: '${s.modules}',
-                  sub: '${s.topics} topics',
-                  icon: Icons.layers_outlined,
-                  accent: T.teal,
-                  accentBg: T.tealSoft,
-                ),
-                StatCard(
-                  label: 'Exams',
-                  value: '${s.exams}',
-                  sub: 'draft and published',
-                  icon: Icons.description_outlined,
-                  accent: T.red,
-                  accentBg: T.redSoft,
-                ),
-                StatCard(
-                  label: 'With explanation',
-                  value: '${(s.coverage * 100).round()}%',
-                  sub: '${formatCount(s.withExplanation)} of ${formatCount(s.questions)}',
-                  icon: Icons.check_circle_outline_rounded,
-                  accent: T.green,
-                  accentBg: T.greenSoft,
-                ),
-              ];
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [for (final c2 in cards) SizedBox(width: itemWidth, child: c2)],
-              );
-            }),
-            const SizedBox(height: 16),
-            LayoutBuilder(builder: (context, c) {
-              final wide = c.maxWidth >= 600;
-              final left = _coverageCard(s);
-              final right = _typesCard(s);
-              if (!wide) {
-                return Column(children: [left, const SizedBox(height: 16), right]);
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 5, child: left),
-                  const SizedBox(width: 16),
-                  Expanded(flex: 4, child: right),
-                ],
-              );
-            }),
-            const SizedBox(height: 16),
-            _needsWorkCard(s),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -215,13 +323,19 @@ class _DashboardPageState extends State<DashboardPage> {
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: BoxDecoration(color: T.indigo, shape: BoxShape.circle),
+                          decoration: BoxDecoration(
+                              color: T.indigo, shape: BoxShape.circle),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(m.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
+                          child: Text(m.name,
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: T.ink)),
                         ),
-                        Text('${m.questionCount} q', style: TextStyle(fontSize: 11.5, color: T.muted)),
+                        Text('${m.questionCount} q',
+                            style: TextStyle(fontSize: 11.5, color: T.muted)),
                         const SizedBox(width: 10),
                         SizedBox(
                           width: 40,
@@ -230,12 +344,16 @@ class _DashboardPageState extends State<DashboardPage> {
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: m.coverage >= 0.8 ? T.green : (m.coverage >= 0.5 ? T.amber : T.red))),
+                                  color: m.coverage >= 0.8
+                                      ? T.green
+                                      : (m.coverage >= 0.5 ? T.amber : T.red))),
                         ),
                       ],
                     ),
                     const SizedBox(height: 7),
-                    CoverageBar(m.coverage, color: T.indigo.withValues(alpha: 0.45 + 0.55 * m.coverage)),
+                    CoverageBar(m.coverage,
+                        color: T.indigo
+                            .withValues(alpha: 0.45 + 0.55 * m.coverage)),
                   ],
                 ),
               ),
@@ -249,8 +367,18 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _typesCard(Stats s) {
     final total = s.questions == 0 ? 1 : s.questions;
     final order = ['mcq', 'tf', 'essay', 'case'];
-    final labels = {'mcq': 'Multiple choice', 'tf': 'True / False', 'essay': 'Essay', 'case': 'Case scenario'};
-    final colors = {'mcq': T.indigo, 'tf': T.teal, 'essay': T.amber, 'case': T.red};
+    final labels = {
+      'mcq': 'Multiple choice',
+      'tf': 'True / False',
+      'essay': 'Essay',
+      'case': 'Case scenario'
+    };
+    final colors = {
+      'mcq': T.indigo,
+      'tf': T.teal,
+      'essay': T.amber,
+      'case': T.red
+    };
     return AppCard(
       title: 'Question types',
       subtitle: 'Distribution across the whole bank',
@@ -263,21 +391,36 @@ class _DashboardPageState extends State<DashboardPage> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(labels[t]!, style: TextStyle(fontSize: 12.5, color: T.inkSoft, fontWeight: FontWeight.w500))),
-                      Text('${s.byType[t] ?? 0}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
+                      Expanded(
+                          child: Text(labels[t]!,
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: T.inkSoft,
+                                  fontWeight: FontWeight.w500))),
+                      Text('${s.byType[t] ?? 0}',
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: T.ink)),
                       const SizedBox(width: 6),
-                      Text('${(((s.byType[t] ?? 0) / total) * 100).round()}%', style: TextStyle(fontSize: 11, color: T.faint)),
+                      Text('${(((s.byType[t] ?? 0) / total) * 100).round()}%',
+                          style: TextStyle(fontSize: 11, color: T.faint)),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  CoverageBar((s.byType[t] ?? 0) / total, color: colors[t]!, height: 5),
+                  CoverageBar((s.byType[t] ?? 0) / total,
+                      color: colors[t]!, height: 5),
                 ],
               ),
             ),
           const Divider(height: 18),
           Row(
             children: [
-              Text('Difficulty', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.muted)),
+              Text('Difficulty',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: T.muted)),
               const Spacer(),
               for (final d in ['easy', 'medium', 'hard'])
                 Padding(
@@ -288,12 +431,18 @@ class _DashboardPageState extends State<DashboardPage> {
                         width: 6,
                         height: 6,
                         decoration: BoxDecoration(
-                          color: d == 'easy' ? T.green : (d == 'hard' ? T.red : T.amber),
+                          color: d == 'easy'
+                              ? T.green
+                              : (d == 'hard' ? T.red : T.amber),
                           shape: BoxShape.circle,
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Text('${s.byDifficulty[d] ?? 0}', style: TextStyle(fontSize: 11.5, color: T.inkSoft, fontWeight: FontWeight.w600)),
+                      Text('${s.byDifficulty[d] ?? 0}',
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              color: T.inkSoft,
+                              fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),
@@ -307,13 +456,15 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _needsWorkCard(Stats s) {
     return AppCard(
       title: 'Needs work',
-      subtitle: 'Questions with no explanation yet, or missing a module or topic',
+      subtitle:
+          'Questions with no explanation yet, or missing a module or topic',
       trailing: Pill('${s.needsWork.length}', color: T.amber, bg: T.amberSoft),
       child: s.needsWork.isEmpty
           ? const EmptyState(
               icon: Icons.check_circle_outline_rounded,
               title: 'Everything is complete',
-              message: 'Every question has an explanation, a module and a topic.',
+              message:
+                  'Every question has an explanation, a module and a topic.',
             )
           : Column(
               children: [
@@ -339,17 +490,29 @@ class _DashboardPageState extends State<DashboardPage> {
                                   questionSnippet(q),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.4),
+                                  style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: T.inkSoft,
+                                      height: 1.4),
                                 ),
                                 const SizedBox(height: 4),
                                 Row(
                                   children: [
                                     if (q.code != null)
-                                      Text(q.code!, style: TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+                                      Text(q.code!,
+                                          style: TextStyle(
+                                              fontSize: 10.5,
+                                              color: T.faint,
+                                              fontWeight: FontWeight.w600)),
                                     const SizedBox(width: 8),
                                     Text(
-                                      !q.hasExplanation ? 'No explanation' : 'No topic',
-                                      style: TextStyle(fontSize: 10.5, color: T.amber, fontWeight: FontWeight.w600),
+                                      !q.hasExplanation
+                                          ? 'No explanation'
+                                          : 'No topic',
+                                      style: TextStyle(
+                                          fontSize: 10.5,
+                                          color: T.amber,
+                                          fontWeight: FontWeight.w600),
                                     ),
                                   ],
                                 ),
@@ -366,24 +529,35 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
     );
   }
+
   Widget _semesterCard() {
     final t = AppState.I.currentTerm;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
         title: 'Semester',
+        stackTrailingWhenNarrow: true,
         subtitle: 'The semester the whole app works inside',
-        trailing: FilledButton(onPressed: () => AppState.I.go(13), child: const Text('Manage')),
+        trailing: FilledButton(
+            onPressed: () => AppState.I.go(13), child: const Text('Manage')),
         child: Row(
           children: [
             Expanded(
               child: Text(t?.name ?? 'No semester yet',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: T.indigoDeep)),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(6)),
-              child: Text('ACTIVE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: T.indigoDeep)),
+              decoration: BoxDecoration(
+                  color: T.indigoSoft, borderRadius: BorderRadius.circular(6)),
+              child: Text('ACTIVE',
+                  style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: T.indigoDeep)),
             ),
           ],
         ),
@@ -418,35 +592,60 @@ class _DashboardPageState extends State<DashboardPage> {
         child: AppCard(
           title: 'Up next',
           subtitle: 'The nearest exam, lecture or teaching session',
-          child: Text('Nothing scheduled yet. Exam days and teaching sessions appear here.',
+          child: Text(
+              'Nothing scheduled yet. Exam days and teaching sessions appear here.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5)),
         ),
       );
     }
-    Widget line(String big, String small, String title, String sub, String tag, Color tagColor) => Padding(
+    Widget line(String big, String small, String title, String sub, String tag,
+            Color tagColor) =>
+        Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(color: tagColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(9)),
+                decoration: BoxDecoration(
+                    color: tagColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(9)),
                 child: Column(children: [
-                  Text(big, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: tagColor)),
+                  Text(big,
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: tagColor)),
                   Text(small, style: TextStyle(fontSize: 8, color: tagColor)),
                 ]),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: T.muted)),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: T.ink)),
+                      Text(sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: T.muted)),
+                    ]),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(color: tagColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
-                child: Text(tag, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: tagColor)),
+                decoration: BoxDecoration(
+                    color: tagColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6)),
+                child: Text(tag,
+                    style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: tagColor)),
               ),
             ],
           ),
@@ -459,12 +658,21 @@ class _DashboardPageState extends State<DashboardPage> {
         child: Column(
           children: [
             if (nextExam != null)
-              line('${nextExam.day!.difference(today).inDays}', 'DAYS', nextExam.title,
+              line(
+                  '${nextExam.day!.difference(today).inDays}',
+                  'DAYS',
+                  nextExam.title,
                   '${nextExam.day!.day}/${nextExam.day!.month}/${nextExam.day!.year}',
-                  nextExam.isMock ? 'MOCK' : 'EXAM', T.red),
+                  nextExam.isMock ? 'MOCK' : 'EXAM',
+                  T.red),
             if (nextSession != null)
-              line('${sessionWhen!.difference(today).inDays}', 'DAYS', nextSession.topic,
-                  '${sessionWhen.day}/${sessionWhen.month} · ${nextSession.start}-${nextSession.end}', 'LECTURE', T.teal),
+              line(
+                  '${sessionWhen!.difference(today).inDays}',
+                  'DAYS',
+                  nextSession.topic,
+                  '${sessionWhen.day}/${sessionWhen.month} · ${nextSession.start}-${nextSession.end}',
+                  'LECTURE',
+                  T.teal),
           ],
         ),
       ),
@@ -500,8 +708,14 @@ class _DashboardPageState extends State<DashboardPage> {
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('$dueCount', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: T.indigoDeep)),
-                      Text('DUE', style: TextStyle(fontSize: 8, letterSpacing: 0.6, color: T.muted)),
+                      Text('$dueCount',
+                          style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: T.indigoDeep)),
+                      Text('DUE',
+                          style: TextStyle(
+                              fontSize: 8, letterSpacing: 0.6, color: T.muted)),
                     ],
                   ),
                 ],
@@ -513,10 +727,13 @@ class _DashboardPageState extends State<DashboardPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('$dueCount of $total questions are due today',
-                      style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.4)),
+                      style: TextStyle(
+                          fontSize: 12.5, color: T.inkSoft, height: 1.4)),
                   const SizedBox(height: 10),
                   FilledButton.icon(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TryPage(onlyDue: true))),
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const TryPage(onlyDue: true))),
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: const Text('Start review'),
                   ),
@@ -537,8 +754,12 @@ class _DashboardPageState extends State<DashboardPage> {
     Widget tag(String text, Color color) => Container(
           margin: const EdgeInsets.only(right: 7, bottom: 7),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(6)),
-          child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
+          decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(6)),
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
         );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -548,10 +769,12 @@ class _DashboardPageState extends State<DashboardPage> {
         child: Wrap(
           children: [
             if (noExpl > 0) tag('$noExpl without explanation', T.red),
-            if (noCorrect > 0) tag('$noCorrect without a correct answer', T.amber),
+            if (noCorrect > 0)
+              tag('$noCorrect without a correct answer', T.amber),
             if (dups > 0) tag('$dups possible duplicates', T.muted),
             if (noExpl == 0 && noCorrect == 0 && dups == 0)
-              Text('Every question is complete.', style: TextStyle(fontSize: 12, color: T.green)),
+              Text('Every question is complete.',
+                  style: TextStyle(fontSize: 12, color: T.green)),
           ],
         ),
       ),
@@ -564,7 +787,8 @@ class _DashboardPageState extends State<DashboardPage> {
     return AppCard(
       title: 'Semester',
       subtitle: 'Course specifications and the blueprint, module by module',
-      trailing: TextButton(onPressed: () => AppState.I.go(14), child: const Text('Open')),
+      trailing: TextButton(
+          onPressed: () => AppState.I.go(14), child: const Text('Open')),
       child: Text(
         'What each module promises to teach and how it is marked, next to what the bank actually holds for it.',
         style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45),
@@ -578,7 +802,9 @@ class _DashboardPageState extends State<DashboardPage> {
       padding: const EdgeInsets.only(bottom: 14),
       child: AppCard(
         title: 'Backup',
-        subtitle: last == null ? 'No automatic copy yet' : 'Last automatic copy: ${_when(last.at)} · ${last.sizeLabel}',
+        subtitle: last == null
+            ? 'No automatic copy yet'
+            : 'Last automatic copy: ${_when(last.at)} · ${last.sizeLabel}',
         trailing: OutlinedButton(
           onPressed: () async {
             final copy = await backupNow();
@@ -586,7 +812,9 @@ class _DashboardPageState extends State<DashboardPage> {
             await _load();
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(copy == null ? 'No backup folder on this device.' : 'A copy was saved (${copy.sizeLabel}).'),
+              content: Text(copy == null
+                  ? 'No backup folder on this device.'
+                  : 'A copy was saved (${copy.sizeLabel}).'),
             ));
           },
           child: const Text('Back up now'),
@@ -615,5 +843,4 @@ const _legacyWarm = <String, String>{
 Color _hex(String hex) {
   final h = (_legacyWarm[hex.toUpperCase()] ?? hex).replaceAll('#', '');
   return Color(int.parse('FF$h', radix: 16));
-
 }

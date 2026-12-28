@@ -10,6 +10,10 @@ class AppState extends ChangeNotifier {
   static final AppState I = AppState._();
   AppState._();
 
+  /// The page title the app bar shows. Every page publishes it through
+  /// PageHeader, so the bar has one source of truth and never truncates it.
+  static final ValueNotifier<String> headerTitle = ValueNotifier<String>('');
+
   static const pages = <String>[
     'Dashboard',
     'Modules',
@@ -21,7 +25,7 @@ class AppState extends ChangeNotifier {
     'Settings',
     'Users & roles',
     'Groups',
-    'Study plan',
+    'Teaching schedule',
     'More',
     'Schedule',
     'Semesters',
@@ -58,6 +62,16 @@ class AppState extends ChangeNotifier {
 
   /// null when no editor is open. 0 means "new".
   int? moduleEditorId;
+
+  /// The book whose chapters are open, from the Book card in Semester.
+  int? bookModuleId;
+
+  /// The name of the book the open chapter belongs to, for the phone's app bar.
+  String? chapterBook;
+
+  /// What the book page offers in the app bar while it is open.
+  VoidCallback? bookImportAction;
+  VoidCallback? bookExportAction;
   int? questionEditorId;
   int? examEditorId;
   int? paperExamId;
@@ -154,6 +168,18 @@ class AppState extends ChangeNotifier {
     go(5);
   }
 
+  void openBook(int id) {
+    bookModuleId = id;
+    topicPageId = null;
+    moduleEditorId = null;
+    notifyListeners();
+  }
+
+  void closeBook() {
+    bookModuleId = null;
+    notifyListeners();
+  }
+
   void openModule(int id) {
     moduleEditorId = id;
     topicPageId = null;
@@ -171,6 +197,19 @@ class AppState extends ChangeNotifier {
 
   void closeTopic() {
     topicPageId = null;
+    notifyListeners();
+  }
+
+  /// The lesson screen: a session opened from the Teaching schedule page.
+  StudySession? lessonSession;
+
+  void openLesson(StudySession session) {
+    lessonSession = session;
+    notifyListeners();
+  }
+
+  void closeLesson() {
+    lessonSession = null;
     notifyListeners();
   }
 
@@ -241,16 +280,21 @@ class AppState extends ChangeNotifier {
   /// One step back: the editor first, then the topic page, then the term page.
   /// Used by the back arrow and by the phone's own back button.
   void back() {
+    if (topicPageId != null) {
+      topicPageId = null;
+      notifyListeners();
+      return;
+    }
+    if (bookModuleId != null && moduleEditorId == null) {
+      bookModuleId = null;
+      notifyListeners();
+      return;
+    }
     if (questionEditorId != null || examEditorId != null || paperExamId != null || moduleEditorId != null) {
       questionEditorId = null;
       examEditorId = null;
       paperExamId = null;
       moduleEditorId = null;
-      notifyListeners();
-      return;
-    }
-    if (topicPageId != null) {
-      topicPageId = null;
       notifyListeners();
       return;
     }
@@ -265,6 +309,7 @@ class AppState extends ChangeNotifier {
   }
 
   void closeEditor() {
+    bookModuleId = null;
     moduleEditorId = null;
     topicPageId = null;
     questionEditorId = null;
@@ -279,6 +324,7 @@ class AppState extends ChangeNotifier {
   }
 
   bool get inEditor =>
+      bookModuleId != null ||
       moduleEditorId != null ||
       topicPageId != null ||
       questionEditorId != null ||

@@ -11,6 +11,8 @@ import '../timetable_import.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
 import 'widgets.dart';
+import 'system.dart';
+import 'medq_dialog.dart';
 
 /// The semester's teaching schedule as a real timetable: a strip of the
 /// semester's own weeks over a week grid with the days across the top and the
@@ -58,6 +60,7 @@ const _kinds = ['teaching', 'exam', 'holiday'];
 
 class _TimetableSectionState extends State<TimetableSection> {
   int week = 1;
+  int? _day;
   final _strip = ScrollController();
 
   DateTime get _semesterStart {
@@ -451,8 +454,156 @@ class _TimetableSectionState extends State<TimetableSection> {
       );
 
       if (wide) return grid;
-      return SingleChildScrollView(scrollDirection: Axis.horizontal, child: grid);
+      // A phone never scrolls the week sideways: one day at a time, chosen from
+      // a strip that shows the whole teaching week at once.
+      return _phoneWeek(rows);
     });
+  }
+
+  // ------------------------------------------------------------- phone week
+
+  Widget _phoneWeek(List<StudySession> rows) {
+    final from = _weekStart(week);
+    final today = DateTime.now();
+    final todayInWeek = !today.isBefore(from) && !today.isAfter(from.add(const Duration(days: 6)));
+    final todayIndex = todayInWeek ? (today.weekday - DateTime.sunday) % 7 : -1;
+    final selected = _day ?? (todayIndex >= 0 && todayIndex < _days.length ? todayIndex : 0);
+
+    List<StudySession> forDay(int i) {
+      final list = rows.where((s) => ((_sessionDay(s).weekday - DateTime.sunday) % 7) == i).toList()
+        ..sort((a, b) => _minutes(a.start).compareTo(_minutes(b.start)));
+      return list;
+    }
+
+    final daySessions = forDay(selected);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < _days.length; i++)
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: i == _days.length - 1 ? 0 : 6),
+                  child: _dayCell(i, from.add(Duration(days: i)), i == selected, forDay(i).length, i == todayIndex),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (daySessions.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(
+              rows.isEmpty
+                  ? 'Nothing planned this week.'
+                  : 'No sessions on ${_days[selected]} ${from.add(Duration(days: selected)).day}. Use Session to add one.',
+              style: TextStyle(fontSize: 12.5, color: T.muted),
+            ),
+          )
+        else
+          for (final s in daySessions)
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: _daySessionCard(s)),
+      ],
+    );
+  }
+
+  Widget _dayCell(int index, DateTime date, bool selected, int count, bool isToday) {
+    return InkWell(
+      onTap: () => setState(() => _day = index),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 56,
+        decoration: BoxDecoration(
+          color: selected ? T.indigo : T.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: selected ? T.indigo : T.border, width: selected ? 1.5 : 1),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              _days[index],
+              style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: selected ? Colors.white70 : T.muted),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${date.day}',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: selected ? Colors.white : T.ink),
+            ),
+            const SizedBox(height: 3),
+            Container(
+              width: 4,
+              height: 4,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: count == 0
+                    ? Colors.transparent
+                    : (selected ? Colors.white : (isToday ? T.indigo : T.faint)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _daySessionCard(StudySession s) {
+    final code = _moduleCode(s);
+    final group = _groupName(s);
+    final place = (s.place ?? '').trim();
+    final university = (s.university ?? '').trim();
+    final hasTopic = s.topic.trim().isNotEmpty;
+    final meta = [
+      if (code.isNotEmpty) code,
+      if (place.isNotEmpty) place,
+      if (university.isNotEmpty) university,
+      if (group.isNotEmpty) group,
+    ].join(' · ');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+      decoration: BoxDecoration(
+        color: T.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: T.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(s.start, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: T.indigo)),
+              Text(s.end, style: TextStyle(fontSize: 11, color: T.muted)),
+            ],
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(hasTopic ? s.topic : 'No topic yet',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: hasTopic ? FontWeight.w600 : FontWeight.w400,
+                        color: hasTopic ? T.ink : T.faint)),
+                if (meta.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(meta, style: TextStyle(fontSize: 11.5, color: T.muted)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          CardAction(Icons.edit_outlined, tooltip: 'Edit session', onTap: () => _sessionSheet(s)),
+        ],
+      ),
+    );
   }
 
   Widget _session(_Slot slot, int firstHour, double gutter, double columnWidth, double rowHeight, double headerHeight) {
@@ -621,7 +772,7 @@ class _TimetableSectionState extends State<TimetableSection> {
     }
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Import from Excel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: SizedBox(
           width: 480,
@@ -733,7 +884,7 @@ class _TimetableSectionState extends State<TimetableSection> {
             final count = TextEditingController(text: (g?.studentCount ?? 0) == 0 ? '' : '${g!.studentCount}');
             final ok = await showDialog<bool>(
               context: ctx,
-              builder: (c2) => AlertDialog(
+              builder: (c2) => MedqAlertDialog(
                 title: Text(g == null ? 'New group' : 'Edit group',
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 content: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -761,7 +912,7 @@ class _TimetableSectionState extends State<TimetableSection> {
             setLocal(() {});
           }
 
-          return AlertDialog(
+          return MedqAlertDialog(
             title: const Text('Groups', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             content: SizedBox(
               width: 380,
@@ -829,7 +980,7 @@ class _TimetableSectionState extends State<TimetableSection> {
           final plan = _preview(moduleId, weeks.text, perWeek.text, days);
           final groups = widget.groups;
           final chosen = groups.isEmpty ? 1 : math.max(1, pickedGroups.length);
-          return AlertDialog(
+          return MedqAlertDialog(
             title: const Text('Fill from a module', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             content: SizedBox(
               width: 460,

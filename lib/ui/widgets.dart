@@ -1,15 +1,26 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../state.dart';
 import '../theme.dart';
+import 'system.dart';
 
 class AppCard extends StatelessWidget {
   final Widget child;
   final String? title;
   final String? subtitle;
   final Widget? trailing;
+
+  /// A glyph in a tile beside the title, for cards that are a place of their
+  /// own: the Book card, and the same on every book page.
+  final Widget? leading;
   final EdgeInsets padding;
   final EdgeInsets headerPadding;
+
+  /// On a phone the trailing actions sit on their own row under the title and
+  /// subtitle, instead of squeezing the subtitle into a narrow column beside
+  /// them. Wide cards keep the actions in the header row.
+  final bool stackTrailingWhenNarrow;
 
   const AppCard({
     super.key,
@@ -17,8 +28,10 @@ class AppCard extends StatelessWidget {
     this.title,
     this.subtitle,
     this.trailing,
+    this.leading,
     this.padding = const EdgeInsets.fromLTRB(14, 12, 14, 14),
     this.headerPadding = const EdgeInsets.fromLTRB(14, 12, 14, 0),
+    this.stackTrailingWhenNarrow = false,
   });
 
   @override
@@ -34,31 +47,54 @@ class AppCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
-            Padding(
-              padding: headerPadding,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title!, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
-                        if (subtitle != null) ...[
-                          const SizedBox(height: 3),
-                          Text(subtitle!, style: TextStyle(fontSize: 12.5, color: T.muted)),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (trailing != null) trailing!,
-                ],
-              ),
-            ),
+            Padding(padding: headerPadding, child: _header()),
           Padding(padding: padding, child: child),
         ],
       ),
     );
+  }
+
+  Widget _header() {
+    final block = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (leading != null) ...[leading!, const SizedBox(width: 11)],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title!,
+                  style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: T.ink)),
+              if (subtitle != null) ...[
+                const SizedBox(height: 3),
+                Text(subtitle!,
+                    style: TextStyle(fontSize: 12.5, color: T.muted)),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+    if (trailing == null) return block;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [Expanded(child: block), trailing!],
+    );
+    if (!stackTrailingWhenNarrow) return row;
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth >= 420) return row;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          block,
+          const SizedBox(height: 2),
+          Align(alignment: AlignmentDirectional.centerStart, child: trailing!),
+        ],
+      );
+    });
   }
 }
 
@@ -69,7 +105,8 @@ class Pill extends StatelessWidget {
   final IconData? icon;
   final bool small;
 
-  Pill(this.text, {super.key, Color? color, Color? bg, this.icon, this.small = false})
+  Pill(this.text,
+      {super.key, Color? color, Color? bg, this.icon, this.small = false})
       : color = color ?? T.indigo,
         bg = bg ?? T.indigoSoft;
 
@@ -96,8 +133,10 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: small ? 7 : 9, vertical: small ? 2.5 : 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(7)),
+      padding: EdgeInsets.symmetric(
+          horizontal: small ? 7 : 9, vertical: small ? 2.5 : 4),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(7)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -105,7 +144,12 @@ class Pill extends StatelessWidget {
             Icon(icon, size: small ? 11 : 13, color: color),
             const SizedBox(width: 4),
           ],
-          Text(text, style: TextStyle(color: color, fontSize: small ? 10.5 : 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.1)),
+          Text(text,
+              style: TextStyle(
+                  color: color,
+                  fontSize: small ? 10.5 : 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.1)),
         ],
       ),
     );
@@ -126,9 +170,13 @@ class DiffDot extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 5),
-        Text(difficulty[0].toUpperCase() + difficulty.substring(1), style: TextStyle(fontSize: 12, color: T.muted)),
+        Text(difficulty[0].toUpperCase() + difficulty.substring(1),
+            style: TextStyle(fontSize: 12, color: T.muted)),
       ],
     );
   }
@@ -171,16 +219,24 @@ class StatCard extends StatelessWidget {
               Container(
                 width: 30,
                 height: 30,
-                decoration: BoxDecoration(color: accentBg, borderRadius: BorderRadius.circular(9)),
+                decoration: BoxDecoration(
+                    color: accentBg, borderRadius: BorderRadius.circular(9)),
                 child: Icon(icon, size: 16, color: accent),
               ),
               const Spacer(),
             ],
           ),
           const SizedBox(height: 12),
-          Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.6)),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: T.ink,
+                  letterSpacing: -0.6)),
           const SizedBox(height: 2),
-          Text(label, style: TextStyle(fontSize: 12.5, color: T.muted, fontWeight: FontWeight.w500)),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 12.5, color: T.muted, fontWeight: FontWeight.w500)),
           if (sub != null) ...[
             const SizedBox(height: 2),
             Text(sub!, style: TextStyle(fontSize: 11, color: T.faint)),
@@ -195,7 +251,8 @@ class CoverageBar extends StatelessWidget {
   final double value;
   final Color color;
   final double height;
-  CoverageBar(this.value, {super.key, Color? color, this.height = 6}) : color = color ?? T.indigo;
+  CoverageBar(this.value, {super.key, Color? color, this.height = 6})
+      : color = color ?? T.indigo;
 
   @override
   Widget build(BuildContext context) {
@@ -214,32 +271,78 @@ class CoverageBar extends StatelessWidget {
 class PageHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
+
+  /// Secondary actions, drawn as icon tiles. At most three are kept; anything
+  /// else belongs in [menu].
   final List<Widget> actions;
-  const PageHeader({super.key, required this.title, this.subtitle, this.actions = const []});
+
+  /// Entries for the "···" tile that closes the action row.
+  final List<PageMenuItem> menu;
+
+  /// Tabs. They always get their own row under the action row, never beside
+  /// the title.
+  final List<String>? tabs;
+  final int tabIndex;
+  final ValueChanged<int>? onTabChanged;
+
+  /// The semester chip is part of the action row on every page.
+  final bool showTerm;
+
+  const PageHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.actions = const [],
+    this.menu = const [],
+    this.tabs,
+    this.tabIndex = 0,
+    this.onTabChanged,
+    this.showTerm = true,
+  });
 
   @override
   Widget build(BuildContext context) {
+    // The app bar shows this title, so the page has exactly one title and it
+    // is never truncated.
+    if (AppState.headerTitle.value != title) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (AppState.headerTitle.value != title)
+          AppState.headerTitle.value = title;
+      });
+    }
+    final tiles = actions.take(3).toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        runSpacing: 8,
-        spacing: 12,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          Row(
             children: [
-              Text(title, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: T.ink, letterSpacing: -0.5)),
-              if (subtitle != null) ...[
-                const SizedBox(height: 4),
-                Text(subtitle!, style: TextStyle(fontSize: 13, color: T.muted)),
+              if (showTerm) ...[
+                const TermChip(),
+                const SizedBox(width: 8),
               ],
+              const Spacer(),
+              for (final t in tiles)
+                Padding(padding: const EdgeInsets.only(left: 4), child: t),
+              if (menu.isNotEmpty)
+                Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: ActionMenu(menu)),
             ],
           ),
-          if (actions.isNotEmpty)
-            Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(subtitle!,
+                  style: TextStyle(fontSize: 12.5, color: T.muted)),
+            ),
+          if (tabs != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child:
+                  TabRow(tabs: tabs!, index: tabIndex, onChanged: onTabChanged),
+            ),
         ],
       ),
     );
@@ -251,7 +354,12 @@ class SearchField extends StatelessWidget {
   final String hint;
   final ValueChanged<String>? onChanged;
   final double width;
-  const SearchField({super.key, required this.controller, this.hint = 'Search', this.onChanged, this.width = 300});
+  const SearchField(
+      {super.key,
+      required this.controller,
+      this.hint = 'Search',
+      this.onChanged,
+      this.width = 300});
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +372,8 @@ class SearchField extends StatelessWidget {
         decoration: InputDecoration(
           hintText: hint,
           prefixIcon: Icon(Icons.search, size: 17, color: T.faint),
-          prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 36, minHeight: 36),
           contentPadding: const EdgeInsets.symmetric(vertical: 11),
           suffixIcon: controller.text.isEmpty
               ? null
@@ -286,7 +395,12 @@ class FilterButton extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
   final IconData? icon;
-  const FilterButton({super.key, required this.label, required this.onTap, this.active = false, this.icon});
+  const FilterButton(
+      {super.key,
+      required this.label,
+      required this.onTap,
+      this.active = false,
+      this.icon});
 
   @override
   Widget build(BuildContext context) {
@@ -298,15 +412,24 @@ class FilterButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: active ? T.indigoSoft : Colors.white,
           borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: active ? const Color(0xFFC7CBF8) : T.border),
+          border:
+              Border.all(color: active ? const Color(0xFFC7CBF8) : T.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[Icon(icon, size: 14, color: active ? T.indigo : T.muted), const SizedBox(width: 5)],
-            Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: active ? T.indigo : T.inkSoft)),
+            if (icon != null) ...[
+              Icon(icon, size: 14, color: active ? T.indigo : T.muted),
+              const SizedBox(width: 5)
+            ],
+            Text(label,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: active ? T.indigo : T.inkSoft)),
             const SizedBox(width: 4),
-            Icon(Icons.keyboard_arrow_down, size: 15, color: active ? T.indigo : T.faint),
+            Icon(Icons.keyboard_arrow_down,
+                size: 15, color: active ? T.indigo : T.faint),
           ],
         ),
       ),
@@ -319,7 +442,12 @@ class EmptyState extends StatelessWidget {
   final String title;
   final String message;
   final Widget? action;
-  const EmptyState({super.key, required this.icon, required this.title, required this.message, this.action});
+  const EmptyState(
+      {super.key,
+      required this.icon,
+      required this.title,
+      required this.message,
+      this.action});
 
   @override
   Widget build(BuildContext context) {
@@ -332,13 +460,18 @@ class EmptyState extends StatelessWidget {
           Container(
             width: 46,
             height: 46,
-            decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(
+                color: T.indigoSoft, borderRadius: BorderRadius.circular(14)),
             child: Icon(icon, color: T.indigo, size: 22),
           ),
           const SizedBox(height: 12),
-          Text(title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
+          Text(title,
+              style: TextStyle(
+                  fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
           const SizedBox(height: 4),
-          Text(message, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45)),
+          Text(message,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45)),
           if (action != null) ...[const SizedBox(height: 14), action!],
         ],
       ),
@@ -350,11 +483,16 @@ class ComingNext extends StatelessWidget {
   final String title;
   final String message;
   final IconData icon;
-  const ComingNext({super.key, required this.title, required this.message, this.icon = Icons.construction_outlined});
+  const ComingNext(
+      {super.key,
+      required this.title,
+      required this.message,
+      this.icon = Icons.construction_outlined});
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(child: EmptyState(icon: icon, title: title, message: message));
+    return AppCard(
+        child: EmptyState(icon: icon, title: title, message: message));
   }
 }
 

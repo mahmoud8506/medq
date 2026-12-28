@@ -16,13 +16,37 @@ import '../theme.dart';
 import 'material_viewer.dart';
 import 'save_file.dart';
 import 'timetable.dart';
+import 'medq_dialog.dart';
+import 'session_form.dart';
 import 'widgets.dart';
+import 'system.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../print_view.dart';
 import 'export_actions.dart';
 
-const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _dayNames = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday'
+];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec'
+];
 
 /// The term page: everything that belongs to one term in one place, with the
 /// teaching schedule laid out week by week and edited from here.
@@ -50,6 +74,7 @@ class _TermPageState extends State<TermPage> {
   Map<int, int> blueprint = const {};
   List<ExamRow> papers = const [];
   int? planId;
+  List<StudyPlan> plans = const [];
   bool loading = true;
 
   @override
@@ -66,11 +91,15 @@ class _TermPageState extends State<TermPage> {
     }
     final h = await Dao.termHeader(termId);
     final f = await Dao.termFiles(termId);
-    final plans = await Dao.studyPlans();
-    int? plan = plans.isEmpty ? null : plans.first.id;
+    var planList = await Dao.studyPlans();
+    int? plan = planList.any((p) => p.id == planId)
+        ? planId
+        : (planList.isEmpty ? null : planList.first.id);
     if (plan == null) {
-      plan = await Dao.createStudyPlan('${AppState.I.currentTerm?.name ?? 'Term'} timetable');
+      plan = await Dao.createStudyPlan(
+          '${AppState.I.currentTerm?.name ?? 'Term'} timetable');
       AppState.I.refresh();
+      planList = await Dao.studyPlans();
     }
     final s = await Dao.studySessions(plan);
     final mods = await Dao.modules_();
@@ -96,6 +125,7 @@ class _TermPageState extends State<TermPage> {
       blueprint = bp;
       papers = paperRows;
       planId = plan;
+      plans = planList;
       sessions = s;
       examDays = days;
       loading = false;
@@ -112,7 +142,8 @@ class _TermPageState extends State<TermPage> {
 
   String _d(DateTime d) => '${d.day}/${d.month}';
 
-  String _iso(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  String _iso(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   // ------------------------------------------------------------- course spec
 
@@ -124,11 +155,15 @@ class _TermPageState extends State<TermPage> {
       final Uint8List bytes = await f.readAsBytes();
       if (bytes.isEmpty) continue;
       final path = await storeMaterialFile(f.name, bytes,
-          moduleName: AppState.I.currentTerm?.name ?? 'Semester', topicName: 'Course specification');
+          moduleName: AppState.I.currentTerm?.name ?? 'Semester',
+          topicName: 'Course specification');
       // A copy in the phone's own MedQ folder too, so the semester's documents can
       // be opened from a file manager without going through the app.
       try {
-        await saveBytes(f.name, bytes, folders: [AppState.I.currentTerm?.name ?? 'Semester', 'Course specifications']);
+        await saveBytes(f.name, bytes, folders: [
+          AppState.I.currentTerm?.name ?? 'Semester',
+          'Course specifications'
+        ]);
       } catch (_) {}
       await Dao.addTermFile(
         termId: termId,
@@ -156,7 +191,8 @@ class _TermPageState extends State<TermPage> {
       ));
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This file is not stored inside the app.')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('This file is not stored inside the app.')));
   }
 
   Widget _specCard() {
@@ -169,7 +205,8 @@ class _TermPageState extends State<TermPage> {
         label: const Text('Upload'),
       ),
       child: files.isEmpty
-          ? Text('Attach the course specification and any semester-level document here.',
+          ? Text(
+              'Attach the course specification and any semester-level document here.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5))
           : Column(
               children: [
@@ -180,7 +217,8 @@ class _TermPageState extends State<TermPage> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Row(
                         children: [
-                          Icon(Icons.description_outlined, size: 16, color: T.indigo),
+                          Icon(Icons.description_outlined,
+                              size: 16, color: T.indigo),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text('${f['filename'] ?? f['title']}',
@@ -229,8 +267,11 @@ class _TermPageState extends State<TermPage> {
       rows.add(Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(children: [
-          Expanded(child: Text(m.name, style: TextStyle(fontSize: 12.5, color: T.ink))),
-          Text('$topics topics · $count questions', style: TextStyle(fontSize: 11.5, color: T.muted)),
+          Expanded(
+              child:
+                  Text(m.name, style: TextStyle(fontSize: 12.5, color: T.ink))),
+          Text('$topics topics · $count questions',
+              style: TextStyle(fontSize: 11.5, color: T.muted)),
         ]),
       ));
     }
@@ -251,7 +292,8 @@ class _TermPageState extends State<TermPage> {
               'No blueprint yet. Open an exam, press Fill from blueprint, and the counts you set are kept for this semester.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             )
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
     );
   }
 
@@ -264,9 +306,11 @@ class _TermPageState extends State<TermPage> {
         title: 'Modules',
         subtitle: 'Modules and their topics',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('No modules in this semester yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+          Text('No modules in this semester yet.',
+              style: TextStyle(fontSize: 12.5, color: T.muted)),
           const SizedBox(height: 8),
-          OutlinedButton(onPressed: () => AppState.I.go(1), child: const Text('Modules')),
+          OutlinedButton(
+              onPressed: () => AppState.I.go(1), child: const Text('Modules')),
         ]),
       );
     }
@@ -277,21 +321,30 @@ class _TermPageState extends State<TermPage> {
         children: [
           for (final m in modules)
             Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              data:
+                  Theme.of(context).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(left: 6, bottom: 8),
-                title: Text(m.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
-                subtitle: Text('${m.code} · ${m.topicCount} topics · ${m.questionCount} questions',
+                title: Text(m.name,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: T.ink)),
+                subtitle: Text(
+                    '${m.code} · ${m.topicCount} topics · ${m.questionCount} questions',
                     style: TextStyle(fontSize: 11.5, color: T.muted)),
                 children: [
                   for (final t in topicsByModule[m.id] ?? const <Topic>[])
                     ListTile(
                       dense: true,
                       contentPadding: const EdgeInsets.only(left: 8, right: 4),
-                      title: Text(t.name, style: TextStyle(fontSize: 12.5, color: T.inkSoft)),
-                      subtitle: Text('${t.questionCount} questions', style: TextStyle(fontSize: 11, color: T.muted)),
-                      trailing: Icon(Icons.chevron_right, size: 16, color: T.faint),
+                      title: Text(t.name,
+                          style: TextStyle(fontSize: 12.5, color: T.inkSoft)),
+                      subtitle: Text('${t.questionCount} questions',
+                          style: TextStyle(fontSize: 11, color: T.muted)),
+                      trailing:
+                          Icon(Icons.chevron_right, size: 16, color: T.faint),
                       onTap: () {
                         AppState.I.openTopic(t.id);
                       },
@@ -301,7 +354,8 @@ class _TermPageState extends State<TermPage> {
                       padding: EdgeInsets.only(left: 8, bottom: 4),
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: Text('No topics yet', style: TextStyle(fontSize: 11.5, color: T.faint)),
+                        child: Text('No topics yet',
+                            style: TextStyle(fontSize: 11.5, color: T.faint)),
                       ),
                     ),
                 ],
@@ -316,18 +370,22 @@ class _TermPageState extends State<TermPage> {
 
   Widget _examDaysCard({required bool mock}) {
     final days = examDays.where((e) => e.isMock == mock).toList()
-      ..sort((a, b) => (a.day ?? DateTime(2100)).compareTo(b.day ?? DateTime(2100)));
+      ..sort((a, b) =>
+          (a.day ?? DateTime(2100)).compareTo(b.day ?? DateTime(2100)));
     final list = papers.where((e) => e.isMock == mock).toList();
     final empty = days.isEmpty && list.isEmpty;
     return AppCard(
       title: mock ? 'Mock exam' : 'Exam',
-      subtitle: mock ? 'Days and papers for this semester' : 'Days and papers for this semester',
-      trailing: TextButton(onPressed: () => AppState.I.go(4), child: const Text('Exams')),
+      subtitle: mock
+          ? 'Days and papers for this semester'
+          : 'Days and papers for this semester',
+      trailing: TextButton(
+          onPressed: () => AppState.I.go(4), child: const Text('Exams')),
       child: empty
           ? Text(
               mock
-                  ? 'No mock exam yet. Mark an exam as a mock in the exam editor, or add a mock exam day in the study plan.'
-                  : 'No exam yet. Build one in Exams, or add an exam day in the study plan.',
+                  ? 'No mock exam yet. Mark an exam as a mock in the exam editor, or add a mock exam day on the Schedule page.'
+                  : 'No exam yet. Build one in Exams, or add an exam day on the Schedule page.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             )
           : Column(
@@ -337,10 +395,18 @@ class _TermPageState extends State<TermPage> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Row(children: [
-                      Icon(e.isMock ? Icons.science_outlined : Icons.event_outlined, size: 15, color: e.isMock ? T.amber : T.indigo),
+                      Icon(
+                          e.isMock
+                              ? Icons.science_outlined
+                              : Icons.event_outlined,
+                          size: 15,
+                          color: e.isMock ? T.amber : T.indigo),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(e.title, style: TextStyle(fontSize: 12.5, color: T.ink))),
-                      Text(e.day == null ? 'Day' : 'Day · ${_d(e.day!)}', style: TextStyle(fontSize: 11.5, color: T.muted)),
+                      Expanded(
+                          child: Text(e.title,
+                              style: TextStyle(fontSize: 12.5, color: T.ink))),
+                      Text(e.day == null ? 'Day' : 'Day · ${_d(e.day!)}',
+                          style: TextStyle(fontSize: 11.5, color: T.muted)),
                     ]),
                   ),
                 for (final e in list)
@@ -351,13 +417,16 @@ class _TermPageState extends State<TermPage> {
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 6, top: 2),
                       child: Row(children: [
-                        Icon(Icons.description_outlined, size: 15, color: T.indigo),
+                        Icon(Icons.description_outlined,
+                            size: 15, color: T.indigo),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text('${e.title} · Form ${e.form}',
-                              style: TextStyle(fontSize: 12.5, color: T.indigo)),
+                              style:
+                                  TextStyle(fontSize: 12.5, color: T.indigo)),
                         ),
-                        Text('${e.questionCount} questions · open', style: TextStyle(fontSize: 11.5, color: T.muted)),
+                        Text('${e.questionCount} questions · open',
+                            style: TextStyle(fontSize: 11.5, color: T.muted)),
                       ]),
                     ),
                   ),
@@ -377,169 +446,26 @@ class _TermPageState extends State<TermPage> {
   Future<void> _addSession(DateTime day, [String? from]) async {
     final plan = planId;
     if (plan == null) return;
-    final topic = TextEditingController();
-    final place = TextEditingController();
-    final start = TextEditingController(text: from ?? '10:00');
-    final end = TextEditingController(text: _plusHour(from ?? '10:00'));
-    var date = day;
-    int? moduleId;
-    int? groupId;
-    var remind = 30;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Session'),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<int>(
-                    initialValue: moduleId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Module'),
-                    items: [for (final m in modules) DropdownMenuItem(value: m.id, child: Text('${m.code} · ${m.name}'))],
-                    onChanged: (v) => setLocal(() => moduleId = v),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: topic,
-                    autofocus: true,
-                    decoration: const InputDecoration(labelText: 'Topic', hintText: 'e.g. Antenatal care lecture'),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: start,
-                          decoration: const InputDecoration(labelText: 'From', hintText: '10:00'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: end,
-                          decoration: const InputDecoration(labelText: 'To', hintText: '11:00'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                            controller: place,
-                            decoration: const InputDecoration(labelText: 'Room', hintText: 'optional')),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: classGroups.isEmpty
-                            ? TextField(
-                                enabled: false,
-                                decoration: const InputDecoration(labelText: 'Group', hintText: 'None yet'),
-                              )
-                            : DropdownButtonFormField<int>(
-                                initialValue: groupId,
-                                isExpanded: true,
-                                decoration: const InputDecoration(labelText: 'Group'),
-                                items: [
-                                  const DropdownMenuItem<int>(value: null, child: Text('No group')),
-                                  for (final g in classGroups)
-                                    DropdownMenuItem<int>(value: g.id, child: Text(g.name)),
-                                ],
-                                onChanged: (v) => setLocal(() => groupId = v),
-                              ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Text('Day', style: TextStyle(fontSize: 12.5, color: T.muted)),
-                      const SizedBox(width: 10),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            initialDate: date,
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime(2040),
-                          );
-                          if (picked != null) setLocal(() => date = picked);
-                        },
-                        icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                        label: Text('${_dayNames[date.weekday - 1]} ${_d(date)}'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    initialValue: remind,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Reminder'),
-                    items: const [
-                      DropdownMenuItem(value: 0, child: Text('No reminder')),
-                      DropdownMenuItem(value: 10, child: Text('10 minutes before')),
-                      DropdownMenuItem(value: 30, child: Text('30 minutes before')),
-                      DropdownMenuItem(value: 60, child: Text('1 hour before')),
-                      DropdownMenuItem(value: 1440, child: Text('1 day before')),
-                    ],
-                    onChanged: (v) => setLocal(() => remind = v ?? 0),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add session')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    if (topic.text.trim().isEmpty) return;
-    if (remind > 0) await _askForReminderPermission();
-    await Dao.saveStudySession(StudySession(
-      id: 0,
+    final mods = await Dao.modules_();
+    final topics = <Topic>[];
+    final codes = <int, String>{};
+    for (final m in mods) {
+      codes[m.id] = m.code;
+      topics.addAll(await Dao.topics(m.id));
+    }
+    if (!mounted) return;
+    final made = await SessionDialog.show(
+      context,
       planId: plan,
-      weekday: date.weekday,
-      start: start.text.trim(),
-      end: end.text.trim(),
-      topic: topic.text.trim(),
-      place: place.text.trim().isEmpty ? null : place.text.trim(),
-      moduleId: moduleId,
-      groupId: groupId,
-      date: _iso(date),
-      remindMinutes: remind,
-    ));
-    await _load();
-  }
-
-  /// Said in plain words before the phone's own prompt: why MedQ wants to post
-  /// notifications and to use exact alarms.
-  Future<void> _askForReminderPermission() async {
-    if (!Reminders.supported) return;
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Let the reminder reach you'),
-        content: const Text(
-          'MedQ will show a notification for this lesson, even while the app is closed. '
-          'The phone will ask for two things: permission to show notifications, and permission to use exact alarms so the reminder is not late.',
-          style: TextStyle(fontSize: 13, height: 1.5),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Allow')),
-        ],
-      ),
+      groups: classGroups,
+      topics: topics,
+      moduleCodes: codes,
+      day: day,
+      initialStart: from,
     );
-    if (go == true) await Reminders.askPermission();
+    if (made == null) return;
+    await Dao.saveStudySession(made);
+    await _load();
   }
 
   Future<void> _deleteSession(StudySession s) async {
@@ -553,8 +479,10 @@ class _TermPageState extends State<TermPage> {
     for (final s in sessions) {
       final d = s.date == null ? null : DateTime.tryParse(s.date!);
       if (d != null) {
-        if (!d.isBefore(DateTime(weekStart.year, weekStart.month, weekStart.day)) &&
-            !d.isAfter(DateTime(weekEnd.year, weekEnd.month, weekEnd.day, 23, 59))) {
+        if (!d.isBefore(
+                DateTime(weekStart.year, weekStart.month, weekStart.day)) &&
+            !d.isAfter(
+                DateTime(weekEnd.year, weekEnd.month, weekEnd.day, 23, 59))) {
           out.add(s);
         }
       } else {
@@ -586,7 +514,8 @@ class _TermPageState extends State<TermPage> {
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
             ),
             const SizedBox(height: 10),
-            OutlinedButton(onPressed: _editTerm, child: const Text('Semester settings')),
+            OutlinedButton(
+                onPressed: _editTerm, child: const Text('Semester settings')),
           ],
         ),
       );
@@ -614,16 +543,20 @@ class _TermPageState extends State<TermPage> {
     final c = TextEditingController(text: weekNames[weekNo] ?? '');
     final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: Text('Name week $weekNo'),
         content: TextField(
           controller: c,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Week name', hintText: 'e.g. Hypertension week'),
+          decoration: const InputDecoration(
+              labelText: 'Week name', hintText: 'e.g. Hypertension week'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, c.text),
+              child: const Text('Save')),
         ],
       ),
     );
@@ -664,14 +597,19 @@ class _TermPageState extends State<TermPage> {
     }
     if (events.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add dated sessions first, then the calendar file has something to carry.')),
+        const SnackBar(
+            content: Text(
+                'Add dated sessions first, then the calendar file has something to carry.')),
       );
       return;
     }
-    final bytes = utf8.encode(buildIcs(events, calendarName: '${term?.name ?? 'MedQ'} schedule'));
-    final saved = await saveBytes('${term?.name ?? 'MedQ'} schedule.ics', Uint8List.fromList(bytes));
+    final bytes = utf8.encode(
+        buildIcs(events, calendarName: '${term?.name ?? 'MedQ'} schedule'));
+    final saved = await saveBytes(
+        '${term?.name ?? 'MedQ'} schedule.ics', Uint8List.fromList(bytes));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Calendar file saved to $saved')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Calendar file saved to $saved')));
   }
 
   DateTime _at(DateTime day, String hhmm) {
@@ -692,7 +630,8 @@ class _TermPageState extends State<TermPage> {
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Print the schedule', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        title: const Text('Print the schedule',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(ctx, 'week'),
@@ -709,7 +648,8 @@ class _TermPageState extends State<TermPage> {
     if (kIsWeb) {
       final weeks = _scheduleWeeks(all: choice == 'all');
       final buf = StringBuffer()
-        ..write('<!doctype html><html><head><meta charset="utf-8"><title>MedQ schedule</title>')
+        ..write(
+            '<!doctype html><html><head><meta charset="utf-8"><title>MedQ schedule</title>')
         ..write('<style>@page{size:A4 landscape;margin:12mm}'
             'body{font-family:Georgia,serif;color:#2b2a26;margin:0}'
             'h1{font-size:16px;margin:0 0 2px;color:#8c5a2b}'
@@ -721,8 +661,10 @@ class _TermPageState extends State<TermPage> {
             'tr:nth-child(even) td{background:#fbf5ec}thead{display:table-header-group}'
             '.exam{font-size:10px;margin:4px 0;color:#8c5a2b}'
             '</style></head><body>');
-      buf.write('<h1>${AppState.I.currentTerm?.name ?? 'Semester'} schedule</h1>');
-      buf.write('<p class="sub">${weeks.length} week${weeks.length == 1 ? '' : 's'}</p>');
+      buf.write(
+          '<h1>${AppState.I.currentTerm?.name ?? 'Semester'} schedule</h1>');
+      buf.write(
+          '<p class="sub">${weeks.length} week${weeks.length == 1 ? '' : 's'}</p>');
       for (final w in weeks) {
         buf.write('<h2>${w['title']}</h2><p class="sub">${w['subtitle']}</p>');
         final rows = w['rows'] as List<List<String>>;
@@ -730,7 +672,14 @@ class _TermPageState extends State<TermPage> {
           buf.write('<p class="sub">No sessions this week.</p>');
         } else {
           buf.write('<table><thead><tr>');
-          for (final h in const ['Day', 'Time', 'Module', 'Topic', 'Room', 'Group']) {
+          for (final h in const [
+            'Day',
+            'Time',
+            'Module',
+            'Topic',
+            'Room',
+            'Group'
+          ]) {
             buf.write('<th>$h</th>');
           }
           buf.write('</tr></thead><tbody>');
@@ -750,20 +699,24 @@ class _TermPageState extends State<TermPage> {
       buf.write('</body></html>');
       final where = await openPrintHtml('MedQ schedule', buf.toString());
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Opened the print view in $where - save it as PDF from the print dialog.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'Opened the print view in $where - save it as PDF from the print dialog.')));
       return;
     }
     try {
       final doc = _scheduleDoc(all: choice == 'all');
       final bytes = await doc.build();
-      final name = 'MedQ schedule ${(AppState.I.currentTerm?.name ?? 'semester').replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}.pdf';
+      final name =
+          'MedQ schedule ${(AppState.I.currentTerm?.name ?? 'semester').replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}.pdf';
       final saved = await saveBytes(name, bytes);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved to $saved')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Saved to $saved')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not build the PDF: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not build the PDF: $e')));
     }
   }
 
@@ -774,12 +727,18 @@ class _TermPageState extends State<TermPage> {
     final first = DateTime(start.year, start.month, start.day)
         .subtract(Duration(days: (start.weekday - DateTime.sunday) % 7));
     var weeks = 16;
-    final lastExam = examDays.map((e) => e.day).whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
-    if (lastExam != null) weeks = (lastExam.difference(first).inDays / 7).ceil() + 1;
+    final lastExam = examDays
+        .map((e) => e.day)
+        .whereType<DateTime>()
+        .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    if (lastExam != null)
+      weeks = (lastExam.difference(first).inDays / 7).ceil() + 1;
     weeks = weeks.clamp(4, 40);
     final moduleCode = {for (final m in modules) m.id: m.code};
     final groupName = {for (final g in classGroups) g.id: g.name};
-    final weeksToPrint = all ? [for (var w = 1; w <= weeks; w++) w] : [_currentWeek(first, weeks)];
+    final weeksToPrint = all
+        ? [for (var w = 1; w <= weeks; w++) w]
+        : [_currentWeek(first, weeks)];
     final out = <Map<String, Object>>[];
     for (final w in weeksToPrint) {
       final from = first.add(Duration(days: (w - 1) * 7));
@@ -794,16 +753,24 @@ class _TermPageState extends State<TermPage> {
         }
         final d = DateTime.tryParse(raw);
         if (d == null) continue;
-        if (!d.isBefore(from) && !d.isAfter(to.add(const Duration(hours: 23, minutes: 59)))) inWeek.add(s);
+        if (!d.isBefore(from) &&
+            !d.isAfter(to.add(const Duration(hours: 23, minutes: 59))))
+          inWeek.add(s);
       }
       inWeek.sort((a, b) {
-        final da = a.date == null ? from.add(Duration(days: (a.weekday - DateTime.sunday) % 7)) : DateTime.parse(a.date!);
-        final db = b.date == null ? from.add(Duration(days: (b.weekday - DateTime.sunday) % 7)) : DateTime.parse(b.date!);
+        final da = a.date == null
+            ? from.add(Duration(days: (a.weekday - DateTime.sunday) % 7))
+            : DateTime.parse(a.date!);
+        final db = b.date == null
+            ? from.add(Duration(days: (b.weekday - DateTime.sunday) % 7))
+            : DateTime.parse(b.date!);
         final c = da.compareTo(db);
         return c != 0 ? c : a.start.compareTo(b.start);
       });
       for (final s in inWeek) {
-        final day = s.date == null ? from.add(Duration(days: (s.weekday - DateTime.sunday) % 7)) : DateTime.parse(s.date!);
+        final day = s.date == null
+            ? from.add(Duration(days: (s.weekday - DateTime.sunday) % 7))
+            : DateTime.parse(s.date!);
         rows.add([
           _dayNames[(day.weekday - 1) % 7].substring(0, 3),
           '${s.start}-${s.end}',
@@ -813,10 +780,16 @@ class _TermPageState extends State<TermPage> {
           s.groupId == null ? '' : (groupName[s.groupId] ?? ''),
         ]);
       }
-      final exams = examDays.where((e) {
-        final d = e.day;
-        return d != null && !d.isBefore(from) && !d.isAfter(to.add(const Duration(hours: 23, minutes: 59)));
-      }).map((e) => '${e.isMock ? 'Mock exam' : 'Exam'}: ${e.title} · ${_d(e.day!)}').toList();
+      final exams = examDays
+          .where((e) {
+            final d = e.day;
+            return d != null &&
+                !d.isBefore(from) &&
+                !d.isAfter(to.add(const Duration(hours: 23, minutes: 59)));
+          })
+          .map((e) =>
+              '${e.isMock ? 'Mock exam' : 'Exam'}: ${e.title} · ${_d(e.day!)}')
+          .toList();
       out.add({
         'title': '${AppState.I.currentTerm?.name ?? 'Semester'} · Week $w'
             '${(weekNames[w] ?? '').isEmpty ? '' : ' · ${weekNames[w]}'}',
@@ -838,7 +811,9 @@ class _TermPageState extends State<TermPage> {
       if (rows.isEmpty) {
         doc.text('No sessions this week.', size: 10);
       } else {
-        doc.table(const ['Day', 'Time', 'Module', 'Topic', 'Room', 'Group'], rows, flex: const [2, 3, 3, 8, 4, 4]);
+        doc.table(
+            const ['Day', 'Time', 'Module', 'Topic', 'Room', 'Group'], rows,
+            flex: const [2, 3, 3, 8, 4, 4]);
       }
       final exams = block['exams'] as List<String>;
       if (exams.isNotEmpty) {
@@ -862,10 +837,67 @@ class _TermPageState extends State<TermPage> {
 
   // ---------------------------------------------------------- term settings
 
+  // ------------------------------------------------------------------ plans
+
+  Future<void> _newPlan() async {
+    final name = await _askText('New plan', 'Plan name', 'e.g. CMS 241 revision');
+    if (name == null || name.trim().isEmpty) return;
+    final id = await Dao.createStudyPlan(name.trim());
+    setState(() => planId = id);
+    await _load();
+  }
+
+  Future<void> _renamePlan() async {
+    final plan = plans.where((p) => p.id == planId).firstOrNull;
+    if (plan == null) return;
+    final name = await _askText('Rename plan', 'Plan name', plan.name, initial: plan.name);
+    if (name == null || name.trim().isEmpty) return;
+    await Dao.renameStudyPlan(plan.id, name.trim());
+    await _load();
+  }
+
+  Future<void> _deletePlan() async {
+    final id = planId;
+    if (id == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => MedqDialog(
+        title: 'Delete this plan?',
+        subtitle: 'The plan and every session in it are removed. Questions and exams are not touched.',
+        saveLabel: 'Delete',
+        onCancel: () => Navigator.pop(ctx, false),
+        onSave: () => Navigator.pop(ctx, true),
+        child: const SizedBox.shrink(),
+      ),
+    );
+    if (ok != true) return;
+    await Dao.deleteStudyPlan(id);
+    setState(() => planId = null);
+    await _load();
+  }
+
+  Future<String?> _askText(String title, String label, String hint, {String initial = ''}) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => MedqDialog(
+        title: title,
+        saveLabel: 'Save',
+        onCancel: () => Navigator.pop(ctx),
+        onSave: () => Navigator.pop(ctx, c.text),
+        child: TextField(
+            controller: c,
+            autofocus: true,
+            decoration: InputDecoration(labelText: label, hintText: hint)),
+      ),
+    );
+  }
+
   Future<void> _editTerm() async {
     final termId = AppState.I.currentTermId;
     if (termId == null) return;
-    final name = TextEditingController(text: AppState.I.currentTerm?.name ?? '');
+    final name =
+        TextEditingController(text: AppState.I.currentTerm?.name ?? '');
     final university = TextEditingController(text: header['university'] ?? '');
     final faculty = TextEditingController(text: header['faculty'] ?? '');
     final department = TextEditingController(text: header['department'] ?? '');
@@ -875,7 +907,7 @@ class _TermPageState extends State<TermPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
+        builder: (ctx, setLocal) => MedqAlertDialog(
           title: const Text('Semester settings'),
           content: SizedBox(
             width: 460,
@@ -883,25 +915,45 @@ class _TermPageState extends State<TermPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(controller: name, decoration: const InputDecoration(labelText: 'Semester name')),
+                  TextField(
+                      controller: name,
+                      decoration:
+                          const InputDecoration(labelText: 'Semester name')),
                   const SizedBox(height: 12),
-                  TextField(controller: university, decoration: const InputDecoration(labelText: 'University')),
+                  TextField(
+                      controller: university,
+                      decoration:
+                          const InputDecoration(labelText: 'University')),
                   const SizedBox(height: 12),
-                  TextField(controller: faculty, decoration: const InputDecoration(labelText: 'Faculty')),
+                  TextField(
+                      controller: faculty,
+                      decoration: const InputDecoration(labelText: 'Faculty')),
                   const SizedBox(height: 12),
-                  TextField(controller: department, decoration: const InputDecoration(labelText: 'Department')),
+                  TextField(
+                      controller: department,
+                      decoration:
+                          const InputDecoration(labelText: 'Department')),
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(child: TextField(controller: year, decoration: const InputDecoration(labelText: 'Year'))),
+                      Expanded(
+                          child: TextField(
+                              controller: year,
+                              decoration:
+                                  const InputDecoration(labelText: 'Year'))),
                       const SizedBox(width: 12),
-                      Expanded(child: TextField(controller: code, decoration: const InputDecoration(labelText: 'Semester code'))),
+                      Expanded(
+                          child: TextField(
+                              controller: code,
+                              decoration: const InputDecoration(
+                                  labelText: 'Semester code'))),
                     ],
                   ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Text('Semester starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                      Text('Semester starts',
+                          style: TextStyle(fontSize: 12.5, color: T.muted)),
                       const SizedBox(width: 10),
                       OutlinedButton.icon(
                         onPressed: () async {
@@ -911,9 +963,11 @@ class _TermPageState extends State<TermPage> {
                             firstDate: DateTime(2020),
                             lastDate: DateTime(2040),
                           );
-                          if (picked != null) setLocal(() => startDate = picked);
+                          if (picked != null)
+                            setLocal(() => startDate = picked);
                         },
-                        icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                        icon:
+                            const Icon(Icons.calendar_month_outlined, size: 16),
                         label: Text(_iso(startDate)),
                       ),
                     ],
@@ -923,14 +977,19 @@ class _TermPageState extends State<TermPage> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Save')),
           ],
         ),
       ),
     );
     if (ok != true) return;
-    if (name.text.trim().isNotEmpty) await Dao.renameTerm(termId, name.text.trim());
+    if (name.text.trim().isNotEmpty)
+      await Dao.renameTerm(termId, name.text.trim());
     await Dao.setTermHeader(termId,
         university: university.text.trim(),
         faculty: faculty.text.trim(),
@@ -952,9 +1011,13 @@ class _TermPageState extends State<TermPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.5)),
+              const SizedBox(
+                  width: 26,
+                  height: 26,
+                  child: CircularProgressIndicator(strokeWidth: 2.5)),
               const SizedBox(height: 14),
-              Text('Loading the plan…', style: TextStyle(fontSize: 12.5, color: T.muted)),
+              Text('Loading the plan…',
+                  style: TextStyle(fontSize: 12.5, color: T.muted)),
             ],
           ),
         ),
@@ -965,8 +1028,11 @@ class _TermPageState extends State<TermPage> {
         child: EmptyState(
           icon: Icons.calendar_month_outlined,
           title: 'No semester yet',
-          message: 'Create a semester first, then its schedule and files live here.',
-          action: OutlinedButton(onPressed: () => AppState.I.go(1), child: const Text('Back to modules')),
+          message:
+              'Create a semester first, then its schedule and files live here.',
+          action: OutlinedButton(
+              onPressed: () => AppState.I.go(1),
+              child: const Text('Back to modules')),
         ),
       );
     }
@@ -986,17 +1052,71 @@ class _TermPageState extends State<TermPage> {
             title: 'Schedule',
             subtitle: 'Teaching schedule · ${term.name}',
             actions: [
-              OutlinedButton.icon(
-                onPressed: _start == null ? null : _printSchedule,
-                icon: const Icon(Icons.print_outlined, size: 16),
-                label: const Text('Print'),
+              ActionTile(
+                Icons.print_outlined,
+                tooltip: 'Print the schedule',
+                onTap: _start == null ? null : _printSchedule,
               ),
-              OverflowActions(items: [
-                (label: 'Export to calendar', onSelected: _exportCalendar),
-                (label: 'Semester settings', onSelected: _editTerm),
-              ]),
+            ],
+            menu: [
+              PageMenuItem('Export to calendar', Icons.event_available_outlined,
+                  _exportCalendar),
+              PageMenuItem(
+                  'Semester settings', Icons.settings_outlined, _editTerm),
             ],
           ),
+          LayoutBuilder(builder: (context, c) {
+            final compact = c.maxWidth < 560;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: compact ? c.maxWidth : 260,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: planId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Plan'),
+                    items: [
+                      for (final p in plans)
+                        DropdownMenuItem(
+                            value: p.id,
+                            child: Text(p.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13)))
+                    ],
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      setState(() => planId = v);
+                      await _load();
+                    },
+                  ),
+                ),
+                if (compact) ...[
+                  ActionTile(Icons.add, tooltip: 'New plan', onTap: _newPlan),
+                  ActionTile(Icons.edit_outlined, tooltip: 'Rename plan', onTap: _renamePlan),
+                  ActionTile(Icons.delete_outline,
+                      tooltip: 'Delete plan', onTap: plans.length > 1 ? _deletePlan : null),
+                ] else ...[
+                  OutlinedButton.icon(
+                      onPressed: _newPlan,
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('New plan')),
+                  OutlinedButton.icon(
+                      onPressed: _renamePlan,
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Rename')),
+                  OutlinedButton.icon(
+                      onPressed: plans.length > 1 ? _deletePlan : null,
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: const Text('Delete plan')),
+                ],
+              ],
+            );
+          }),
+          const SizedBox(height: 12),
           _schedule(),
           const SizedBox(height: 14),
           _examDaysCard(mock: true),

@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'widgets.dart';
+import 'system.dart';
 
 /// Practice: pick modules, get random questions, see the correction and the
 /// explanation straight away, and finish with a score and the wrong answers.
@@ -37,6 +38,8 @@ class _PracticePageState extends State<PracticePage> {
   void initState() {
     super.initState();
     _topicId = AppState.I.practiceTopicId;
+    _scopeTopicId = _topicId;
+    _scopeTopicName = AppState.I.practiceTopicName;
     AppState.I.addListener(_onAppState);
     _load();
   }
@@ -49,13 +52,34 @@ class _PracticePageState extends State<PracticePage> {
 
   /// Started from a topic page: practice that topic only.
   int? _topicId;
+  int? _scopeTopicId;
+  String? _scopeTopicName;
 
   void _onAppState() {
-    if (AppState.I.practiceTopicId != _topicId) {
-      _topicId = AppState.I.practiceTopicId;
+    final nextTopicId = AppState.I.practiceTopicId;
+    if (nextTopicId != _topicId) {
+      _topicId = nextTopicId;
+      if (nextTopicId != null) {
+        _scopeTopicId = nextTopicId;
+        _scopeTopicName = AppState.I.practiceTopicName;
+      }
       _reset();
       _load();
     }
+  }
+
+  void _practiceWholeBank() {
+    if (_topicId != null) {
+      _scopeTopicId = _topicId;
+      _scopeTopicName = AppState.I.practiceTopicName;
+      AppState.I.clearPracticeTopic();
+    }
+  }
+
+  void _practiceSavedTopic() {
+    final id = _scopeTopicId;
+    if (id == null || _topicId == id) return;
+    AppState.I.practiceTopic(id, _scopeTopicName ?? 'this topic');
   }
 
   Future<void> _load() async {
@@ -274,101 +298,87 @@ class _PracticePageState extends State<PracticePage> {
 
   Widget _setup() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PageHeader(
-            title: 'Practice',
-            subtitle: 'Test yourself on the bank with multiple choice and true/false questions.',
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Test yourself on the bank with multiple choice and true/false questions.',
+              style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.4),
+            ),
           ),
-          if (_topicId != null)
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-              decoration: BoxDecoration(
-                color: T.indigoSoft,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: T.border),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.account_tree_outlined, size: 16, color: T.indigo),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Practising only: ${AppState.I.practiceTopicName ?? 'this topic'}',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      AppState.I.clearPracticeTopic();
-                    },
-                    child: const Text('Practise the whole bank instead'),
-                  ),
-                ],
-              ),
+          if (_scopeTopicId != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: _scopeChoices(),
             ),
           LayoutBuilder(builder: (context, c) {
             final wide = c.maxWidth >= 600;
-            final left = Column(
-              children: [
-                AppCard(
-                  title: 'Modules and topics',
-                  subtitle: 'Pick what you want to be tested on',
-                  trailing: TextButton(
-                    onPressed: () {
-                      picked.clear();
-                      _refreshAvailable();
-                    },
-                    child: const Text('Clear'),
-                  ),
-                  child: Column(
-                    children: [
-                      for (final m in modules)
-                        InkWell(
-                          onTap: () {
-                            if (picked.contains(m.id)) {
-                              picked.remove(m.id);
-                            } else {
-                              picked.add(m.id);
-                            }
-                            _refreshAvailable();
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Row(
-                              children: [
-                                Checkbox(
-                                  value: picked.contains(m.id),
-                                  onChanged: (_) {
-                                    if (picked.contains(m.id)) {
-                                      picked.remove(m.id);
-                                    } else {
-                                      picked.add(m.id);
-                                    }
-                                    _refreshAvailable();
-                                  },
-                                ),
-                                Expanded(
-                                  child: Text(m.name, style: TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
-                                ),
-                                Text('${m.questionCount} q', style: TextStyle(fontSize: 11.5, color: T.muted)),
-                              ],
+            final modulesCard = AppCard(
+              title: 'Modules and topics',
+              subtitle: 'Pick what you want to be tested on',
+              trailing: TextButton(
+                onPressed: () {
+                  picked.clear();
+                  _refreshAvailable();
+                },
+                child: const Text('Clear'),
+              ),
+              child: Column(
+                children: [
+                  for (final m in modules)
+                    InkWell(
+                      onTap: () {
+                        if (picked.contains(m.id)) {
+                          picked.remove(m.id);
+                        } else {
+                          picked.add(m.id);
+                        }
+                        _refreshAvailable();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              value: picked.contains(m.id),
+                              onChanged: (_) {
+                                if (picked.contains(m.id)) {
+                                  picked.remove(m.id);
+                                } else {
+                                  picked.add(m.id);
+                                }
+                                _refreshAvailable();
+                              },
                             ),
-                          ),
+                            Expanded(
+                              child: Text(m.name, style: TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w500)),
+                            ),
+                            Text('${m.questionCount} q', style: TextStyle(fontSize: 11.5, color: T.muted)),
+                          ],
                         ),
-                      if (modules.isEmpty)
-                        Text('No modules yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                AppCard(
-                  title: 'How many questions',
-                  subtitle: '$available questions available in this choice',
-                  child: Wrap(
+                      ),
+                    ),
+                  if (modules.isEmpty) Text('No modules yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                ],
+              ),
+            );
+            final sessionCard = AppCard(
+              title: 'Your session',
+              subtitle: '$available questions available in this choice',
+              trailing: Pill('Practice', color: T.indigo, bg: T.indigoSoft),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _row('Modules', _topicId != null
+                      ? (AppState.I.practiceTopicName ?? 'One topic')
+                      : (picked.isEmpty ? 'All modules' : '${picked.length}')),
+                  const Divider(height: 20),
+                  Text('How many questions', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                  const SizedBox(height: 6),
+                  Wrap(
                     spacing: 8,
                     children: [
                       for (final n in [10, 20, 30, 50])
@@ -384,122 +394,167 @@ class _PracticePageState extends State<PracticePage> {
                         ),
                     ],
                   ),
-                ),
-              ],
-            );
-            final right = Column(
-              children: [
-                AppCard(
-                  title: 'Your session',
-                  trailing: Pill('Practice', color: T.indigo, bg: T.indigoSoft),
-                  child: Column(
+                  const SizedBox(height: 14),
+                  Text('Types', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
                     children: [
-                      _row('Questions', '$count'),
-                      _row('Modules', _topicId != null
-                          ? (AppState.I.practiceTopicName ?? 'One topic')
-                          : (picked.isEmpty ? 'All modules' : '${picked.length}')),
-                      _row('Types', type == 'all' ? 'MCQ + True/False' : Pill.type(type).text),
-                      _row('Difficulty', difficulty == 'all' ? 'All levels' : difficulty),
-                      _row('Correction', correctNow ? 'After each question' : 'At the end'),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: _start,
-                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                          label: Text('Start $count questions'),
+                      for (final t in ['all', 'mcq', 'tf'])
+                        ChoiceChip(
+                          label: Text(t == 'all' ? 'MCQ + T/F' : Pill.type(t).text),
+                          selected: type == t,
+                          onSelected: (_) {
+                            setState(() => type = t);
+                            _refreshAvailable();
+                          },
+                          selectedColor: T.indigoSoft,
+                          backgroundColor: const Color(0xFFF7F8FC),
+                          labelStyle: TextStyle(fontSize: 11.5, color: type == t ? T.indigo : T.inkSoft, fontWeight: FontWeight.w600),
+                          side: BorderSide(color: type == t ? const Color(0xFFC7CBF8) : T.border),
+                          showCheckmark: false,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text('Difficulty', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final d in ['all', 'easy', 'medium', 'hard'])
+                        ChoiceChip(
+                          label: Text(d == 'all' ? 'All' : d),
+                          selected: difficulty == d,
+                          onSelected: (_) {
+                            setState(() => difficulty = d);
+                            _refreshAvailable();
+                          },
+                          selectedColor: T.indigoSoft,
+                          backgroundColor: const Color(0xFFF7F8FC),
+                          labelStyle: TextStyle(fontSize: 11.5, color: difficulty == d ? T.indigo : T.inkSoft, fontWeight: FontWeight.w600),
+                          side: BorderSide(color: difficulty == d ? const Color(0xFFC7CBF8) : T.border),
+                          showCheckmark: false,
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Correct after each question', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
+                            Text('Otherwise you see everything at the end', style: TextStyle(fontSize: 10.5, color: T.muted)),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Text('Nothing is saved to the bank and no score is shared.',
-                          style: TextStyle(fontSize: 11, color: T.faint)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                AppCard(
-                  title: 'Question types and difficulty',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Types', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final t in ['all', 'mcq', 'tf'])
-                            ChoiceChip(
-                              label: Text(t == 'all' ? 'MCQ + T/F' : Pill.type(t).text),
-                              selected: type == t,
-                              onSelected: (_) {
-                                setState(() => type = t);
-                                _refreshAvailable();
-                              },
-                              selectedColor: T.indigoSoft,
-                              backgroundColor: const Color(0xFFF7F8FC),
-                              labelStyle: TextStyle(fontSize: 11.5, color: type == t ? T.indigo : T.inkSoft, fontWeight: FontWeight.w600),
-                              side: BorderSide(color: type == t ? const Color(0xFFC7CBF8) : T.border),
-                              showCheckmark: false,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Text('Difficulty', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: T.muted)),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final d in ['all', 'easy', 'medium', 'hard'])
-                            ChoiceChip(
-                              label: Text(d == 'all' ? 'All' : d),
-                              selected: difficulty == d,
-                              onSelected: (_) {
-                                setState(() => difficulty = d);
-                                _refreshAvailable();
-                              },
-                              selectedColor: T.indigoSoft,
-                              backgroundColor: const Color(0xFFF7F8FC),
-                              labelStyle: TextStyle(fontSize: 11.5, color: difficulty == d ? T.indigo : T.inkSoft, fontWeight: FontWeight.w600),
-                              side: BorderSide(color: difficulty == d ? const Color(0xFFC7CBF8) : T.border),
-                              showCheckmark: false,
-                            ),
-                        ],
-                      ),
-                      const Divider(height: 22),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Correct after each question', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink)),
-                                Text('Otherwise you see everything at the end', style: TextStyle(fontSize: 10.5, color: T.muted)),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            value: correctNow,
-                            activeThumbColor: T.indigo,
-                            onChanged: (v) => setState(() => correctNow = v),
-                          ),
-                        ],
+                      Switch(
+                        value: correctNow,
+                        activeThumbColor: T.indigo,
+                        onChanged: (v) => setState(() => correctNow = v),
                       ),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _start,
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: Text('Start $count questions'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text('Nothing is saved to the bank and no score is shared.',
+                      style: TextStyle(fontSize: 11, color: T.faint)),
+                ],
+              ),
             );
-            if (!wide) return Column(children: [right, const SizedBox(height: 16), left]);
+            if (!wide) {
+              return Column(children: [modulesCard, const SizedBox(height: 16), sessionCard]);
+            }
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 5, child: left),
+                Expanded(flex: 5, child: modulesCard),
                 const SizedBox(width: 16),
-                Expanded(flex: 4, child: right),
+                Expanded(flex: 4, child: sessionCard),
               ],
             );
           }),
         ],
+      ),
+    );
+  }
+
+  Widget _scopeChoices() {
+    return LayoutBuilder(builder: (context, constraints) {
+      final topicName = _scopeTopicName ?? 'this topic';
+      final topicChoice = _scopeTile(
+        icon: Icons.account_tree_outlined,
+        label: 'Practising only: $topicName',
+        selected: _topicId != null,
+        onTap: _practiceSavedTopic,
+      );
+      final bankChoice = _scopeTile(
+        icon: Icons.library_books_outlined,
+        label: 'Practise the whole bank instead',
+        selected: _topicId == null,
+        onTap: _practiceWholeBank,
+      );
+      if (constraints.maxWidth < 560) {
+        return Column(children: [topicChoice, const SizedBox(height: 8), bankChoice]);
+      }
+      return Row(
+        children: [
+          Expanded(child: topicChoice),
+          const SizedBox(width: 12),
+          Expanded(child: bankChoice),
+        ],
+      );
+    });
+  }
+
+  Widget _scopeTile({
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? T.indigoSoft : T.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: selected ? T.indigo : T.border, width: selected ? 1.4 : 1),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: T.card, borderRadius: BorderRadius.circular(11)),
+                child: Icon(icon, size: 20, color: T.indigo),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(label,
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.ink, height: 1.25)),
+              ),
+              const SizedBox(width: 8),
+              Icon(selected ? Icons.check_circle : Icons.circle_outlined,
+                  size: 18, color: selected ? T.indigo : T.faint),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -682,20 +737,24 @@ class _PracticePageState extends State<PracticePage> {
             title: 'Practice result',
             subtitle: '${questions.length} questions',
             actions: [
-              OutlinedButton(onPressed: _reset, child: const Text('Try again')),
               // Back to where the practice started: the topic it came from, or
               // the bank. The bottom tabs are always there for anything else.
               if (_topicId != null)
-                FilledButton(
-                  onPressed: () {
+                ActionTile(
+                  Icons.arrow_back_rounded,
+                  tooltip: 'Back to topic',
+                  onTap: () {
                     final id = _topicId!;
                     AppState.I.clearPracticeTopic();
                     AppState.I.openTopic(id);
                   },
-                  child: const Text('Back to topic'),
                 )
               else if (AppState.I.nav == 3)
-                FilledButton(onPressed: () => AppState.I.go(2), child: const Text('Back to bank')),
+                ActionTile(
+                  Icons.arrow_back_rounded,
+                  tooltip: 'Back to bank',
+                  onTap: () => AppState.I.go(2),
+                ),
             ],
           ),
           AppCard(

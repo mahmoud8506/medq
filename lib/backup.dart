@@ -9,6 +9,8 @@ import 'db/db.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'ui/save_file.dart';
+import 'chapter_files.dart';
+import 'ui/medq_dialog.dart';
 
 /// Tables in the order they must be written back, so foreign keys resolve.
 const _tables = [
@@ -189,10 +191,10 @@ Future<void> restoreFlow(BuildContext context) async {
   if (picked == null || !context.mounted) return;
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => MedqAlertDialog(
       title: const Text('Replace everything with this backup?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       content: const Text(
-        'The modules, questions, exams, accounts and results on this device will be replaced by what is inside the backup file. This cannot be undone.',
+        'The modules, books and their chapters, questions, exams, accounts and results on this device will be replaced by what is inside the backup file, and the chapters pictures are written back to their folders. This cannot be undone.',
         style: TextStyle(fontSize: 13, height: 1.5),
       ),
       actions: [
@@ -203,9 +205,15 @@ Future<void> restoreFlow(BuildContext context) async {
   );
   if (ok != true) return;
   final n = await importBackup(picked);
+  // The books' pictures live in folders on the phone as well as in the backup,
+  // so the folders are written back from the rows that were just restored.
+  final pictures = await rebuildChapterImageFolders();
   AppState.I.refresh();
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Restored $n rows from the backup.')));
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(pictures == 0
+          ? 'Restored $n rows from the backup.'
+          : 'Restored $n rows from the backup, with $pictures chapter pictures written to their folders.')));
 }
 
 /// Lets the user pick the backup file on the browser or on a phone.

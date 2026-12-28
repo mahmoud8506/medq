@@ -17,3 +17,5 @@ dist/MedQ.exe
 dist/medq-web.zip
 tools/launcher/web/
 dist/
+
+android/key.properties

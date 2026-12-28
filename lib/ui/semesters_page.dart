@@ -9,7 +9,9 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'save_file.dart';
+import 'medq_dialog.dart';
 import 'widgets.dart';
+import 'system.dart';
 
 /// Every semester in one place: the active one, and what can be done to each.
 class SemestersPage extends StatefulWidget {
@@ -51,13 +53,15 @@ class _SemestersPageState extends State<SemestersPage> {
     final c = TextEditingController(text: initial);
     return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
-        ],
+      builder: (ctx) => MedqDialog(
+        title: title,
+        saveLabel: 'Save',
+        onCancel: () => Navigator.pop(ctx),
+        onSave: () => Navigator.pop(ctx, c.text.trim()),
+        child: TextField(
+            controller: c,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Name')),
       ),
     );
   }
@@ -110,7 +114,7 @@ class _SemestersPageState extends State<SemestersPage> {
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: Text('Delete "${t.name}"?', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -193,12 +197,21 @@ class _SemestersPageState extends State<SemestersPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PageHeader(title: 'Semesters', subtitle: 'Each semester keeps its own modules, questions, exams and schedule'),
+          PageHeader(
+            title: 'Semesters',
+            subtitle: 'Each semester keeps its own modules, questions, exams and schedule',
+            actions: [
+              ActionTile(Icons.file_upload_outlined, tooltip: 'Import a semester file', onTap: _import),
+            ],
+          ),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -207,24 +220,22 @@ class _SemestersPageState extends State<SemestersPage> {
                   const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Center(child: CircularProgressIndicator()))
                 else
                   for (final t in terms) _row(t),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(onPressed: _new, icon: const Icon(Icons.add, size: 17), label: const Text('New semester')),
-                    OutlinedButton.icon(
-                      onPressed: _import,
-                      icon: const Icon(Icons.file_upload_outlined, size: 16),
-                      label: const Text('Import a semester file'),
-                    ),
-                  ],
-                ),
+
               ],
             ),
           ),
         ],
       ),
+      ),
+    ),
+        PrimaryBar(
+          child: PrimaryAction(
+            label: 'New semester',
+            icon: Icons.add,
+            onTap: _new,
+          ),
+        ),
+      ],
     );
   }
 

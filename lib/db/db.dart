@@ -113,7 +113,10 @@ class Db {
       'ALTER TABLE study_sessions ADD COLUMN date TEXT',
       'ALTER TABLE study_sessions ADD COLUMN remind_minutes INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE study_sessions ADD COLUMN group_id INTEGER',
+      'ALTER TABLE study_sessions ADD COLUMN topic_id INTEGER',
+      'ALTER TABLE study_sessions ADD COLUMN lecturer TEXT',
       'ALTER TABLE week_names ADD COLUMN start_date TEXT',
+      'ALTER TABLE topics ADD COLUMN body TEXT',
     ]) {
       try {
         await b.execute(ddl);
@@ -264,6 +267,15 @@ class Db {
       module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       position INTEGER NOT NULL DEFAULT 0
+    )''',
+    '''CREATE TABLE IF NOT EXISTS chapter_tables(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+      title TEXT,
+      columns_json TEXT NOT NULL DEFAULT '[]',
+      rows_json TEXT NOT NULL DEFAULT '[]',
+      position INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
     )''',
     '''CREATE TABLE IF NOT EXISTS materials(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -427,6 +439,8 @@ class Db {
       place TEXT,
       university TEXT,
       module_id INTEGER REFERENCES modules(id) ON DELETE SET NULL,
+      topic_id INTEGER,
+      lecturer TEXT,
       done INTEGER NOT NULL DEFAULT 0,
       date TEXT,
       remind_minutes INTEGER NOT NULL DEFAULT 0,

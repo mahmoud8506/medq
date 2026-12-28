@@ -9,6 +9,7 @@ import '../material_fetch.dart';
 import '../material_store.dart';
 import '../models.dart';
 import 'material_viewer.dart';
+import 'medq_dialog.dart';
 
 /// Shared material actions, so the module page and the topic page add, open and
 /// describe files and links in exactly the same way.
@@ -85,7 +86,7 @@ Future<bool> addMaterialLink(
   final ctrl = TextEditingController();
   final choice = await showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => MedqAlertDialog(
       title: const Text('Add a link'),
       content: SizedBox(
         width: 470,

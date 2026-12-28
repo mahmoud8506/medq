@@ -9,7 +9,10 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'osce_editor.dart';
+import 'medq_dialog.dart';
+import 'question_preview.dart';
 import 'widgets.dart';
+import 'system.dart';
 
 class QuestionEditorPage extends StatefulWidget {
   final int? questionId;
@@ -252,36 +255,28 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Post image', style: TextStyle(fontSize: 16)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('A question image and an answer image, plus a caption with the answer as text.',
-                  style: TextStyle(fontSize: 13, height: 1.5)),
-              const SizedBox(height: 12),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Square 1080')),
-                  ButtonSegment(value: true, label: Text('Story 1080x1920')),
-                ],
-                selected: {story},
-                onSelectionChanged: (v) => setLocal(() => story = v.first),
-              ),
-              const SizedBox(height: 10),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Add the doctor line at the bottom', style: TextStyle(fontSize: 13)),
-                value: withFooter,
-                onChanged: (v) => setLocal(() => withFooter = v),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Make the images')),
+        builder: (ctx, setLocal) => MedqDialog(
+          title: 'Post image',
+          subtitle: 'A question image and an answer image, plus a caption with the answer as text.',
+          saveLabel: 'Make the images',
+          onCancel: () => Navigator.pop(ctx, false),
+          onSave: () => Navigator.pop(ctx, true),
+          choices: [
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Square 1080')),
+                ButtonSegment(value: true, label: Text('Story 1080x1920')),
+              ],
+              selected: {story},
+              onSelectionChanged: (v) => setLocal(() => story = v.first),
+            ),
           ],
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Add the doctor line at the bottom', style: TextStyle(fontSize: 13)),
+            value: withFooter,
+            onChanged: (v) => setLocal(() => withFooter = v),
+          ),
         ),
       ),
     );
@@ -298,7 +293,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     if (id == null) return;
     final yes = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Delete this question?'),
         content: const Text('The question goes to the trash with its choices and sub-questions.'),
         actions: [
@@ -383,11 +378,84 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     }
   }
 
+  /// The question exactly as the editor holds it now, built the same way the
+  /// save builds it but without touching the database. The preview reads this,
+  /// so an unsaved question can be seen the way a student will meet it.
+  Question _previewQuestion() {
+    final marks = double.tryParse(_marks.text.trim()) ?? 1;
+    final text = type == 'osce'
+        ? (_osce.scenario.text.trim().isEmpty
+            ? (_osce.objective.text.trim().isEmpty ? 'OSCE station' : _osce.objective.text.trim())
+            : _osce.scenario.text.trim())
+        : type == 'case' && _text.text.trim().isEmpty
+            ? 'Case scenario'
+            : _text.text.trim();
+    return Question(
+      id: widget.questionId ?? 0,
+      moduleId: moduleId,
+      topicId: topicId,
+      type: type,
+      code: _code.text.trim().isEmpty ? null : _code.text.trim(),
+      text: text,
+      textAr: _textAr.text.trim().isEmpty ? null : _textAr.text.trim(),
+      explanation: _explanation.text.trim().isEmpty ? null : _explanation.text.trim(),
+      difficulty: difficulty,
+      bloom: bloom,
+      marks: marks,
+      caseText: type == 'case' ? _caseText.text.trim() : null,
+      modelAnswer: const {'essay', 'short', 'fill'}.contains(type) ? _modelAnswer.text.trim() : null,
+      rubric: type == 'essay' ? _rubric.text.trim() : null,
+      options: const {'mcq', 'mr', 'tf', 'image', 'ordering', 'matching'}.contains(type)
+          ? [
+              for (var i = 0; i < optionTexts.length; i++)
+                QOption(
+                  id: i,
+                  label: String.fromCharCode(65 + i),
+                  text: optionTexts[i].text,
+                  isCorrect: i < optionCorrect.length && optionCorrect[i],
+                  image: i < optionImages.length ? optionImages[i] : null,
+                ),
+            ]
+          : const [],
+      image: stemImage,
+      subparts: [
+        for (var i = 0; i < subPrompts.length; i++)
+          QSubpart(
+            id: i,
+            prompt: subPrompts[i].text,
+            marks: double.tryParse(subMarks[i].text.trim()) ?? 1,
+            modelAnswer: subAnswers[i].text.trim().isEmpty ? null : subAnswers[i].text.trim(),
+            options: [
+              for (var j = 0; j < (i < subChoices.length ? subChoices[i].length : 0); j++)
+                if (subChoices[i][j].text.trim().isNotEmpty)
+                  QOption(
+                    id: j,
+                    label: String.fromCharCode(65 + j),
+                    text: subChoices[i][j].text.trim(),
+                    isCorrect: j < subChoiceCorrect[i].length && subChoiceCorrect[i][j],
+                  ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// Opens the question the way a student receives it. It reads the fields as
+  /// they stand, so nothing has to be saved first, and closing it changes
+  /// nothing in the editor.
+  Future<void> _openPreview() async {
+    final station = type == 'osce' ? _osce.stationFor(widget.questionId ?? 0) : null;
+    await QuestionPreviewDialog.show(context, _previewQuestion(), station: station);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
     final isNew = widget.questionId == null;
-    return SingleChildScrollView(
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -396,23 +464,11 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             title: isNew ? 'New question' : 'Edit question',
             subtitle: '${Pill.type(type).text} · ${_marks.text} mark(s)',
             actions: [
+              ActionTile(Icons.photo_size_select_actual_outlined,
+                  tooltip: 'Post card', onTap: saving ? null : _postCard),
               if (!isNew)
-                OutlinedButton.icon(
-                  onPressed: saving ? null : _deleteQuestion,
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  label: const Text('Delete'),
-                ),
-              OutlinedButton(onPressed: () => AppState.I.closeQuestion(), child: const Text('Cancel')),
-              OutlinedButton.icon(
-                onPressed: saving ? null : _postCard,
-                icon: const Icon(Icons.photo_size_select_actual_outlined, size: 16),
-                label: const Text('Post card'),
-              ),
-              FilledButton.icon(
-                onPressed: saving ? null : _save,
-                icon: const Icon(Icons.check, size: 16),
-                label: Text(saving ? 'Saving...' : 'Save question'),
-              ),
+                ActionTile(Icons.delete_outline,
+                    tooltip: 'Delete question', onTap: saving ? null : _deleteQuestion),
             ],
           ),
           LayoutBuilder(builder: (context, c) {
@@ -445,6 +501,26 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
           }),
         ],
       ),
+      ),
+    ),
+        EditorSaveBar(
+          saveLabel: 'Save question',
+          onSave: _save,
+          onCancel: () => AppState.I.closeQuestion(),
+          busy: saving,
+          extraActions: [
+            SizedBox(
+              width: 44,
+              height: kPrimaryHeight,
+              child: IconButton(
+                tooltip: 'Preview as a student',
+                onPressed: saving ? null : _openPreview,
+                icon: Icon(Icons.visibility_outlined, size: 20, color: T.indigo),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -515,7 +591,11 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             ),
             const SizedBox(height: 14),
             _label('Question stem'),
-            TextField(controller: _text, decoration: const InputDecoration(hintText: 'Overall question for the case')),
+            TextField(
+              controller: _text,
+              maxLines: null,
+              decoration: const InputDecoration(hintText: 'Overall question for the case'),
+            ),
           ] else ...[
             _label('Question text'),
             TextField(
@@ -608,6 +688,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                         children: [
                           TextField(
                             controller: optionTexts[i],
+                            maxLines: null,
                             decoration: InputDecoration(hintText: 'Option ${String.fromCharCode(65 + i)}'),
                           ),
                           if (optionImages[i] != null)
@@ -721,6 +802,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                     Expanded(
                       child: TextField(
                         controller: optionTexts[i],
+                        maxLines: null,
                         decoration: InputDecoration(hintText: 'Option ${String.fromCharCode(65 + i)}'),
                       ),
                     ),
@@ -770,6 +852,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                     Expanded(
                       child: TextField(
                         controller: optionTexts[i],
+                        maxLines: null,
                         decoration: InputDecoration(hintText: 'Step ${i + 1}'),
                       ),
                     ),
@@ -819,6 +902,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                     Expanded(
                       child: TextField(
                         controller: optionTexts[i],
+                        maxLines: null,
                         decoration: const InputDecoration(hintText: 'e.g. Pre-eclampsia = Hypertension after 20 weeks'),
                       ),
                     ),
@@ -895,6 +979,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                       Expanded(
                         child: TextField(
                           controller: subPrompts[i],
+                          maxLines: null,
                           decoration: const InputDecoration(hintText: 'What is the diagnosis?'),
                         ),
                       ),
@@ -996,6 +1081,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                 Expanded(
                   child: TextField(
                     controller: choices[j],
+                    maxLines: null,
                     decoration: const InputDecoration(hintText: 'Choice'),
                   ),
                 ),

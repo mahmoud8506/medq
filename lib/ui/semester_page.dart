@@ -10,10 +10,11 @@ import 'course_spec.dart';
 import 'generate_from_blueprint.dart';
 import 'osce_list.dart';
 import 'widgets.dart';
+import 'system.dart';
+import 'medq_dialog.dart';
 
 /// The semester hub: the six things a semester is made of, in the order they
-/// are read - its weeks, what each module promises, what the bank holds for it,
-/// the modules themselves, its mock exams and its exams.
+/// are read: term details, modules, blueprint, semester documents, then exams.
 class SemesterPage extends StatefulWidget {
   const SemesterPage({super.key});
 
@@ -55,9 +56,11 @@ class _SemesterPageState extends State<SemesterPage> {
     }
     final bp = await BlueprintData.load();
     final gs = await Dao.classGroups(termId);
-    final h = termId == null ? <String, String>{} : await Dao.termHeader(termId);
+    final h =
+        termId == null ? <String, String>{} : await Dao.termHeader(termId);
     final ex = await Dao.exams();
-    final fl = termId == null ? <Map<String, Object?>>[] : await Dao.termFiles(termId);
+    final fl =
+        termId == null ? <Map<String, Object?>>[] : await Dao.termFiles(termId);
     final wn = termId == null ? <int, String>{} : await Dao.weekNames(termId);
     final wk = termId == null ? <int, String>{} : await Dao.weekKinds(termId);
     if (!mounted) return;
@@ -76,12 +79,26 @@ class _SemesterPageState extends State<SemesterPage> {
     });
   }
 
-  String _fmt(double n) => n == n.roundToDouble() ? n.toInt().toString() : n.toStringAsFixed(1);
+  String _fmt(double n) =>
+      n == n.roundToDouble() ? n.toInt().toString() : n.toStringAsFixed(1);
 
   String _date(String? iso) {
     final d = iso == null ? null : DateTime.tryParse(iso);
     if (d == null) return '';
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
     return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
 
@@ -102,26 +119,36 @@ class _SemesterPageState extends State<SemesterPage> {
 
   Future<void> _editGroup({ClassGroup? group}) async {
     final name = TextEditingController(text: group?.name ?? '');
-    final count = TextEditingController(text: (group?.studentCount ?? 0) == 0 ? '' : '${group!.studentCount}');
+    final count = TextEditingController(
+        text: (group?.studentCount ?? 0) == 0 ? '' : '${group!.studentCount}');
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(group == null ? 'New group' : 'Edit group', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      builder: (ctx) => MedqAlertDialog(
+        title: Text(group == null ? 'New group' : 'Edit group',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Name', hintText: 'Group A')),
+            TextField(
+                controller: name,
+                decoration: const InputDecoration(
+                    labelText: 'Name', hintText: 'Group A')),
             const SizedBox(height: 10),
             TextField(
               controller: count,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Students (optional)'),
+              decoration:
+                  const InputDecoration(labelText: 'Students (optional)'),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save')),
         ],
       ),
     );
@@ -133,18 +160,23 @@ class _SemesterPageState extends State<SemesterPage> {
       studentCount: int.tryParse(count.text.trim()) ?? 0,
     );
     await _load();
-    if (mounted) setState(() => message = 'Saved the group ${name.text.trim()}');
+    if (mounted)
+      setState(() => message = 'Saved the group ${name.text.trim()}');
   }
 
   Future<void> _deleteGroup(ClassGroup g) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete ${g.name}?', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        content: const Text('Sessions that belong to this group stay in the timetable, but without a group.',
+      builder: (ctx) => MedqAlertDialog(
+        title: Text('Delete ${g.name}?',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: const Text(
+            'Sessions that belong to this group stay in the timetable, but without a group.',
             style: TextStyle(fontSize: 13, height: 1.5)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: T.red),
             onPressed: () => Navigator.pop(ctx, true),
@@ -172,15 +204,20 @@ class _SemesterPageState extends State<SemesterPage> {
     final bytes = await f.readAsBytes();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add a document', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      builder: (ctx) => MedqAlertDialog(
+        title: const Text('Add a document',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: TextField(
           controller: title,
           decoration: InputDecoration(labelText: 'Title', hintText: f.name),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Add')),
         ],
       ),
     );
@@ -201,38 +238,40 @@ class _SemesterPageState extends State<SemesterPage> {
   @override
   Widget build(BuildContext context) {
     final term = AppState.I.currentTerm;
-    final filled = modules.where((m) => specHasContent(specs[m.id] ?? const {})).length;
+    final filled =
+        modules.where((m) => specHasContent(specs[m.id] ?? const {})).length;
     final dates = [
-      if ((header['start_date'] ?? '').isNotEmpty) 'Starts ${_date(header['start_date'])}',
+      if ((header['start_date'] ?? '').isNotEmpty)
+        'Starts ${_date(header['start_date'])}',
       if ((header['code'] ?? '').isNotEmpty) 'Semester ${header['code']}',
       if ((header['year'] ?? '').isNotEmpty) 'Year ${header['year']}',
     ].join(' · ');
 
     if (loading) {
-      return const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()));
+      return const Center(
+          child: Padding(
+              padding: EdgeInsets.all(32), child: CircularProgressIndicator()));
     }
     final mockExams = exams.where((e) => e.kind == 'mock').toList();
     final realExams = exams.where((e) => e.kind != 'mock').toList();
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PageHeader(
             title: term?.name ?? 'Semester',
-            subtitle: dates.isEmpty ? 'Weeks, specification, blueprint, modules and exams' : dates,
+subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
             actions: [
-              OutlinedButton.icon(
-                onPressed: () => AppState.I.go(13),
-                icon: const Icon(Icons.tune, size: 16),
-                label: const Text('Semesters'),
-              ),
+              ActionTile(Icons.tune_rounded,
+                  tooltip: 'Semesters', onTap: () => AppState.I.go(13)),
             ],
           ),
           if (message.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(message, style: TextStyle(fontSize: 12, color: T.green)),
+              child:
+                  Text(message, style: TextStyle(fontSize: 12, color: T.green)),
             ),
           AppCard(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
@@ -241,20 +280,25 @@ class _SemesterPageState extends State<SemesterPage> {
                 Expanded(child: _stat('Modules', '${modules.length}')),
                 Expanded(child: _stat('Questions', '${blueprint.questions}')),
                 Expanded(child: _stat('Marks', _fmt(blueprint.marks))),
-                Expanded(child: _stat('Specs', '$filled of ${modules.length}', warn: filled < modules.length)),
+                Expanded(
+                    child: _stat('Specs', '$filled of ${modules.length}',
+                        warn: filled < modules.length)),
               ],
             ),
           ),
           const SizedBox(height: 10),
           _weeksSection(),
           const SizedBox(height: 10),
-          _specSection(filled),
+          _bookSection(),
+          const SizedBox(height: 10),
+          _modulesSection(filled),
           const SizedBox(height: 10),
           _blueprintSection(),
           const SizedBox(height: 10),
-          _modulesSection(),
+          _documentsSection(),
           const SizedBox(height: 10),
-          _examSection('Mock exams', 'Practice exams that do not count', mockExams),
+          _examSection(
+              'Mock exams', 'Practice exams that do not count', mockExams),
           const SizedBox(height: 10),
           _examSection('Exams', 'The exams of this semester', realExams),
           const SizedBox(height: 10),
@@ -279,8 +323,14 @@ class _SemesterPageState extends State<SemesterPage> {
         Text(value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: warn ? T.amber : T.ink)),
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: T.muted)),
+            style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: warn ? T.amber : T.ink)),
+        Text(label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10, color: T.muted)),
       ],
     );
   }
@@ -292,14 +342,104 @@ class _SemesterPageState extends State<SemesterPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: T.ink)),
+              Text(title,
+                  style: TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700, color: T.ink)),
               if (subtitle.isNotEmpty)
-                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: T.muted)),
+                Text(subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: T.muted)),
             ],
           ),
         ),
         if (action != null) action,
       ],
+    );
+  }
+
+  // Book -------------------------------------------------------------------
+
+  /// The books of this semester: one per module, each opening its chapters.
+  Widget _bookSection() {
+    return AppCard(
+      title: 'Book',
+      leading: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+            color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+        child: Icon(Icons.menu_book_rounded, size: 18, color: T.indigo),
+      ),
+      subtitle: 'The books of this semester, each with its chapters',
+      stackTrailingWhenNarrow: true,
+      trailing: TextButton.icon(
+        onPressed: () => AppState.I.openModule(0),
+        icon: const Icon(Icons.add, size: 15),
+        label: const Text('Add book'),
+      ),
+      child: modules.isEmpty
+          ? EmptyState(
+              icon: Icons.menu_book_outlined,
+              title: 'No books yet',
+              message:
+                  'A book is a module with its chapters. Add a book to start one.',
+              action: TextButton.icon(
+                onPressed: () => AppState.I.openModule(0),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Add book'),
+              ),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < modules.length; i++)
+                  _bookRow(modules[i], i == modules.length - 1),
+              ],
+            ),
+    );
+  }
+
+  Widget _bookRow(Module m, bool last) {
+    final chapters = topicsByModule[m.id]?.length ?? 0;
+    return Container(
+      decoration: BoxDecoration(
+          border: Border(
+              bottom: BorderSide(
+                  color: last ? Colors.transparent : T.borderSoft))),
+      child: InkWell(
+        onTap: () => AppState.I.openBook(m.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                    color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+                child: Icon(Icons.menu_book_outlined, size: 17, color: T.indigo),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m.name,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: T.ink)),
+                    const SizedBox(height: 2),
+                    Text('${m.code} · $chapters chapters · ${m.questionCount} questions',
+                        style: TextStyle(fontSize: 10.5, color: T.muted)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 17, color: T.faint),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -313,11 +453,18 @@ class _SemesterPageState extends State<SemesterPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionHeader('Semester weeks', start == null ? 'Set the start date in Semester settings' : 'Marked teaching, exam or holiday',
-              action: TextButton(onPressed: () => AppState.I.go(12), child: const Text('Schedule'))),
+          _sectionHeader(
+              'Semester weeks',
+              start == null
+                  ? 'Set the start date in Semester settings'
+                  : 'Marked teaching, exam or holiday',
+              action: TextButton(
+                  onPressed: () => AppState.I.go(12),
+                  child: const Text('Schedule'))),
           const SizedBox(height: 8),
           if (start == null)
-            Text('No start date yet.', style: TextStyle(fontSize: 12.5, color: T.muted))
+            Text('No start date yet.',
+                style: TextStyle(fontSize: 12.5, color: T.muted))
           else
             SizedBox(
               height: 32,
@@ -339,8 +486,13 @@ class _SemesterPageState extends State<SemesterPage> {
                     child: Container(
                       width: 32,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
-                      child: Text('$w', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: fg)),
+                      decoration: BoxDecoration(
+                          color: bg, borderRadius: BorderRadius.circular(8)),
+                      child: Text('$w',
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: fg)),
                     ),
                   );
                 },
@@ -361,29 +513,21 @@ class _SemesterPageState extends State<SemesterPage> {
     );
   }
 
-  // 2 ------------------------------------------------------ course specification
+  // 2 -------------------------------------------------------------- documents
 
-  Widget _specSection(int filled) {
+  Widget _documentsSection() {
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionHeader('Course specification', '$filled of ${modules.length} modules written'),
-          const SizedBox(height: 6),
-          for (final m in modules) _specRow(m),
-          const Divider(height: 18),
-          Row(
-            children: [
-              Text('Semester documents', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: T.muted)),
-              const Spacer(),
-              TextButton.icon(
+          _sectionHeader('Semester documents', '',
+              action: TextButton.icon(
                 onPressed: _addDocument,
                 icon: const Icon(Icons.upload_file, size: 15),
                 label: const Text('Add'),
-              ),
-            ],
-          ),
+              )),
+          const SizedBox(height: 4),
           if (files.isEmpty)
             Text('Course specification files and other semester documents live here.',
                 style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.4))
@@ -414,47 +558,6 @@ class _SemesterPageState extends State<SemesterPage> {
     );
   }
 
-  Widget _specRow(Module m) {
-    final spec = specs[m.id] ?? const <String, String>{};
-    final has = specHasContent(spec);
-    final marks = specMarkTotal(spec['assessment'] ?? '');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(5)),
-            child: Text(m.code, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: T.indigo)),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(m.name,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: T.ink)),
-          ),
-          if (has && marks > 0)
-            Text('${_fmt(marks)} m', style: TextStyle(fontSize: 11, color: T.muted)),
-          TextButton(
-            onPressed: () async {
-              await showDialog<bool>(
-                context: context,
-                builder: (_) => CourseSpecSheet(module: m, spec: spec),
-              );
-              await _load();
-            },
-            style: TextButton.styleFrom(
-              minimumSize: const Size(40, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              visualDensity: VisualDensity.compact,
-            ),
-            child: Text(has ? 'Edit' : 'Write',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.indigo)),
-          ),
-        ],
-      ),
-    );
-  }
-
   // 3 --------------------------------------------------------------- blueprint
 
   Widget _blueprintSection() {
@@ -463,13 +566,15 @@ class _SemesterPageState extends State<SemesterPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionHeader('Blueprint', '${blueprint.questions} questions · ${_fmt(blueprint.marks)} marks',
+          _sectionHeader('Blueprint',
+              '${blueprint.questions} questions · ${_fmt(blueprint.marks)} marks',
               action: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextButton(
                     onPressed: () async {
-                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BlueprintOverviewPage()));
+                      await Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const BlueprintOverviewPage()));
                       if (mounted) _load();
                     },
                     child: const Text('Full'),
@@ -500,7 +605,8 @@ class _SemesterPageState extends State<SemesterPage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: InkWell(
-        onTap: () => setState(() => expanded ? open.remove(m.id) : open.add(m.id)),
+        onTap: () =>
+            setState(() => expanded ? open.remove(m.id) : open.add(m.id)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -508,13 +614,20 @@ class _SemesterPageState extends State<SemesterPage> {
               children: [
                 Expanded(
                   child: Text('${m.code} · ${m.name}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: T.inkSoft)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: T.inkSoft)),
                 ),
                 const SizedBox(width: 8),
-                Text('$questions q · ${_fmt(marks)} m · ${(share * 100).round()}%',
+                Text(
+                    '$questions q · ${_fmt(marks)} m · ${(share * 100).round()}%',
                     maxLines: 1,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.inkSoft)),
-                Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 16, color: T.faint),
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: T.inkSoft)),
+                Icon(expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 16, color: T.faint),
               ],
             ),
             const SizedBox(height: 4),
@@ -526,13 +639,26 @@ class _SemesterPageState extends State<SemesterPage> {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    for (final b in const ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'])
+                    for (final b in const [
+                      'Remember',
+                      'Understand',
+                      'Apply',
+                      'Analyze',
+                      'Evaluate',
+                      'Create'
+                    ])
                       if ((blooms[b] ?? 0) > 0)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: T.amberSoft, borderRadius: BorderRadius.circular(5)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                              color: T.amberSoft,
+                              borderRadius: BorderRadius.circular(5)),
                           child: Text('${b.substring(0, 3)} ${blooms[b]}',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: const Color(0xFFA9701F))),
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFFA9701F))),
                         ),
                   ],
                 ),
@@ -545,41 +671,142 @@ class _SemesterPageState extends State<SemesterPage> {
 
   // 4 ----------------------------------------------------------------- modules
 
-  Widget _modulesSection() {
+  Widget _modulesSection(int filled) {
     return AppCard(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionHeader('Modules', '${modules.length} modules in this semester',
+          _sectionHeader('Modules', '$filled of ${modules.length} specifications written',
               action: TextButton(onPressed: () => AppState.I.go(1), child: const Text('All'))),
-          const SizedBox(height: 4),
-          for (final m in modules)
-            InkWell(
-              onTap: () => AppState.I.openModule(m.id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(5)),
-                      child: Text(m.code, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: T.indigo)),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(m.name,
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: T.ink)),
-                    ),
-                    const SizedBox(width: 6),
-                    Text('${m.topicCount} topics · ${m.questionCount} q',
-                        maxLines: 1, style: TextStyle(fontSize: 10.5, color: T.muted)),
-                    Icon(Icons.chevron_right, size: 16, color: T.faint),
-                  ],
+          const SizedBox(height: 8),
+          if (modules.isEmpty)
+            Text('No modules in this semester yet.', style: TextStyle(fontSize: 12, color: T.muted))
+          else
+            LayoutBuilder(builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final columns = width >= 900 ? 4 : width >= 600 ? 3 : width >= 280 ? 2 : 1;
+              const spacing = 10.0;
+              final cardWidth = (width - spacing * (columns - 1)) / columns;
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: [
+                  for (final m in modules) SizedBox(width: cardWidth, child: _moduleCard(m)),
+                ],
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  String? _specFirstLine(Map<String, String> spec) {
+    for (final field in const [
+      ('Content', 'content'),
+      ('Objectives', 'objectives'),
+      ('ILOs', 'ilos'),
+      ('Teaching methods', 'methods'),
+      ('Assessment', 'assessment'),
+    ]) {
+      final value = (spec[field.$2] ?? '').trim();
+      if (value.isNotEmpty) return '${field.$1}: ${value.split('\n').first.trim()}';
+    }
+    return null;
+  }
+
+  Widget _moduleCard(Module m) {
+    final spec = specs[m.id] ?? const <String, String>{};
+    final has = specHasContent(spec);
+    final firstLine = _specFirstLine(spec);
+    final topics = topicsByModule[m.id] ?? const <Topic>[];
+    return Material(
+      color: T.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: T.border),
+      ),
+      child: InkWell(
+        onTap: () => AppState.I.openModule(m.id),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(11),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: T.indigoSoft, borderRadius: BorderRadius.circular(5)),
+                  child: Text(m.code, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: T.indigo)),
                 ),
               ),
-            ),
-        ],
+              const SizedBox(height: 6),
+              Text(m.name,
+                  softWrap: true, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: T.ink, height: 1.25)),
+              const SizedBox(height: 8),
+              if (topics.isEmpty)
+                Text('No topics in this module yet.', style: TextStyle(fontSize: 10.5, color: T.muted, height: 1.3))
+              else
+                for (final topic in topics)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Icon(Icons.circle, size: 4, color: T.faint),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(topic.name,
+                              softWrap: true, style: TextStyle(fontSize: 10.5, color: T.muted, height: 1.3)),
+                        ),
+                      ],
+                    ),
+                  ),
+              const SizedBox(height: 5),
+              Text('${m.topicCount} topics · ${m.questionCount} questions',
+                  textAlign: TextAlign.right, style: TextStyle(fontSize: 10, color: T.inkSoft)),
+              const Divider(height: 18),
+              if (has)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(firstLine ?? 'Specification written.',
+                      softWrap: true, style: TextStyle(fontSize: 10.5, color: T.muted, height: 1.3)),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('No specification written.',
+                      style: TextStyle(fontSize: 10.5, color: T.muted, fontStyle: FontStyle.italic)),
+                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      await showDialog<bool>(
+                        context: context,
+                        builder: (_) => CourseSpecSheet(module: m, spec: spec),
+                      );
+                      await _load();
+                    },
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(44, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    child: Text('Write', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: T.indigo)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -593,7 +820,8 @@ class _SemesterPageState extends State<SemesterPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _sectionHeader(title, subtitle,
-              action: TextButton(onPressed: () => AppState.I.go(4), child: const Text('All'))),
+              action: TextButton(
+                  onPressed: () => AppState.I.go(4), child: const Text('All'))),
           const SizedBox(height: 4),
           if (list.isEmpty)
             Text('None yet.', style: TextStyle(fontSize: 12, color: T.muted))
@@ -607,11 +835,15 @@ class _SemesterPageState extends State<SemesterPage> {
                     children: [
                       Expanded(
                         child: Text(e.title,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: T.ink)),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, color: T.ink)),
                       ),
                       const SizedBox(width: 6),
-                      Text('${e.questionCount} q · ${e.totalMarks.toStringAsFixed(0)} m · ${e.durationMin} min',
-                          maxLines: 1, style: TextStyle(fontSize: 10.5, color: T.muted)),
+                      Text(
+                          '${e.questionCount} q · ${e.totalMarks.toStringAsFixed(0)} m · ${e.durationMin} min',
+                          maxLines: 1,
+                          style: TextStyle(fontSize: 10.5, color: T.muted)),
                       Icon(Icons.chevron_right, size: 16, color: T.faint),
                     ],
                   ),
@@ -635,7 +867,8 @@ class _SemesterPageState extends State<SemesterPage> {
         label: const Text('Group'),
       ),
       child: groups.isEmpty
-          ? Text('No groups yet. Add Group A and Group B, then a session can be given to one of them.',
+          ? Text(
+              'No groups yet. Add Group A and Group B, then a session can be given to one of them.',
               style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45))
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -647,22 +880,30 @@ class _SemesterPageState extends State<SemesterPage> {
                       children: [
                         Icon(Icons.groups_outlined, size: 15, color: T.indigo),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(g.name, style: TextStyle(fontSize: 12.5, color: T.ink))),
+                        Expanded(
+                            child: Text(g.name,
+                                style:
+                                    TextStyle(fontSize: 12.5, color: T.ink))),
                         if (g.studentCount > 0)
-                          Text('${g.studentCount} students', style: TextStyle(fontSize: 11, color: T.muted)),
+                          Text('${g.studentCount} students',
+                              style: TextStyle(fontSize: 11, color: T.muted)),
                         IconButton(
                           tooltip: 'Edit',
                           onPressed: () => _editGroup(group: g),
-                          icon: Icon(Icons.edit_outlined, size: 15, color: T.muted),
+                          icon: Icon(Icons.edit_outlined,
+                              size: 15, color: T.muted),
                           visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                          constraints:
+                              const BoxConstraints(minWidth: 40, minHeight: 40),
                         ),
                         IconButton(
                           tooltip: 'Delete',
                           onPressed: () => _deleteGroup(g),
-                          icon: Icon(Icons.delete_outline, size: 15, color: T.faint),
+                          icon: Icon(Icons.delete_outline,
+                              size: 15, color: T.faint),
                           visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                          constraints:
+                              const BoxConstraints(minWidth: 40, minHeight: 40),
                         ),
                       ],
                     ),

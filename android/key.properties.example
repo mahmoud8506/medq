@@ -1,0 +1,6 @@
+# Copy to android/key.properties (never commit it) before a release build.
+# storeFile may be absolute: the build box keeps the keystore outside the repo.
+storePassword=…
+keyPassword=…
+keyAlias=medq
+storeFile=/workspace/medq-keys/medq-release.jks

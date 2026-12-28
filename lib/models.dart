@@ -38,7 +38,41 @@ class Topic {
   final String name;
   final int position;
   final int questionCount;
-  const Topic({required this.id, required this.moduleId, required this.name, this.position = 0, this.questionCount = 0});
+
+  /// The chapter text: a topic is the chapter of its module's book, and this
+  /// is what the teacher writes inside it.
+  final String? body;
+
+  const Topic({
+    required this.id,
+    required this.moduleId,
+    required this.name,
+    this.position = 0,
+    this.questionCount = 0,
+    this.body,
+  });
+}
+
+/// A table inside a chapter: a header row and the rows under it, kept in the
+/// topic so the chapter reads the same from the module and from the book.
+class ChapterTable {
+  final int id;
+  final int topicId;
+  final String title;
+  final List<String> columns;
+  final List<List<String>> rows;
+  final int position;
+
+  const ChapterTable({
+    required this.id,
+    required this.topicId,
+    required this.title,
+    required this.columns,
+    required this.rows,
+    this.position = 0,
+  });
+
+  bool get isEmpty => columns.isEmpty;
 }
 
 class QOption {
@@ -370,6 +404,14 @@ class StudySession {
   /// The teaching group that attends this session, when it is a group session.
   final int? groupId;
 
+  /// The topic this session teaches, when it is tied to one. The topic's
+  /// material and questions are what the lesson screen shows.
+  final int? topicId;
+
+  /// Who teaches the lesson, as written on the lesson.
+  final String? lecturer;
+
+
   const StudySession({
     required this.id,
     required this.planId,
@@ -384,6 +426,8 @@ class StudySession {
     this.date,
     this.remindMinutes = 0,
     this.groupId,
+    this.topicId,
+    this.lecturer,
   });
 }
 

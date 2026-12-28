@@ -756,6 +756,7 @@ class Dao {
               name: (r['name'] ?? '') as String,
               position: (r['position'] ?? 0) as int,
               questionCount: (r['question_count'] ?? 0) as int,
+              body: r['body'] as String?,
             ))
         .toList();
   }
@@ -775,6 +776,7 @@ class Dao {
       name: (r['name'] ?? '') as String,
       position: (r['position'] ?? 0) as int,
       questionCount: (r['question_count'] ?? 0) as int,
+      body: r['body'] as String?,
     );
   }
 
@@ -1556,6 +1558,8 @@ class Dao {
           date: r['date'] as String?,
           remindMinutes: (r['remind_minutes'] ?? 0) as int,
           groupId: r['group_id'] as int?,
+          topicId: r['topic_id'] as int?,
+          lecturer: r['lecturer'] as String?,
         ),
     ];
   }
@@ -1575,6 +1579,8 @@ class Dao {
       'date': s.date,
       'remind_minutes': s.remindMinutes,
       'group_id': s.groupId,
+      'topic_id': s.topicId,
+      'lecturer': s.lecturer,
     };
     if (s.id == 0) {
       values['created_at'] = DateTime.now().toIso8601String();
@@ -1874,6 +1880,127 @@ class Dao {
   static Future<void> deleteTopic(int id) async {
     final db = await _db;
     await db.delete('topics', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// The chapter text of a topic.
+  static Future<void> setTopicBody(int id, String? body) async {
+    final db = await _db;
+    await db.update('topics', {'body': (body ?? '').trim().isEmpty ? null : body},
+        where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// A topic added with its chapter text, used by the chapter import.
+  static Future<int> addTopicWithBody(int moduleId, String name, {String? body}) async {
+    final db = await _db;
+    final maxPos = Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COALESCE(MAX(position),0) FROM topics WHERE module_id = ?', [moduleId])) ??
+        0;
+    return db.insert('topics', {
+      'module_id': moduleId,
+      'name': name,
+      'body': (body ?? '').trim().isEmpty ? null : body,
+      'position': maxPos + 1,
+    });
+  }
+
+  /// The tables of one chapter, in the order they were added.
+  static Future<List<ChapterTable>> chapterTables(int topicId) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+        'SELECT * FROM chapter_tables WHERE topic_id = ? ORDER BY position ASC, id ASC', [topicId]);
+    return rows.map(_chapterTableFrom).toList();
+  }
+
+  static ChapterTable _chapterTableFrom(Map<String, Object?> r) {
+    List<String> cols = const [];
+    List<List<String>> data = const [];
+    try {
+      cols = (jsonDecode((r['columns_json'] ?? '[]') as String) as List)
+          .map((e) => '$e')
+          .toList();
+      data = (jsonDecode((r['rows_json'] ?? '[]') as String) as List)
+          .map((row) => (row as List).map((e) => '$e').toList())
+          .toList();
+    } catch (_) {}
+    return ChapterTable(
+      id: r['id'] as int,
+      topicId: r['topic_id'] as int,
+      title: (r['title'] ?? '') as String,
+      columns: cols,
+      rows: data,
+      position: (r['position'] ?? 0) as int,
+    );
+  }
+
+  static Future<int> addChapterTable(int topicId, {required List<String> columns, String title = ''}) async {
+    final db = await _db;
+    final maxPos = Sqflite.firstIntValue(await db.rawQuery(
+            'SELECT COALESCE(MAX(position),0) FROM chapter_tables WHERE topic_id = ?', [topicId])) ??
+        0;
+    final rows = <List<String>>[
+      for (var i = 1; i < 3; i++) [for (final _ in columns) ''],
+    ];
+    return db.insert('chapter_tables', {
+      'topic_id': topicId,
+      'title': title,
+      'columns_json': jsonEncode(columns),
+      'rows_json': jsonEncode(rows),
+      'position': maxPos + 1,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  static Future<void> saveChapterTable(
+    int id, {
+    String? title,
+    List<String>? columns,
+    List<List<String>>? rows,
+  }) async {
+    final db = await _db;
+    await db.update(
+      'chapter_tables',
+      {
+        if (title != null) 'title': title,
+        if (columns != null) 'columns_json': jsonEncode(columns),
+        if (rows != null) 'rows_json': jsonEncode(rows),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  static Future<void> deleteChapterTable(int id) async {
+    final db = await _db;
+    await db.delete('chapter_tables', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// The pictures kept inside a chapter: image files filed against the topic,
+  /// stored the same way as every other uploaded file.
+  static Future<List<MaterialItem>> topicImages(int topicId) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT mt.*, m.name AS module_name, t.name AS topic_name
+      FROM materials mt
+      LEFT JOIN modules m ON m.id = mt.module_id
+      LEFT JOIN topics t ON t.id = mt.topic_id
+      WHERE mt.topic_id = ? AND LOWER(COALESCE(mt.mime_type, '')) LIKE 'image/%'
+      ORDER BY mt.id ASC
+    ''', [topicId]);
+    return rows
+        .map((r) => MaterialItem(
+              id: r['id'] as int,
+              moduleId: r['module_id'] as int,
+              topicId: r['topic_id'] as int?,
+              title: (r['title'] ?? '') as String,
+              filename: r['filename'] as String?,
+              mimeType: r['mime_type'] as String?,
+              sizeBytes: (r['size_bytes'] ?? 0) as int,
+              link: r['link'] as String?,
+              filePath: r['file_path'] as String?,
+              moduleName: r['module_name'] as String?,
+              topicName: r['topic_name'] as String?,
+            ))
+        .toList();
   }
 
   static Future<void> moveTopic(int moduleId, int id, int delta) async {

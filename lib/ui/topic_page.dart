@@ -10,8 +10,10 @@ import 'material_actions.dart';
 import 'save_file.dart';
 import '../slides_export.dart';
 import 'widgets.dart';
+import 'system.dart';
 import '../bank_export.dart';
 import 'export_actions.dart';
+import 'medq_dialog.dart';
 
 /// One topic on its own page: the material for it first, then its questions.
 /// Opened by tapping a topic in the module page.
@@ -53,7 +55,9 @@ class _TopicPageState extends State<TopicPage> {
     final qStats = await Dao.questionStats(qs.map((q) => q.id).toList());
     final mats = m == null
         ? <MaterialItem>[]
-        : (await Dao.materials(moduleId: m.id)).where((e) => e.topicId == t.id).toList();
+        : (await Dao.materials(moduleId: m.id))
+            .where((e) => e.topicId == t.id)
+            .toList();
     if (!mounted) return;
     setState(() {
       topic = t;
@@ -161,12 +165,14 @@ class _TopicPageState extends State<TopicPage> {
 
   Future<void> _export() async {
     if (questions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions to export yet.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('This topic has no questions to export yet.')));
       return;
     }
     final name = '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.xlsx';
     try {
-      final saved = await saveQuestionsXlsx(await _fullQuestions(), filename: name, folders: _exportFolders('Topics'));
+      final saved = await saveQuestionsXlsx(await _fullQuestions(),
+          filename: name, folders: _exportFolders('Topics'));
       _say('Exported ${questions.length} questions to $saved');
     } catch (e) {
       _say('Could not export the Excel file: $e', error: true);
@@ -182,13 +188,15 @@ class _TopicPageState extends State<TopicPage> {
 
   Future<void> _exportSlides() async {
     if (questions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions yet.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This topic has no questions yet.')));
       return;
     }
     try {
       final where = await exportQuestionsToSlides(
         questions,
-        fileName: '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'} slides.pptx',
+        fileName:
+            '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'} slides.pptx',
         folders: _exportFolders('Topics'),
         header: [
           '${topic?.name ?? 'Topic'}',
@@ -228,12 +236,16 @@ class _TopicPageState extends State<TopicPage> {
 
   Future<void> _exportPdf() async {
     if (questions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This topic has no questions to print yet.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('This topic has no questions to print yet.')));
       return;
     }
-    final doc = PdfDoc(title: '${module?.code ?? ''} ${topic?.name ?? ''}'.trim());
+    final doc =
+        PdfDoc(title: '${module?.code ?? ''} ${topic?.name ?? ''}'.trim());
     doc.heading(topic?.name ?? 'Topic', size: 16);
-    doc.text('${module?.code ?? ''} · ${module?.name ?? ''} · ${questions.length} questions', size: 9);
+    doc.text(
+        '${module?.code ?? ''} · ${module?.name ?? ''} · ${questions.length} questions',
+        size: 9);
     doc.space(10);
     for (var i = 0; i < questions.length; i++) {
       final q = questions[i];
@@ -244,15 +256,19 @@ class _TopicPageState extends State<TopicPage> {
       }
       for (final sp in q.subparts) {
         doc.text('• ${sp.prompt}', size: 10);
-        if ((sp.modelAnswer ?? '').isNotEmpty) doc.text('   Answer: ${sp.modelAnswer}', size: 9);
+        if ((sp.modelAnswer ?? '').isNotEmpty)
+          doc.text('   Answer: ${sp.modelAnswer}', size: 9);
       }
-      if ((q.modelAnswer ?? '').isNotEmpty) doc.text('Answer: ${q.modelAnswer}', size: 9);
-      if ((q.explanation ?? '').isNotEmpty) doc.text('Explanation: ${q.explanation}', size: 9);
+      if ((q.modelAnswer ?? '').isNotEmpty)
+        doc.text('Answer: ${q.modelAnswer}', size: 9);
+      if ((q.explanation ?? '').isNotEmpty)
+        doc.text('Explanation: ${q.explanation}', size: 9);
       doc.space(8);
     }
     try {
       final bytes = await doc.build();
-      final saved = await saveBytes('${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.pdf', bytes);
+      final saved = await saveBytes(
+          '${module?.code ?? 'MedQ'} ${topic?.name ?? 'topic'}.pdf', bytes);
       _say('PDF saved to $saved');
     } catch (e) {
       _say('Could not build the PDF: $e', error: true);
@@ -269,128 +285,148 @@ class _TopicPageState extends State<TopicPage> {
         child: EmptyState(
           icon: Icons.account_tree_outlined,
           title: 'Topic not found',
-          message: 'It may have been deleted. Open the module to see its topics.',
-          action: OutlinedButton(onPressed: () => AppState.I.closeTopic(), child: const Text('Back to modules')),
+          message:
+              'It may have been deleted. Open the module to see its topics.',
+          action: OutlinedButton(
+              onPressed: () => AppState.I.closeTopic(),
+              child: const Text('Back to modules')),
         ),
       );
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => AppState.I.openModule(m.id),
-              icon: const Icon(Icons.arrow_back, size: 16),
-              label: Text('${m.code} · ${m.name}'),
-            ),
-          ),
-          PageHeader(
-            title: t.name,
-            subtitle: [
-              'Topic ${topicIndex + 1} of $topicCount',
-              '${questions.length} questions',
-              '$_fileCount files',
-              '$_linkCount links',
-            ].join(' · '),
-            actions: [
-              OutlinedButton.icon(
-                onPressed: questions.isEmpty ? null : () => AppState.I.practiceTopic(t.id, t.name),
-                icon: const Icon(Icons.track_changes_outlined, size: 17),
-                label: const Text('Practice this topic'),
-              ),
-              ExcelActions(
-                onTemplate: _template,
-                onImport: () => AppState.I.openImport(moduleId: m.id, topicId: t.id, topicName: t.name),
-                onExport: _export,
-              ),
-              WordAction(onPressed: questions.isEmpty ? null : _exportWord),
-              IconButton(
-                tooltip: 'PDF',
-                onPressed: questions.isEmpty ? null : _exportPdf,
-                icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              ),
-              IconButton(
-                tooltip: 'PowerPoint',
-                onPressed: questions.isEmpty ? null : _exportSlides,
-                icon: const Icon(Icons.slideshow_outlined, size: 19),
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              ),
-              if (AppState.I.canEdit)
-                FilledButton.icon(
-                  onPressed: () => AppState.I.newQuestion(moduleId: m.id, topicId: t.id),
-                  icon: const Icon(Icons.add, size: 17),
-                  label: const Text('New question'),
-                ),
-            ],
-          ),
-          AppCard(
-            title: 'Material',
-            subtitle: 'Slides, files and links for this topic',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextButton.icon(
-                  onPressed: _addFiles,
-                  icon: const Icon(Icons.upload_file, size: 15),
-                  label: const Text('Add file'),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => AppState.I.openModule(m.id),
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: Text('${m.code} · ${m.name}'),
+                  ),
                 ),
-                const SizedBox(width: 4),
-                TextButton.icon(
-                  onPressed: _addLink,
-                  icon: const Icon(Icons.link, size: 15),
-                  label: const Text('Add link'),
-                ),
-              ],
-            ),
-            child: materials.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Text(
-                      'No files or links in this topic yet. Add the lecture slides, a PDF or a reference link.',
-                      style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+                PageHeader(
+                  title: t.name,
+                  subtitle: [
+                    'Topic ${topicIndex + 1} of $topicCount',
+                    '${questions.length} questions',
+                    '$_fileCount files',
+                    '$_linkCount links',
+                  ].join(' · '),
+                  actions: [
+                    ActionTile(
+                      Icons.track_changes_outlined,
+                      tooltip: 'Practice this topic',
+                      onTap: questions.isEmpty
+                          ? null
+                          : () => AppState.I.practiceTopic(t.id, t.name),
                     ),
-                  )
-                : LayoutBuilder(builder: (context, c) {
-                    final wide = c.maxWidth >= 600;
-                    final rows = [for (final mat in materials) _materialRow(mat)];
-                    if (!wide) {
-                      return Column(children: rows);
-                    }
-                    final half = (rows.length / 2).ceil();
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: Column(children: rows.take(half).toList())),
-                        const SizedBox(width: 26),
-                        Expanded(child: Column(children: rows.skip(half).toList())),
-                      ],
-                    );
-                  }),
-          ),
-          const SizedBox(height: 16),
-          LayoutBuilder(builder: (context, c) {
-            final wide = c.maxWidth >= 600;
-            final questionsCard = _questionsCard();
-            final glance = _glanceCard();
-            if (!wide) {
-              return Column(children: [questionsCard, const SizedBox(height: 16), glance]);
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 3, child: questionsCard),
-                const SizedBox(width: 16),
-                Expanded(flex: 2, child: glance),
+                    ExcelActions(
+                      onTemplate: _template,
+                      onImport: () => AppState.I.openImport(
+                          moduleId: m.id, topicId: t.id, topicName: t.name),
+                      onExport: _export,
+                    ),
+                    PdfAction(onPressed: questions.isEmpty ? null : _exportPdf),
+                  ],
+                  menu: [
+                    PageMenuItem('Word document', Icons.description_outlined,
+                        questions.isEmpty ? () {} : _exportWord),
+                    PageMenuItem('PowerPoint slides', Icons.slideshow_outlined,
+                        questions.isEmpty ? () {} : _exportSlides),
+                  ],
+                ),
+                AppCard(
+                  title: 'Material',
+                  subtitle: 'Slides, files and links for this topic',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _addFiles,
+                        icon: const Icon(Icons.upload_file, size: 15),
+                        label: const Text('Add file'),
+                      ),
+                      const SizedBox(width: 4),
+                      TextButton.icon(
+                        onPressed: _addLink,
+                        icon: const Icon(Icons.link, size: 15),
+                        label: const Text('Add link'),
+                      ),
+                    ],
+                  ),
+                  child: materials.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            'No files or links in this topic yet. Add the lecture slides, a PDF or a reference link.',
+                            style: TextStyle(
+                                fontSize: 12.5, color: T.muted, height: 1.5),
+                          ),
+                        )
+                      : LayoutBuilder(builder: (context, c) {
+                          final wide = c.maxWidth >= 600;
+                          final rows = [
+                            for (final mat in materials) _materialRow(mat)
+                          ];
+                          if (!wide) {
+                            return Column(children: rows);
+                          }
+                          final half = (rows.length / 2).ceil();
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                  child: Column(
+                                      children: rows.take(half).toList())),
+                              const SizedBox(width: 26),
+                              Expanded(
+                                  child: Column(
+                                      children: rows.skip(half).toList())),
+                            ],
+                          );
+                        }),
+                ),
+                const SizedBox(height: 16),
+                LayoutBuilder(builder: (context, c) {
+                  final wide = c.maxWidth >= 600;
+                  final questionsCard = _questionsCard();
+                  final glance = _glanceCard();
+                  if (!wide) {
+                    return Column(children: [
+                      questionsCard,
+                      const SizedBox(height: 16),
+                      glance
+                    ]);
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: questionsCard),
+                      const SizedBox(width: 16),
+                      Expanded(flex: 2, child: glance),
+                    ],
+                  );
+                }),
               ],
-            );
-          }),
-        ],
-      ),
+            ),
+          ),
+        ),
+        if (AppState.I.canEdit)
+          PrimaryBar(
+            child: PrimaryAction(
+              label: 'New question',
+              icon: Icons.add,
+              onTap: () =>
+                  AppState.I.newQuestion(moduleId: m.id, topicId: t.id),
+            ),
+          ),
+      ],
     );
   }
 
@@ -399,14 +435,19 @@ class _TopicPageState extends State<TopicPage> {
     final name = mat.filename ?? mat.title;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove this file?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        content: Text('"$name" is removed from this topic. This cannot be undone.',
+      builder: (ctx) => MedqAlertDialog(
+        title: const Text('Remove this file?',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: Text(
+            '"$name" is removed from this topic. This cannot be undone.',
             style: const TextStyle(fontSize: 13, height: 1.5)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E)),
+            style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFB3261E)),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Remove'),
           ),
@@ -428,24 +469,33 @@ class _TopicPageState extends State<TopicPage> {
   Future<void> _editMaterial(MaterialItem mat) async {
     final isLink = materialIsLink(mat);
     final nameCtrl = TextEditingController(text: mat.title);
-    final linkCtrl = TextEditingController(text: isLink ? (mat.link ?? '') : '');
+    final linkCtrl =
+        TextEditingController(text: isLink ? (mat.link ?? '') : '');
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: Text(isLink ? 'Edit link' : 'Edit file'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: nameCtrl, decoration: const InputDecoration(hintText: 'Name')),
+            TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(hintText: 'Name')),
             if (isLink) ...[
               const SizedBox(height: 12),
-              TextField(controller: linkCtrl, decoration: const InputDecoration(hintText: 'Address')),
+              TextField(
+                  controller: linkCtrl,
+                  decoration: const InputDecoration(hintText: 'Address')),
             ],
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save')),
         ],
       ),
     );
@@ -475,7 +525,8 @@ class _TopicPageState extends State<TopicPage> {
         padding: const EdgeInsets.symmetric(vertical: 11),
         child: Row(
           children: [
-            Icon(isLink ? Icons.link : Icons.insert_drive_file_outlined, size: 16, color: T.indigo),
+            Icon(isLink ? Icons.link : Icons.insert_drive_file_outlined,
+                size: 16, color: T.indigo),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -486,7 +537,8 @@ class _TopicPageState extends State<TopicPage> {
               ),
             ),
             const SizedBox(width: 8),
-            Text(materialSizeLabel(mat), style: TextStyle(fontSize: 11, color: T.muted)),
+            Text(materialSizeLabel(mat),
+                style: TextStyle(fontSize: 11, color: T.muted)),
             IconButton(
               tooltip: 'Edit name or link',
               visualDensity: VisualDensity.compact,
@@ -510,7 +562,9 @@ class _TopicPageState extends State<TopicPage> {
     return AppCard(
       title: 'Questions',
       subtitle: 'Every question filed under this topic',
-      trailing: Text('${questions.length}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.muted)),
+      trailing: Text('${questions.length}',
+          style: TextStyle(
+              fontSize: 12.5, fontWeight: FontWeight.w700, color: T.muted)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -520,20 +574,23 @@ class _TopicPageState extends State<TopicPage> {
             children: [
               _typeChip('All ${questions.length}', null, questions.length),
               for (final type in const ['mcq', 'tf', 'essay', 'case', 'osce'])
-                _typeChip('${Pill.type(type).text} ${_countOf(type)}', type, _countOf(type)),
+                _typeChip('${Pill.type(type).text} ${_countOf(type)}', type,
+                    _countOf(type)),
             ],
           ),
           const SizedBox(height: 6),
           if (shown.isEmpty)
             Padding(
               padding: EdgeInsets.symmetric(vertical: 18),
-              child: Text('No questions in this topic yet.', style: TextStyle(fontSize: 12.5, color: T.muted)),
+              child: Text('No questions in this topic yet.',
+                  style: TextStyle(fontSize: 12.5, color: T.muted)),
             )
           else
             for (final q in shown) _questionRow(q),
           const SizedBox(height: 10),
           InkWell(
-            onTap: () => AppState.I.newQuestion(moduleId: module!.id, topicId: topic!.id),
+            onTap: () => AppState.I
+                .newQuestion(moduleId: module!.id, topicId: topic!.id),
             borderRadius: BorderRadius.circular(10),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -547,7 +604,10 @@ class _TopicPageState extends State<TopicPage> {
                   Icon(Icons.add, size: 15, color: T.indigo),
                   SizedBox(width: 7),
                   Text('Add a question to this topic',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: T.indigo)),
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: T.indigo)),
                 ],
               ),
             ),
@@ -591,18 +651,22 @@ class _TopicPageState extends State<TopicPage> {
       onTap: () => AppState.I.openQuestion(q.id),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: T.borderSoft))),
+        decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: T.borderSoft))),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: Pill.type(q.type)),
+            Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Pill.type(q.type)),
             const SizedBox(width: 11),
             if (q.image != null)
               Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.memory(q.image!, width: 44, height: 44, fit: BoxFit.cover),
+                  child: Image.memory(q.image!,
+                      width: 44, height: 44, fit: BoxFit.cover),
                 ),
               ),
             Expanded(
@@ -610,19 +674,22 @@ class _TopicPageState extends State<TopicPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(questionSnippet(q),
-                      style: TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
+                      style:
+                          TextStyle(fontSize: 12.8, color: T.ink, height: 1.4)),
                   const SizedBox(height: 4),
                   Row(
                     children: [
                       if (!q.hasExplanation)
                         Padding(
                           padding: EdgeInsets.only(right: 6),
-                          child: Pill('No explanation', color: T.amber, bg: T.amberSoft, small: true),
+                          child: Pill('No explanation',
+                              color: T.amber, bg: T.amberSoft, small: true),
                         ),
                       Text(
                         [
                           '$marks ${q.marks == 1 ? 'mark' : 'marks'}',
-                          if (q.options.isNotEmpty) '${q.options.length} options',
+                          if (q.options.isNotEmpty)
+                            '${q.options.length} options',
                           q.usedCount == 0 ? 'new' : 'used ${q.usedCount}x',
                           if ((stats[q.id]?.first ?? 0) > 0)
                             'answered ${stats[q.id]!.first} · ${((stats[q.id]!.last / stats[q.id]!.first) * 100).round()}% correct',
@@ -634,11 +701,33 @@ class _TopicPageState extends State<TopicPage> {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, size: 16, color: T.faint),
+            CardAction(Icons.edit_outlined,
+                tooltip: 'Edit question', onTap: () => AppState.I.openQuestion(q.id)),
+            if (AppState.I.canEdit)
+              CardAction(Icons.delete_outline,
+                  tooltip: 'Delete question', danger: true, onTap: () => _deleteQuestion(q)),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _deleteQuestion(Question q) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => MedqAlertDialog(
+        title: const Text('Delete this question?'),
+        content: const Text('It goes to the trash and can be brought back from there.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    await Dao.deleteQuestions([q.id]);
+    AppState.I.refresh();
+    if (mounted) setState(() => questions = questions.where((x) => x.id != q.id).toList());
   }
 
   Widget _glanceCard() {
@@ -667,8 +756,12 @@ class _TopicPageState extends State<TopicPage> {
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: TextStyle(fontSize: 12.5, color: T.muted))),
-          Text(value, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
+          Expanded(
+              child: Text(label,
+                  style: TextStyle(fontSize: 12.5, color: T.muted))),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 12.5, fontWeight: FontWeight.w700, color: T.ink)),
         ],
       ),
     );

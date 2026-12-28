@@ -8,7 +8,9 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'material_actions.dart';
+import 'medq_dialog.dart';
 import 'widgets.dart';
+import 'system.dart';
 
 const moduleColors = <String>['#8C5A2B', '#4B6B4A', '#B45309', '#6E4520', '#B4552F', '#9C6644', '#5C6B3F', '#A33A2A'];
 
@@ -72,7 +74,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
     if (id == null) return;
     final yes = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Delete this module?'),
         content: Text('“${_name.text}” and its topics and questions go to the trash. '
             'Questions can still be brought back from the trash.'),
@@ -197,7 +199,10 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
       return const Center(child: CircularProgressIndicator());
     }
     final isNew = widget.moduleId == null;
-    return SingleChildScrollView(
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -207,13 +212,8 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
             subtitle: isNew ? 'Create a module, then add its topics and material' : '${topics.length} topics · ${materials.length} files',
             actions: [
               if (!isNew)
-                OutlinedButton.icon(
-                  onPressed: _deleteModule,
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  label: const Text('Delete module'),
-                ),
-              OutlinedButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Back')),
-              FilledButton(onPressed: _save, child: const Text('Save module')),
+                ActionTile(Icons.delete_outline,
+                    tooltip: 'Delete module', onTap: _deleteModule),
             ],
           ),
           LayoutBuilder(builder: (context, c) {
@@ -289,6 +289,14 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
           }),
         ],
       ),
+      ),
+    ),
+        EditorSaveBar(
+          saveLabel: 'Save module',
+          onSave: _save,
+          onCancel: () => AppState.I.closeEditor(),
+        ),
+      ],
     );
   }
 
@@ -296,6 +304,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
     return AppCard(
       title: 'Topics',
       subtitle: 'Questions are grouped by topic inside the module',
+      stackTrailingWhenNarrow: true,
       trailing: TextButton.icon(
         onPressed: _addTopic,
         icon: const Icon(Icons.add, size: 15),
@@ -410,6 +419,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
     return AppCard(
       title: 'Material',
       subtitle: 'PDF, slides or images stored inside the app',
+      stackTrailingWhenNarrow: true,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -487,13 +497,15 @@ Future<String?> _textDialog(BuildContext context, String title, String hint, {St
   final c = TextEditingController(text: initial ?? '');
   return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-      content: TextField(controller: c, autofocus: true, decoration: InputDecoration(hintText: hint)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
-      ],
+    builder: (ctx) => MedqDialog(
+      title: title,
+      saveLabel: 'Save',
+      onCancel: () => Navigator.pop(ctx),
+      onSave: () => Navigator.pop(ctx, c.text),
+      child: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hint)),
     ),
   );
 }

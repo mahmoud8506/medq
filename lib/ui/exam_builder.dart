@@ -6,7 +6,9 @@ import '../state.dart';
 import '../theme.dart';
 import 'exam_paper.dart';
 import 'generate_from_blueprint.dart';
+import 'medq_dialog.dart';
 import 'widgets.dart';
+import 'system.dart';
 
 /// Builds a paper: pick the modules, pull questions in, set the marks.
 class ExamBuilderPage extends StatefulWidget {
@@ -118,13 +120,15 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
     final c = TextEditingController(text: '${current['name']}');
     final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Rename this form'),
-        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Form name')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
-        ],
+      builder: (ctx) => MedqDialog(
+        title: 'Rename this form',
+        saveLabel: 'Save',
+        onCancel: () => Navigator.pop(ctx),
+        onSave: () => Navigator.pop(ctx, c.text),
+        child: TextField(
+            controller: c,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Form name')),
       ),
     );
     if (name == null || name.trim().isEmpty) return;
@@ -170,7 +174,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
     }
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Blueprint from the course specification'),
         content: SizedBox(
           width: 520,
@@ -284,7 +288,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
     if (id == null) return;
     final yes = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Delete this exam?'),
         content: const Text('The exam and its forms are deleted. The questions themselves stay in the bank.'),
         actions: [
@@ -339,7 +343,10 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
-    return SingleChildScrollView(
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -348,26 +355,11 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
             title: savedId == null ? 'New exam' : 'Edit exam',
             subtitle: 'Pick the questions, set the marks, then preview the paper',
             actions: [
+              ActionTile(Icons.visibility_outlined,
+                  tooltip: 'Preview the paper', onTap: saving ? null : () => _save(goToPaper: true)),
               if (savedId != null)
-                OutlinedButton.icon(
-                  onPressed: saving ? null : _deleteExam,
-                  icon: const Icon(Icons.delete_outline, size: 17),
-                  label: const Text('Delete exam'),
-                ),
-              const SizedBox(width: 8),
-              TextButton(onPressed: () => AppState.I.closeEditor(), child: const Text('Back')),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: saving ? null : () => _save(goToPaper: true),
-                icon: const Icon(Icons.visibility_outlined, size: 17),
-                label: const Text('Preview the paper'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: saving ? null : () => _save(),
-                icon: const Icon(Icons.save_outlined, size: 17),
-                label: const Text('Save'),
-              ),
+                ActionTile(Icons.delete_outline,
+                    tooltip: 'Delete exam', onTap: saving ? null : _deleteExam),
             ],
           ),
           if (message != null)
@@ -785,6 +777,15 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
             ),
         ],
       ),
+      ),
+    ),
+        EditorSaveBar(
+          saveLabel: 'Save exam',
+          onSave: () => _save(),
+          onCancel: () => AppState.I.closeEditor(),
+          busy: saving,
+        ),
+      ],
     );
   }
 }

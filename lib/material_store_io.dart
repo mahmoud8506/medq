@@ -111,3 +111,39 @@ Future<bool> openMaterialsFolder() async {
     return false;
   }
 }
+
+
+/// Where a book's chapter pictures live: <root>/Book/<book>/<chapter>/.
+Future<Directory> bookChapterDir(String bookName, String chapterName) async {
+  final root = await medqRoot();
+  final d = Directory('${root.path}${Platform.pathSeparator}Book'
+      '${Platform.pathSeparator}${safeFileName(bookName)}'
+      '${Platform.pathSeparator}${safeFileName(chapterName)}');
+  if (!d.existsSync()) d.createSync(recursive: true);
+  return d;
+}
+
+/// Saves one picture of a chapter into its folder and returns the path.
+Future<String?> storeChapterImage(String name, List<int> bytes,
+    {required String bookName, required String chapterName}) async {
+  try {
+    final dir = await bookChapterDir(bookName, chapterName);
+    final file =
+        File('${dir.path}${Platform.pathSeparator}${safeFileName(name)}');
+    await file.writeAsBytes(bytes, flush: true);
+    return file.path;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Removes a chapter's folder, with the pictures inside it.
+Future<void> deleteChapterFolder(String bookName, String chapterName) async {
+  try {
+    final root = await medqRoot();
+    final d = Directory('${root.path}${Platform.pathSeparator}Book'
+        '${Platform.pathSeparator}${safeFileName(bookName)}'
+        '${Platform.pathSeparator}${safeFileName(chapterName)}');
+    if (d.existsSync()) d.deleteSync(recursive: true);
+  } catch (_) {}
+}

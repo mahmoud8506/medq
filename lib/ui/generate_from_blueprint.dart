@@ -4,6 +4,7 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'medq_dialog.dart';
 
 const _bloomOrder = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
 
@@ -85,7 +86,7 @@ Future<bool> generateExamFromBlueprint(BuildContext context, {int? examId}) asyn
   if (!context.mounted) return false;
   final go = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => MedqAlertDialog(
       title: const Text('Generate from the blueprint', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 560,

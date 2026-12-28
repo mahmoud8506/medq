@@ -10,7 +10,9 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'widgets.dart';
+import 'system.dart';
 import 'export_actions.dart';
+import 'medq_dialog.dart';
 
 /// One OSCE station as the list shows it.
 class OsceRow {
@@ -164,7 +166,7 @@ class OsceStationListState extends State<OsceStationList> {
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Import OSCE stations', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: SizedBox(
           width: 460,
@@ -274,7 +276,7 @@ class OsceStationListState extends State<OsceStationList> {
             final ok = await showDialog<bool>(
               context: ctx,
               builder: (c2) => StatefulBuilder(
-                builder: (c2, setInner) => AlertDialog(
+                builder: (c2, setInner) => MedqAlertDialog(
                   title: Text(type == null ? 'New station type' : 'Edit station type',
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   content: Column(
@@ -330,7 +332,7 @@ class OsceStationListState extends State<OsceStationList> {
             setLocal(() {});
           }
 
-          return AlertDialog(
+          return MedqAlertDialog(
             title: const Text('Station types', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             content: SizedBox(
               width: 420,
@@ -357,16 +359,12 @@ class OsceStationListState extends State<OsceStationList> {
                             ],
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Edit',
-                          onPressed: () => edit(type: t),
-                          icon: Icon(Icons.edit_outlined, size: 16, color: T.muted),
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-                        ),
-                        IconButton(
+                        CardAction(Icons.edit_outlined,
+                            tooltip: 'Edit', onTap: () => edit(type: t)),
+                        CardAction(
+                          t.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                           tooltip: t.hidden ? 'Show again' : 'Hide',
-                          onPressed: () async {
+                          onTap: () async {
                             await Dao.saveStationType(
                               id: t.id,
                               name: t.name,
@@ -376,10 +374,6 @@ class OsceStationListState extends State<OsceStationList> {
                             await reload();
                             setLocal(() {});
                           },
-                          icon: Icon(t.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                              size: 16, color: T.faint),
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                         ),
                       ],
                     ),

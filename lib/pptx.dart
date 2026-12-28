@@ -22,6 +22,10 @@ class SlideText {
   final String kicker;
   final String footer;
 
+  /// A picture shown on the slide, with the caption printed under it.
+  final Uint8List? image;
+  final String caption;
+
   const SlideText({
     required this.title,
     this.lines = const [],
@@ -29,6 +33,8 @@ class SlideText {
     this.kind = 'question',
     this.kicker = '',
     this.footer = '',
+    this.image,
+    this.caption = '',
   });
 }
 
@@ -95,6 +101,13 @@ const _ink = '2B2A26';
 const _muted = '7A7367';
 const _sand = 'F3EADA';
 
+String _picture(int id, String name, int x, int y, int cx, int cy, String relId) {
+  return '<p:pic><p:nvPicPr><p:cNvPr id="$id" name="$name"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
+      '<p:blipFill><a:blip r:embed="$relId"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+      '<p:spPr><a:xfrm><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
+}
+
 String _slideXml(SlideText slide, int number, int total) {
   final cover = slide.kind == 'cover';
   final answer = slide.kind == 'answer';
@@ -122,6 +135,12 @@ String _slideXml(SlideText slide, int number, int total) {
             _para(line, size: cover ? 1800 : 1600, spaceAfter: 600, color: _ink),
         ],
       ),
+    if (slide.image != null) ...[
+      _picture(11, 'Picture', 2200000, 1900000, 7800000, 3500000, 'rId3'),
+      if (slide.caption.trim().isNotEmpty)
+        _textBox(12, 'Caption', 1400000, 5480000, 9400000, 400000,
+            [_plain(slide.caption, size: 1100, color: _muted, align: 'ctr')]),
+    ],
     _rect(8, 'FooterRule', 762000, 6180000, 10668000, 12000, 'E8DFD2'),
     _textBox(9, 'Footer', 762000, 6280000, 8000000, 400000,
         [_plain(slide.footer, size: 1000, color: _muted)]),
@@ -230,7 +249,7 @@ const _ct = 'application/vnd.openxmlformats-officedocument.presentationml';
 
 /// The deck itself.
 Uint8List buildPptx({required List<SlideText> slides}) {
-  final files = <String, String>{};
+  final files = <String, List<int>>{};
 
   final contentTypes = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -250,49 +269,55 @@ Uint8List buildPptx({required List<SlideText> slides}) {
   final slideIds = StringBuffer();
   for (var i = 0; i < slides.length; i++) {
     final n = i + 1;
-    files['ppt/slides/slide$n.xml'] = _slideXml(slides[i], n, slides.length);
-    files['ppt/notesSlides/notesSlide$n.xml'] = _notesXml(slides[i]);
-    files['ppt/slides/_rels/slide$n.xml.rels'] = _rels([
+    files['ppt/slides/slide$n.xml'] = utf8.encode(_slideXml(slides[i], n, slides.length));
+    files['ppt/notesSlides/notesSlide$n.xml'] = utf8.encode(_notesXml(slides[i]));
+    final slideRels = <(String, String, String)>[
       ('rId1', '$_rel/slideLayout', '../slideLayouts/slideLayout1.xml'),
       ('rId2', '$_rel/notesSlide', '../notesSlides/notesSlide$n.xml'),
-    ]);
-    files['ppt/notesSlides/_rels/notesSlide$n.xml.rels'] = _rels([
+    ];
+    final picture = slides[i].image;
+    if (picture != null) {
+      files['ppt/media/image$n.png'] = picture;
+      slideRels.add(('rId3', '$_rel/image', '../media/image$n.png'));
+      contentTypes.write('<Default Extension="png" ContentType="image/png"/>');
+    }
+    files['ppt/slides/_rels/slide$n.xml.rels'] = utf8.encode(_rels(slideRels));
+    files['ppt/notesSlides/_rels/notesSlide$n.xml.rels'] = utf8.encode(_rels([
       ('rId1', '$_rel/notesMaster', '../notesMasters/notesMaster1.xml'),
       ('rId2', '$_rel/slide', '../slides/slide$n.xml'),
-    ]);
+    ]));
     contentTypes.write('<Override PartName="/ppt/slides/slide$n.xml" ContentType="$_ct.slide+xml"/>');
     contentTypes.write('<Override PartName="/ppt/notesSlides/notesSlide$n.xml" ContentType="$_ct.notesSlide+xml"/>');
     slideIds.write('<p:sldId id="${255 + n}" r:id="rId${100 + n}"/>');
     presRels.add(('rId${100 + n}', '$_rel/slide', 'slides/slide$n.xml'));
   }
   contentTypes.write('</Types>');
-  files['[Content_Types].xml'] = contentTypes.toString();
+  files['[Content_Types].xml'] = utf8.encode(contentTypes.toString());
 
-  files['_rels/.rels'] = _rels([('rId1', '$_rel/officeDocument', 'ppt/presentation.xml')]);
-  files['ppt/presentation.xml'] = _presentationXml.replaceFirst('__SLIDES__', slideIds.toString());
-  files['ppt/_rels/presentation.xml.rels'] = _rels([
+  files['_rels/.rels'] = utf8.encode(_rels([('rId1', '$_rel/officeDocument', 'ppt/presentation.xml')]));
+  files['ppt/presentation.xml'] = utf8.encode(_presentationXml.replaceFirst('__SLIDES__', slideIds.toString()));
+  files['ppt/_rels/presentation.xml.rels'] = utf8.encode(_rels([
     ...presRels,
     ('rId900', '$_rel/theme', 'theme/theme1.xml'),
-  ]);
-  files['ppt/slideMasters/slideMaster1.xml'] = _slideMasterXml;
-  files['ppt/slideMasters/_rels/slideMaster1.xml.rels'] = _rels([
+  ]));
+  files['ppt/slideMasters/slideMaster1.xml'] = utf8.encode(_slideMasterXml);
+  files['ppt/slideMasters/_rels/slideMaster1.xml.rels'] = utf8.encode(_rels([
     ('rId1', '$_rel/slideLayout', '../slideLayouts/slideLayout1.xml'),
     ('rId2', '$_rel/theme', '../theme/theme1.xml'),
-  ]);
-  files['ppt/slideLayouts/slideLayout1.xml'] = _slideLayoutXml;
-  files['ppt/slideLayouts/_rels/slideLayout1.xml.rels'] = _rels([
+  ]));
+  files['ppt/slideLayouts/slideLayout1.xml'] = utf8.encode(_slideLayoutXml);
+  files['ppt/slideLayouts/_rels/slideLayout1.xml.rels'] = utf8.encode(_rels([
     ('rId1', '$_rel/slideMaster', '../slideMasters/slideMaster1.xml'),
-  ]);
-  files['ppt/notesMasters/notesMaster1.xml'] = _notesMasterXml;
-  files['ppt/notesMasters/_rels/notesMaster1.xml.rels'] = _rels([
+  ]));
+  files['ppt/notesMasters/notesMaster1.xml'] = utf8.encode(_notesMasterXml);
+  files['ppt/notesMasters/_rels/notesMaster1.xml.rels'] = utf8.encode(_rels([
     ('rId1', '$_rel/theme', '../theme/theme1.xml'),
-  ]);
-  files['ppt/theme/theme1.xml'] = _themeXml;
+  ]));
+  files['ppt/theme/theme1.xml'] = utf8.encode(_themeXml);
 
   final archive = Archive();
   files.forEach((name, content) {
-    final bytes = utf8.encode(content);
-    archive.addFile(ArchiveFile(name, bytes.length, bytes));
+    archive.addFile(ArchiveFile(name, content.length, content));
   });
   final out = ZipEncoder().encode(archive);
   return Uint8List.fromList(out);

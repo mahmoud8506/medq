@@ -15,6 +15,7 @@ import '../xlsx.dart';
 import '../slides_export.dart';
 import 'item_analysis.dart';
 import 'save_file.dart';
+import 'medq_dialog.dart';
 import 'widgets.dart';
 import 'export_actions.dart';
 
@@ -94,14 +95,29 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     final cd = TextEditingController(text: termCode);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Paper header'),
-        content: SizedBox(
+      builder: (ctx) => MedqDialog(
+        title: 'Paper header',
+        subtitle: 'What prints at the top of every paper in this semester.',
+        saveLabel: 'Save',
+        onCancel: () => Navigator.pop(ctx, false),
+        onSave: () => Navigator.pop(ctx, true),
+        child: SizedBox(
           width: 460,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () {
+                      u.text = _defaultUniversity;
+                      f.text = _defaultFaculty;
+                      d.text = _defaultDepartment;
+                    },
+                    child: const Text('Use the defaults', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
                 TextField(controller: u, decoration: const InputDecoration(labelText: 'University')),
                 const SizedBox(height: 12),
                 TextField(controller: f, decoration: const InputDecoration(labelText: 'Faculty')),
@@ -124,18 +140,6 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
             ),
           ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () {
-              u.text = _defaultUniversity;
-              f.text = _defaultFaculty;
-              d.text = _defaultDepartment;
-            },
-            child: const Text('Use the defaults'),
-          ),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-        ],
       ),
     );
     if (ok != true) return;
@@ -381,7 +385,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     setState(() => message = 'Form script saved to $where');
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('Make the Google Form', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: const SingleChildScrollView(
           child: Text(

@@ -11,6 +11,7 @@ import '../theme.dart';
 import 'dashboard.dart';
 import 'exam_builder.dart';
 import 'exam_paper.dart';
+import 'book_page.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
 import 'import_export.dart';
@@ -18,14 +19,18 @@ import 'placeholders.dart';
 import 'semester_page.dart';
 import 'semesters_page.dart';
 import 'practice.dart';
-import 'study_plan.dart';
+import 'lesson_page.dart';
+import 'teaching_schedule.dart';
 import 'term_page.dart';
 import 'question_bank.dart';
 import 'question_editor.dart';
 import 'groups.dart';
+import 'chapter_page.dart';
 import 'topic_page.dart';
 import 'users_page.dart';
 import 'widgets.dart';
+import 'system.dart';
+import 'medq_dialog.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -135,19 +140,28 @@ class _AppShellState extends State<AppShell> {
     // An editor always wins over the page it was opened from: the topic page,
     // the module list and the term page stay underneath so back returns there.
     if (s.questionEditorId != null) {
-      return QuestionEditorPage(questionId: s.questionEditorId == 0 ? null : s.questionEditorId);
+      return QuestionEditorPage(
+          questionId: s.questionEditorId == 0 ? null : s.questionEditorId);
     }
     if (s.moduleEditorId != null) {
-      return ModuleEditorPage(moduleId: s.moduleEditorId == 0 ? null : s.moduleEditorId);
+      return ModuleEditorPage(
+          moduleId: s.moduleEditorId == 0 ? null : s.moduleEditorId);
+    }
+    if (s.bookModuleId != null) {
+      return BookPage(moduleId: s.bookModuleId!);
     }
     if (s.paperExamId != null) {
       return ExamPaperPage(examId: s.paperExamId!);
     }
     if (s.examEditorId != null) {
-      return ExamBuilderPage(examId: s.examEditorId == 0 ? null : s.examEditorId);
+      return ExamBuilderPage(
+          examId: s.examEditorId == 0 ? null : s.examEditorId);
     }
     if (s.topicPageId != null) {
-      return TopicPage(topicId: s.topicPageId!);
+      return ChapterPage(topicId: s.topicPageId!);
+    }
+    if (s.lessonSession != null) {
+      return LessonPage(session: s.lessonSession!);
     }
     return switch (s.nav) {
       0 => const DashboardPage(),
@@ -160,10 +174,10 @@ class _AppShellState extends State<AppShell> {
       7 => const SettingsPage(),
       8 => const UsersPage(),
       9 => const GroupsPage(),
-      10 => const StudyPlanPage(),
       12 => const TermPage(planOnly: true),
       13 => const SemestersPage(),
       14 => const SemesterPage(),
+      15 => const TeachingSchedulePage(),
       _ => const MorePage(),
     };
   }
@@ -181,7 +195,10 @@ class _AppShellState extends State<AppShell> {
     return Container(
       width: 236,
       decoration: BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [T.sidebarTop, T.sidebarBottom]),
+        gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [T.sidebarTop, T.sidebarBottom]),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,14 +209,25 @@ class _AppShellState extends State<AppShell> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image.asset('assets/icon/medq.png', width: 34, height: 34, fit: BoxFit.cover),
+                  child: Image.asset('assets/icon/medq.png',
+                      width: 34, height: 34, fit: BoxFit.cover),
                 ),
                 const SizedBox(width: 10),
                 const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('MedQ', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
-                    Text('QUESTION BANK', style: TextStyle(color: Color(0x8CFFFFFF), fontSize: 8.5, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
+                    Text('MedQ',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2)),
+                    Text('QUESTION BANK',
+                        style: TextStyle(
+                            color: Color(0x8CFFFFFF),
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.1)),
                   ],
                 ),
               ],
@@ -210,21 +238,56 @@ class _AppShellState extends State<AppShell> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               children: [
                 const _SectionLabel('WORKSPACE'),
-                _NavItem(icon: Icons.grid_view_rounded, label: 'Dashboard', index: 0),
-                _NavItem(icon: Icons.school_outlined, label: 'Semester', index: 14),
-                _NavItem(icon: Icons.layers_outlined, label: 'Modules', index: 1, count: counts['modules']),
-                _NavItem(icon: Icons.help_outline_rounded, label: 'Question bank', index: 2, count: counts['questions']),
-                _NavItem(icon: Icons.track_changes_outlined, label: 'Practice', index: 3),
-                _NavItem(icon: Icons.description_outlined, label: 'Exams', index: 4, count: counts['exams']),
-                _NavItem(icon: Icons.swap_horiz_rounded, label: 'Import & Export', index: 5),
-                _NavItem(icon: Icons.folder_outlined, label: 'Materials', index: 6, count: counts['materials']),
-                _NavItem(icon: Icons.calendar_month_outlined, label: 'Study plan', index: 10),
-                _NavItem(icon: Icons.event_note_outlined, label: 'Schedule', index: 12),
+                _NavItem(
+                    icon: Icons.grid_view_rounded,
+                    label: 'Dashboard',
+                    index: 0),
+                _NavItem(
+                    icon: Icons.school_outlined, label: 'Semester', index: 14),
+                _NavItem(
+                    icon: Icons.layers_outlined,
+                    label: 'Modules',
+                    index: 1,
+                    count: counts['modules']),
+                _NavItem(
+                    icon: Icons.help_outline_rounded,
+                    label: 'Question bank',
+                    index: 2,
+                    count: counts['questions']),
+                _NavItem(
+                    icon: Icons.track_changes_outlined,
+                    label: 'Practice',
+                    index: 3),
+                _NavItem(
+                    icon: Icons.description_outlined,
+                    label: 'Exams',
+                    index: 4,
+                    count: counts['exams']),
+                _NavItem(
+                    icon: Icons.swap_horiz_rounded,
+                    label: 'Import & Export',
+                    index: 5),
+                _NavItem(
+                    icon: Icons.folder_outlined,
+                    label: 'Materials',
+                    index: 6,
+                    count: counts['materials']),
+                _NavItem(
+                    icon: Icons.event_note_outlined,
+                    label: 'Schedule',
+                    index: 12),
                 const SizedBox(height: 14),
                 const _SectionLabel('SYSTEM'),
-                _NavItem(icon: Icons.settings_outlined, label: 'Settings', index: 7),
-                if (AppState.I.isAdmin) _NavItem(icon: Icons.people_outline_rounded, label: 'Users & roles', index: 8),
-                if (AppState.I.isAdmin) _NavItem(icon: Icons.groups_outlined, label: 'Groups', index: 9),
+                _NavItem(
+                    icon: Icons.settings_outlined, label: 'Settings', index: 7),
+                if (AppState.I.isAdmin)
+                  _NavItem(
+                      icon: Icons.people_outline_rounded,
+                      label: 'Users & roles',
+                      index: 8),
+                if (AppState.I.isAdmin)
+                  _NavItem(
+                      icon: Icons.groups_outlined, label: 'Groups', index: 9),
               ],
             ),
           ),
@@ -242,15 +305,25 @@ class _AppShellState extends State<AppShell> {
                 children: [
                   Row(
                     children: [
-                      const Text('Bank coverage', style: TextStyle(color: Color(0xB3FFFFFF), fontSize: 11, fontWeight: FontWeight.w500)),
+                      const Text('Bank coverage',
+                          style: TextStyle(
+                              color: Color(0xB3FFFFFF),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500)),
                       const Spacer(),
-                      Icon(Icons.auto_awesome, size: 12, color: Colors.white.withValues(alpha: 0.4)),
+                      Icon(Icons.auto_awesome,
+                          size: 12, color: Colors.white.withValues(alpha: 0.4)),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text('${((stats?.coverage ?? 0) * 100).round()}%',
-                      style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
-                  const Text('have an explanation', style: TextStyle(color: Color(0x99FFFFFF), fontSize: 10)),
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.4)),
+                  const Text('have an explanation',
+                      style: TextStyle(color: Color(0x99FFFFFF), fontSize: 10)),
                   const SizedBox(height: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(99),
@@ -258,19 +331,23 @@ class _AppShellState extends State<AppShell> {
                       value: (stats?.coverage ?? 0).clamp(0, 1),
                       minHeight: 4,
                       backgroundColor: const Color(0x33FFFFFF),
-                      valueColor: const AlwaysStoppedAnimation(Color(0xFFD9A566)),
+                      valueColor:
+                          const AlwaysStoppedAnimation(Color(0xFFD9A566)),
                     ),
                   ),
                   const SizedBox(height: 7),
-                  Text('${formatCount(stats?.withExplanation ?? 0)} of ${formatCount(stats?.questions ?? 0)} questions',
-                      style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 9.5)),
+                  Text(
+                      '${formatCount(stats?.withExplanation ?? 0)} of ${formatCount(stats?.questions ?? 0)} questions',
+                      style: const TextStyle(
+                          color: Color(0x80FFFFFF), fontSize: 9.5)),
                 ],
               ),
             ),
           ),
           Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0x14FFFFFF)))),
+            decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: Color(0x14FFFFFF)))),
             child: PopupMenuButton<String>(
               tooltip: 'Account',
               onSelected: (v) async {
@@ -294,10 +371,16 @@ class _AppShellState extends State<AppShell> {
                     width: 30,
                     height: 30,
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(color: Color(0xFF8C5A2B), shape: BoxShape.circle),
+                    decoration: const BoxDecoration(
+                        color: Color(0xFF8C5A2B), shape: BoxShape.circle),
                     child: Text(
-                      (AppState.I.user?.username ?? 'MA').substring(0, 1).toUpperCase(),
-                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                      (AppState.I.user?.username ?? 'MA')
+                          .substring(0, 1)
+                          .toUpperCase(),
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700),
                     ),
                   ),
                   const SizedBox(width: 9),
@@ -306,13 +389,18 @@ class _AppShellState extends State<AppShell> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(AppState.I.user?.username ?? 'Sign in',
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600)),
                         Text(AppState.I.user?.roleLabel ?? '',
-                            style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 9.5)),
+                            style: const TextStyle(
+                                color: Color(0x80FFFFFF), fontSize: 9.5)),
                       ],
                     ),
                   ),
-                  Icon(Icons.keyboard_arrow_down, size: 16, color: Colors.white.withValues(alpha: 0.5)),
+                  Icon(Icons.keyboard_arrow_down,
+                      size: 16, color: Colors.white.withValues(alpha: 0.5)),
                 ],
               ),
             ),
@@ -337,25 +425,34 @@ class _AppShellState extends State<AppShell> {
           await _newTermDialog();
         } else if (v == 'copy') {
           final base = current?.name ?? 'Semester';
-          final name = await _askName('Copy this semester', '$base (copy)', initial: '$base (copy)');
-          if (name != null && name.trim().isNotEmpty) await s.copyCurrentTerm(name.trim());
+          final name = await _askName('Copy this semester', '$base (copy)',
+              initial: '$base (copy)');
+          if (name != null && name.trim().isNotEmpty)
+            await s.copyCurrentTerm(name.trim());
         } else if (v == 'export' && current != null) {
           final data = await Dao.exportTerm(current.id);
-          final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(data)));
-          final path = await saveBytes('MedQ semester ${current.name}.json', bytes);
+          final bytes = Uint8List.fromList(
+              utf8.encode(const JsonEncoder.withIndent('  ').convert(data)));
+          final path =
+              await saveBytes('MedQ semester ${current.name}.json', bytes);
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Semester exported to $path')));
+            ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Semester exported to $path')));
           }
         } else if (v == 'import') {
-          final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['json']);
+          final picked = await FilePicker.pickFiles(
+              type: FileType.custom, allowedExtensions: ['json']);
           final file = picked.firstOrNull;
           final bytes = file == null ? null : await file.readAsBytes();
           if (bytes != null) {
             try {
               final decoded = jsonDecode(utf8.decode(bytes));
               if (decoded is Map<String, Object?>) {
-                final suggested = (decoded['semester'] is Map) ? '${(decoded['term'] as Map)['name']} (imported)' : 'Imported semester';
-                final name = await _askName('Import semester', suggested, initial: suggested);
+                final suggested = (decoded['semester'] is Map)
+                    ? '${(decoded['term'] as Map)['name']} (imported)'
+                    : 'Imported semester';
+                final name = await _askName('Import semester', suggested,
+                    initial: suggested);
                 if (name != null && name.trim().isNotEmpty) {
                   final id = await Dao.importTerm(decoded, name.trim());
                   await s.setTerm(id);
@@ -374,16 +471,21 @@ class _AppShellState extends State<AppShell> {
         } else if (v == 'delete' && current != null) {
           final ok = await showDialog<bool>(
             context: context,
-            builder: (ctx) => AlertDialog(
-              title: Text('Delete "${current.name}"?', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            builder: (ctx) => MedqAlertDialog(
+              title: Text('Delete "${current.name}"?',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700)),
               content: const Text(
                 'Every module, topic, question and exam in this semester is removed with it. This cannot be undone.',
                 style: TextStyle(fontSize: 13, height: 1.5),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Cancel')),
                 FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E)),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFB3261E)),
                   onPressed: () => Navigator.pop(ctx, true),
                   child: const Text('Delete the semester'),
                 ),
@@ -396,19 +498,23 @@ class _AppShellState extends State<AppShell> {
           await s.loadTerms();
           if (s.terms.length == before) {
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('The last semester cannot be deleted: MedQ needs one to keep the bank in.')));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text(
+                      'The last semester cannot be deleted: MedQ needs one to keep the bank in.')));
             }
             return;
           }
           final next = s.terms.isEmpty ? null : s.terms.first;
           if (next != null) await s.setTerm(next.id);
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Deleted "${current.name}".')));
+            ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Deleted "${current.name}".')));
           }
         } else if (v == 'rename' && current != null) {
-          final name = await _askName('Rename semester', current.name, initial: current.name);
-          if (name != null && name.trim().isNotEmpty) await s.renameTerm(current.id, name.trim());
+          final name = await _askName('Rename semester', current.name,
+              initial: current.name);
+          if (name != null && name.trim().isNotEmpty)
+            await s.renameTerm(current.id, name.trim());
         }
       },
       itemBuilder: (_) => [
@@ -417,24 +523,47 @@ class _AppShellState extends State<AppShell> {
             value: 'term:${t.id}',
             child: Row(
               children: [
-                Icon(t.id == s.currentTermId ? Icons.check : Icons.circle_outlined,
-                    size: 14, color: t.id == s.currentTermId ? T.green : T.faint),
+                Icon(
+                    t.id == s.currentTermId
+                        ? Icons.check
+                        : Icons.circle_outlined,
+                    size: 14,
+                    color: t.id == s.currentTermId ? T.green : T.faint),
                 const SizedBox(width: 8),
                 Text(t.name, style: const TextStyle(fontSize: 13)),
               ],
             ),
           ),
         const PopupMenuDivider(),
-        const PopupMenuItem(value: 'all', child: Text('All semesters…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'new', child: Text('New semester…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'copy', child: Text('Copy this semester…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'rename', child: Text('Rename this semester…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'delete', child: Text('Delete this semester…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'export', child: Text('Export this semester…', style: TextStyle(fontSize: 13))),
-        const PopupMenuItem(value: 'import', child: Text('Import a semester file…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(
+            value: 'all',
+            child: Text('All semesters…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(
+            value: 'new',
+            child: Text('New semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(
+            value: 'copy',
+            child: Text('Copy this semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(
+            value: 'rename',
+            child:
+                Text('Rename this semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(
+            value: 'delete',
+            child:
+                Text('Delete this semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(
+            value: 'export',
+            child:
+                Text('Export this semester…', style: TextStyle(fontSize: 13))),
+        const PopupMenuItem(
+            value: 'import',
+            child: Text('Import a semester file…',
+                style: TextStyle(fontSize: 13))),
       ],
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 5 : 7),
+        padding: EdgeInsets.symmetric(
+            horizontal: compact ? 7 : 10, vertical: compact ? 5 : 7),
         constraints: BoxConstraints(maxWidth: compact ? 118 : double.infinity),
         decoration: BoxDecoration(
           color: const Color(0xFFF7F1E6),
@@ -450,7 +579,10 @@ class _AppShellState extends State<AppShell> {
               child: Text(current?.name ?? 'All semesters',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: compact ? 11.5 : 12, fontWeight: FontWeight.w600, color: T.inkSoft)),
+                  style: TextStyle(
+                      fontSize: compact ? 11.5 : 12,
+                      fontWeight: FontWeight.w600,
+                      color: T.inkSoft)),
             ),
             Icon(Icons.expand_more, size: 15, color: T.faint),
           ],
@@ -464,21 +596,31 @@ class _AppShellState extends State<AppShell> {
   Future<void> _newTermDialog() async {
     final s = AppState.I;
     final current = s.currentTermId;
-    final inherited = current == null ? const <String, String>{} : await Dao.termHeader(current);
+    final inherited = current == null
+        ? const <String, String>{}
+        : await Dao.termHeader(current);
     final name = TextEditingController();
     final university = TextEditingController(
-        text: (inherited['university'] ?? '').isNotEmpty ? inherited['university']! : (await Dao.setting('paper_university') ?? 'Mansoura University'));
+        text: (inherited['university'] ?? '').isNotEmpty
+            ? inherited['university']!
+            : (await Dao.setting('paper_university') ?? 'Mansoura University'));
     final faculty = TextEditingController(
-        text: (inherited['faculty'] ?? '').isNotEmpty ? inherited['faculty']! : (await Dao.setting('paper_faculty') ?? 'Faculty of Medicine'));
+        text: (inherited['faculty'] ?? '').isNotEmpty
+            ? inherited['faculty']!
+            : (await Dao.setting('paper_faculty') ?? 'Faculty of Medicine'));
     final year = TextEditingController(text: inherited['year'] ?? '');
     final termCode = TextEditingController(text: inherited['code'] ?? '');
-    var startDate = DateTime.tryParse(inherited['start_date'] ?? '') ?? DateTime.now();
+    var startDate =
+        DateTime.tryParse(inherited['start_date'] ?? '') ?? DateTime.now();
     final department = TextEditingController(
-        text: (inherited['department'] ?? '').isNotEmpty ? inherited['department']! : (await Dao.setting('paper_department') ?? 'Department of Obstetrics and Gynaecology'));
+        text: (inherited['department'] ?? '').isNotEmpty
+            ? inherited['department']!
+            : (await Dao.setting('paper_department') ??
+                'Department of Obstetrics and Gynaecology'));
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => MedqAlertDialog(
         title: const Text('New semester'),
         content: SizedBox(
           width: 460,
@@ -489,22 +631,36 @@ class _AppShellState extends State<AppShell> {
                 TextField(
                   controller: name,
                   autofocus: true,
-                  decoration: const InputDecoration(labelText: 'Semester name', hintText: 'e.g. Fall 2026'),
+                  decoration: const InputDecoration(
+                      labelText: 'Semester name', hintText: 'e.g. Fall 2026'),
                 ),
                 const SizedBox(height: 12),
-                TextField(controller: university, decoration: const InputDecoration(labelText: 'University')),
+                TextField(
+                    controller: university,
+                    decoration: const InputDecoration(labelText: 'University')),
                 const SizedBox(height: 12),
-                TextField(controller: faculty, decoration: const InputDecoration(labelText: 'Faculty')),
+                TextField(
+                    controller: faculty,
+                    decoration: const InputDecoration(labelText: 'Faculty')),
                 const SizedBox(height: 12),
-                TextField(controller: department, decoration: const InputDecoration(labelText: 'Department')),
+                TextField(
+                    controller: department,
+                    decoration: const InputDecoration(labelText: 'Department')),
                 const SizedBox(height: 12),
-                TextField(controller: year, decoration: const InputDecoration(labelText: 'Year', hintText: 'e.g. 2026/2027')),
+                TextField(
+                    controller: year,
+                    decoration: const InputDecoration(
+                        labelText: 'Year', hintText: 'e.g. 2026/2027')),
                 const SizedBox(height: 12),
-                TextField(controller: termCode, decoration: const InputDecoration(labelText: 'Semester code', hintText: 'e.g. T1-2026')),
+                TextField(
+                    controller: termCode,
+                    decoration: const InputDecoration(
+                        labelText: 'Semester code', hintText: 'e.g. T1-2026')),
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Text('Semester starts', style: TextStyle(fontSize: 12.5, color: T.muted)),
+                    Text('Semester starts',
+                        style: TextStyle(fontSize: 12.5, color: T.muted)),
                     const SizedBox(width: 10),
                     StatefulBuilder(
                       builder: (ctx2, setLocal) => OutlinedButton.icon(
@@ -515,10 +671,13 @@ class _AppShellState extends State<AppShell> {
                             firstDate: DateTime(2020),
                             lastDate: DateTime(2040),
                           );
-                          if (picked != null) setLocal(() => startDate = picked);
+                          if (picked != null)
+                            setLocal(() => startDate = picked);
                         },
-                        icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                        label: Text('${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}'),
+                        icon:
+                            const Icon(Icons.calendar_month_outlined, size: 16),
+                        label: Text(
+                            '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}'),
                       ),
                     ),
                   ],
@@ -528,8 +687,12 @@ class _AppShellState extends State<AppShell> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Create')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Create')),
         ],
       ),
     );
@@ -542,15 +705,17 @@ class _AppShellState extends State<AppShell> {
         department: department.text.trim(),
         year: year.text.trim(),
         code: termCode.text.trim(),
-        startDate: '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}');
+        startDate:
+            '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}');
   }
 
   Future<String?> _askName(String title, String hint, {String? initial}) async {
     final c = TextEditingController(text: initial ?? '');
     return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      builder: (ctx) => MedqAlertDialog(
+        title: Text(title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         content: TextField(
           controller: c,
           autofocus: true,
@@ -559,8 +724,11 @@ class _AppShellState extends State<AppShell> {
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, c.text),
+              child: const Text('Save')),
         ],
       ),
     );
@@ -570,27 +738,41 @@ class _AppShellState extends State<AppShell> {
     final s = AppState.I;
     final crumbs = <String>[];
     if (s.moduleEditorId != null) {
-      crumbs.addAll(['Modules', s.moduleEditorId == 0 ? 'New module' : 'Module details']);
+      crumbs.addAll(
+          ['Modules', s.moduleEditorId == 0 ? 'New module' : 'Module details']);
     } else if (s.questionEditorId != null) {
-      crumbs.addAll(['Question bank', s.questionEditorId == 0 ? 'New question' : 'Edit question']);
+      crumbs.addAll([
+        'Question bank',
+        s.questionEditorId == 0 ? 'New question' : 'Edit question'
+      ]);
     } else {
       crumbs.add(AppState.pageTitle(s.nav));
     }
     return Container(
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: T.border))),
+      decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border(bottom: BorderSide(color: T.border))),
       child: Row(
         children: [
           if (crumbs.length > 1) ...[
             InkWell(
               onTap: s.closeEditor,
-              child: Text(crumbs.first, style: TextStyle(fontSize: 12.5, color: T.muted)),
+              child: Text(crumbs.first,
+                  style: TextStyle(fontSize: 12.5, color: T.muted)),
             ),
-            Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Text('/', style: TextStyle(fontSize: 12.5, color: T.faint))),
-            Text(crumbs.last, style: TextStyle(fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
+            Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: Text('/',
+                    style: TextStyle(fontSize: 12.5, color: T.faint))),
+            Text(crumbs.last,
+                style: TextStyle(
+                    fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
           ] else
-            Text(crumbs.first, style: TextStyle(fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
+            Text(crumbs.first,
+                style: TextStyle(
+                    fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
           const Spacer(),
           _termSwitcher(s),
           IconButton(
@@ -611,17 +793,26 @@ class _AppShellState extends State<AppShell> {
               decoration: InputDecoration(
                 hintText: 'Search modules, questions, exams...',
                 prefixIcon: Icon(Icons.search, size: 16, color: T.faint),
-                prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                prefixIconConstraints:
+                    const BoxConstraints(minWidth: 34, minHeight: 34),
                 contentPadding: const EdgeInsets.symmetric(vertical: 9),
                 fillColor: const Color(0xFFF7F1E6),
                 suffixIcon: Container(
                   margin: const EdgeInsets.all(6),
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5), border: Border.all(color: T.border)),
-                  child: Text('⌘K', style: TextStyle(fontSize: 9.5, color: T.faint, fontWeight: FontWeight.w600)),
+                  decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: T.border)),
+                  child: Text('⌘K',
+                      style: TextStyle(
+                          fontSize: 9.5,
+                          color: T.faint,
+                          fontWeight: FontWeight.w600)),
                 ),
-                suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 30),
+                suffixIconConstraints:
+                    const BoxConstraints(minWidth: 40, minHeight: 30),
               ),
             ),
           ),
@@ -634,8 +825,13 @@ class _AppShellState extends State<AppShell> {
             width: 30,
             height: 30,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(color: Color(0xFF5F7A6A), shape: BoxShape.circle),
-            child: const Text('MA', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+            decoration: const BoxDecoration(
+                color: Color(0xFF5F7A6A), shape: BoxShape.circle),
+            child: const Text('MA',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -649,13 +845,13 @@ class _AppShellState extends State<AppShell> {
         'Question bank' => 'Bank',
         'Import & Export' => 'Import',
         'Users & roles' => 'Users',
-        'Study plan' => 'Plan',
         _ => t,
       };
 
   String _barTitle(AppState s) {
     if (!s.inEditor) return _shortBarTitle(AppState.pageTitle(s.nav));
-    if (s.topicPageId != null) return 'Topic';
+    if (s.topicPageId != null) return s.chapterBook ?? 'Chapter';
+    if (s.bookModuleId != null) return 'Book';
     if (s.moduleEditorId != null) return 'Module';
     if (s.paperExamId != null) return 'Exam paper';
     if (s.examEditorId != null) return 'Exam';
@@ -666,73 +862,107 @@ class _AppShellState extends State<AppShell> {
   AppBar _mobileBar(BuildContext context) {
     final s = AppState.I;
     final editing = s.inEditor;
+    // The lesson screen carries its own "Back to the week" link and its own
+    // header card, so it gets no app bar at all: no title to repeat and no
+    // action tiles beside it.
+    final bare = s.lessonSession != null;
     return AppBar(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
+      backgroundColor: T.canvas,
+      surfaceTintColor: T.canvas,
       elevation: 0,
+      scrolledUnderElevation: 0,
       automaticallyImplyLeading: false,
-      titleSpacing: 16,
-      title: Row(
+      toolbarHeight: bare ? 0 : 56,
+      titleSpacing: editing ? 2 : 16,
+      title: bare
+          ? null
+          : Row(
         children: [
           if (editing)
             IconButton(
               tooltip: 'Back',
-              icon: Icon(Icons.arrow_back, size: 20, color: T.ink),
-              onPressed: s.questionEditorId != null ? s.closeQuestion : s.closeEditor,
+              icon: Icon(Icons.arrow_back_rounded, size: 21, color: T.ink),
+              onPressed:
+                  s.questionEditorId != null ? s.closeQuestion : s.closeEditor,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            )
-          else
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFFA97A45), Color(0xFF8C5A2B)]),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(Icons.layers_rounded, color: Colors.white, size: 16),
             ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              _barTitle(s),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: T.ink),
+          Expanded(
+            child: ValueListenableBuilder<String>(
+              valueListenable: AppState.headerTitle,
+              builder: (context, title, _) {
+                final text = title.isEmpty ? _barTitle(s) : title;
+                // Two lines at most, never an ellipsis: a long page title wraps
+                // instead of turning into "Dashboa...".
+                return Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.clip,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: T.ink,
+                    height: 1.15,
+                    letterSpacing: -0.3,
+                  ),
+                );
+              },
             ),
           ),
         ],
       ),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: _termSwitcher(s, compact: true),
-        ),
-        IconButton(icon: Icon(Icons.search, size: 20, color: T.muted), onPressed: () => s.go(2)),
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: PopupMenuButton<String>(
-            tooltip: 'Account',
-            onSelected: (v) async {
-              if (v == 'out') await AppState.I.signOut();
-            },
-            itemBuilder: (ctx) => const [
-              PopupMenuItem(value: 'out', child: Text('Sign out')),
-            ],
-            child: Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(color: Color(0xFF5F7A6A), shape: BoxShape.circle),
-              child: Text(
-                (AppState.I.user?.username ?? 'MA').substring(0, 1).toUpperCase(),
-                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+      actions: bare
+          ? const []
+          : [
+        PopupMenuButton<String>(
+          tooltip: 'Account',
+          position: PopupMenuPosition.under,
+          onSelected: (v) async {
+            if (v == 'out') await AppState.I.signOut();
+          },
+          itemBuilder: (ctx) => [
+            PopupMenuItem<String>(
+              value: 'name',
+              enabled: false,
+              child: Text(AppState.I.user?.username ?? '',
+                  style: TextStyle(fontSize: 12, color: T.muted)),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem<String>(
+              value: 'out',
+              child: Row(
+                children: [
+                  Icon(Icons.logout_rounded, size: 17, color: T.muted),
+                  const SizedBox(width: 10),
+                  const Text('Sign out', style: TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
+          ],
+          child: SizedBox(
+            width: kTileTarget,
+            height: kTileTarget,
+            child: Center(
+              child: Container(
+                width: kTile,
+                height: kTile,
+                decoration: BoxDecoration(
+                    color: T.indigoSoft,
+                    borderRadius: BorderRadius.circular(12)),
+                child: Icon(Icons.person_outline_rounded,
+                    size: kTileIcon, color: T.indigo),
               ),
             ),
           ),
         ),
+        const SizedBox(width: 8),
       ],
-      bottom: PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: T.border)),
+      bottom: bare
+          ? null
+          : PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(height: 1, color: T.border),
+            ),
     );
   }
 
@@ -747,7 +977,9 @@ class _AppShellState extends State<AppShell> {
       (Icons.more_horiz_rounded, 'More', 11),
     ];
     return Container(
-      decoration: BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: T.border))),
+      decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: T.border))),
       child: SafeArea(
         top: false,
         child: SizedBox(
@@ -761,13 +993,19 @@ class _AppShellState extends State<AppShell> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(it.$1, size: 20, color: s.nav == it.$3 && !s.inEditor ? T.indigo : T.faint),
+                        Icon(it.$1,
+                            size: 20,
+                            color: s.nav == it.$3 && !s.inEditor
+                                ? T.indigo
+                                : T.faint),
                         const SizedBox(height: 3),
                         Text(it.$2,
                             style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: s.nav == it.$3 && !s.inEditor ? T.indigo : T.faint)),
+                                color: s.nav == it.$3 && !s.inEditor
+                                    ? T.indigo
+                                    : T.faint)),
                       ],
                     ),
                   ),
@@ -787,7 +1025,12 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-      child: Text(text, style: const TextStyle(color: Color(0x66FFFFFF), fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+      child: Text(text,
+          style: const TextStyle(
+              color: Color(0x66FFFFFF),
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2)),
     );
   }
 }
@@ -797,7 +1040,11 @@ class _NavItem extends StatelessWidget {
   final String label;
   final int index;
   final int? count;
-  const _NavItem({required this.icon, required this.label, required this.index, this.count});
+  const _NavItem(
+      {required this.icon,
+      required this.label,
+      required this.index,
+      this.count});
 
   @override
   Widget build(BuildContext context) {
@@ -815,7 +1062,9 @@ class _NavItem extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             child: Row(
               children: [
-                Icon(icon, size: 16, color: active ? Colors.white : const Color(0x99FFFFFF)),
+                Icon(icon,
+                    size: 16,
+                    color: active ? Colors.white : const Color(0x99FFFFFF)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -829,7 +1078,11 @@ class _NavItem extends StatelessWidget {
                 ),
                 if (count != null)
                   Text(formatCount(count!),
-                      style: TextStyle(fontSize: 10.5, color: active ? Colors.white : const Color(0x66FFFFFF), fontWeight: FontWeight.w600)),
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          color:
+                              active ? Colors.white : const Color(0x66FFFFFF),
+                          fontWeight: FontWeight.w600)),
               ],
             ),
           ),
@@ -847,7 +1100,10 @@ class _TopIcon extends StatelessWidget {
     return Container(
       width: 32,
       height: 32,
-      decoration: BoxDecoration(color: const Color(0xFFF7F1E6), borderRadius: BorderRadius.circular(9), border: Border.all(color: T.border)),
+      decoration: BoxDecoration(
+          color: const Color(0xFFF7F1E6),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: T.border)),
       child: Icon(icon, size: 16, color: T.muted),
     );
   }
