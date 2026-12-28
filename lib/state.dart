@@ -69,6 +69,11 @@ class AppState extends ChangeNotifier {
   /// The name of the book the open chapter belongs to, for the phone's app bar.
   String? chapterBook;
 
+  /// The book whose search page is open, if any. It is part of the app's own
+  /// history, so a chapter opened from a search returns to that search with
+  /// its query still in place.
+  int? searchModuleId;
+
   /// What the book page offers in the app bar while it is open.
   VoidCallback? bookImportAction;
   VoidCallback? bookExportAction;
@@ -171,6 +176,7 @@ class AppState extends ChangeNotifier {
         lesson: lessonSession,
         practiceTopic: practiceTopicId,
         practiceTopicName: practiceTopicName,
+        search: searchModuleId,
       );
 
   bool _sameFrame(NavFrame a, NavFrame b) =>
@@ -182,7 +188,8 @@ class AppState extends ChangeNotifier {
       a.examEditor == b.examEditor &&
       a.paperExam == b.paperExam &&
       a.lesson == b.lesson &&
-      a.practiceTopic == b.practiceTopic;
+      a.practiceTopic == b.practiceTopic &&
+      a.search == b.search;
 
   /// Remember the page being left. A second tap on the same row must not stack
   /// a second frame, or back would skip a page.
@@ -204,6 +211,7 @@ class AppState extends ChangeNotifier {
     lessonSession = f.lesson;
     practiceTopicId = f.practiceTopic;
     practiceTopicName = f.practiceTopicName;
+    searchModuleId = f.search;
   }
 
   void go(int index) {
@@ -239,6 +247,14 @@ class AppState extends ChangeNotifier {
   }
 
   void closeBook() => back();
+
+  void openSearch(int moduleId) {
+    _push();
+    searchModuleId = moduleId;
+    notifyListeners();
+  }
+
+  void closeSearch() => back();
 
   void openModule(int id) {
     _push();
@@ -375,6 +391,7 @@ class NavFrame {
   final StudySession? lesson;
   final int? practiceTopic;
   final String? practiceTopicName;
+  final int? search;
   const NavFrame({
     required this.nav,
     this.book,
@@ -386,5 +403,6 @@ class NavFrame {
     this.lesson,
     this.practiceTopic,
     this.practiceTopicName,
+    this.search,
   });
 }

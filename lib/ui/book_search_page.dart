@@ -115,7 +115,8 @@ class _BookSearchPageState extends State<BookSearchPage> {
   }
 
   void _open(Topic t) {
-    Navigator.of(context).pop();
+    // The chapter opens over the search, so back returns to these results with
+    // the query still in place.
     AppState.I.openTopic(t.id);
   }
 

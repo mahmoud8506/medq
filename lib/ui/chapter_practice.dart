@@ -28,6 +28,8 @@ class _ChapterPracticeCardState extends State<ChapterPracticeCard> {
   List<Question> pool = const [];
   List<Question> run = const [];
   int index = 0;
+  /// Every question of the chapter, of any type: the number the footer shows.
+  int total = 0;
   int? picked;
   bool answered = false;
   bool finished = false;
@@ -41,13 +43,15 @@ class _ChapterPracticeCardState extends State<ChapterPracticeCard> {
   }
 
   Future<void> _load() async {
-    // The practice query brings each question with its options, so the ones
-    // that can be marked on the spot are the choice questions.
+    // One query for the chapter's questions: every type counts towards the
+    // number shown, and the ones that can be marked on the spot are the choice
+    // questions, so the header and the footer never disagree.
     final all = await Dao.randomQuestions(
-        topicId: widget.topic.id, count: 200);
+        topicId: widget.topic.id, count: 500, anyType: true);
     if (!mounted) return;
     setState(() {
       pool = all.where((q) => q.options.isNotEmpty).toList();
+      total = all.length;
       loading = false;
     });
   }
@@ -126,8 +130,8 @@ class _ChapterPracticeCardState extends State<ChapterPracticeCard> {
                       fontWeight: FontWeight.w700,
                       color: T.indigo)),
               const Spacer(),
-              if (!loading && pool.isNotEmpty)
-                Text('${pool.length}',
+              if (!loading && total > 0)
+                Text('$total',
                     style: TextStyle(fontSize: 11, color: T.muted)),
             ],
           ),
@@ -155,7 +159,7 @@ class _ChapterPracticeCardState extends State<ChapterPracticeCard> {
       title: 'Practice this chapter',
       subtitle: loading
           ? 'Loading the questions of this topic'
-          : '${pool.length} questions on ${widget.topic.name}',
+          : '${total == 0 ? pool.length : total} questions on ${widget.topic.name}',
       stackTrailingWhenNarrow: true,
       trailing: loading || pool.isEmpty
           ? null

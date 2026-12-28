@@ -12,6 +12,7 @@ import 'dashboard.dart';
 import 'exam_builder.dart';
 import 'exam_paper.dart';
 import 'book_page.dart';
+import 'book_search_page.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
 import 'import_export.dart';
@@ -161,6 +162,11 @@ class _AppShellState extends State<AppShell> {
     // stays set underneath and back returns to it.
     if (s.topicPageId != null) {
       return ChapterPage(topicId: s.topicPageId!);
+    }
+    // The book's search sits over the book, so a chapter opened from it comes
+    // back to the same search.
+    if (s.searchModuleId != null) {
+      return BookSearchPage(moduleId: s.searchModuleId!);
     }
     if (s.bookModuleId != null) {
       return BookPage(moduleId: s.bookModuleId!);

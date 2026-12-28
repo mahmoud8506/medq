@@ -300,9 +300,7 @@ class _BookPageState extends State<BookPage> {
                         icon: Icons.search,
                         title: 'Search inside the book',
                         detail: 'Find a word in any chapter and jump to it',
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) =>
-                                BookSearchPage(moduleId: widget.moduleId))),
+                        onTap: () => AppState.I.openSearch(widget.moduleId),
                       ),
                       Container(height: 1, color: T.borderSoft),
                       _rowAction(
