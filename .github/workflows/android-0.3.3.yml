@@ -1,6 +1,4 @@
-name: MedQ APK 0.3.7
-
-# This branch already carries the release patches applied to the tree, so the
+name: MedQ APK 0.3.9
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -38,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.8+20' pubspec.yaml
+          grep -qx 'version: 0.3.9+21' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -62,21 +60,22 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='20' versionName='0.3.8'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='21' versionName='0.3.9'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.8
+          tag_name: medq-build-0.3.9
           name: MedQ 0.3.7 - Practice from the chapter, editor toolbar, contents redesign
           body: |
-            The chapter header line now shows the book name and the chapter position in
-            full, with no ellipsis and no collision on a narrow phone.
-            The editor draws formatting as you type, and notes become a callout in the
-            chapter with a My notes page that gathers every note in the book.
-            Search matches chapter titles as well as body text.
-            The whole book exports as PDF and Word together in one action.
+            Importing a Word file that has no heading styles now lands as one chapter
+            instead of being split by guesswork, and Word tables import as real tables.
+            The chapter text is justified with even line spacing.
+            The chapter header line shows the book name and chapter position in full.
+            The editor draws formatting as you type, notes become a callout with a My
+            notes page, search matches chapter titles, and the whole book exports as
+            PDF and Word in one action.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
