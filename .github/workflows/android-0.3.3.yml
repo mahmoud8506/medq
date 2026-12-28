@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.15+27' pubspec.yaml
+          grep -qx 'version: 0.3.16+28' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -60,13 +60,13 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='27' versionName='0.3.15'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='28' versionName='0.3.16'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.15
+          tag_name: medq-build-0.3.16
           name: MedQ 0.3.13 - Magazine chapter page, chapter cards, practice screen
           body: |
             The chapter page is the magazine layout: copper rail with the chapter
