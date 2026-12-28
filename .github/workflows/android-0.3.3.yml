@@ -1,6 +1,8 @@
 name: MedQ APK 0.3.7
 
 # This branch already carries the release patches applied to the tree, so the
+
+# This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
 # branch, which is the single build for the Book batch.
 
@@ -36,7 +38,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.7+19' pubspec.yaml
+          grep -qx 'version: 0.3.8+20' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -60,22 +62,21 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='19' versionName='0.3.7'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='20' versionName='0.3.8'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.7
+          tag_name: medq-build-0.3.8
           name: MedQ 0.3.7 - Practice from the chapter, editor toolbar, contents redesign
           body: |
-            Practice now starts from the chapter and shows the chapter's own questions.
-            The chapter header fits a narrow phone and the editor buttons never wrap.
-            The editor toolbar carries headings, bold, italic, underline, highlight,
-            colour, bullets, numbered lists, alignment, tables and pictures, plus
-            import from Word or EPUB. Tables and formatting are stored in the text and
-            export as real tables. The contents are redesigned, and the Book section
-            on the Semester page folds.
+            The chapter header line now shows the book name and the chapter position in
+            full, with no ellipsis and no collision on a narrow phone.
+            The editor draws formatting as you type, and notes become a callout in the
+            chapter with a My notes page that gathers every note in the book.
+            Search matches chapter titles as well as body text.
+            The whole book exports as PDF and Word together in one action.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
