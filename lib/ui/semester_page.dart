@@ -255,6 +255,7 @@ class _SemesterPageState extends State<SemesterPage> {
     final mockExams = exams.where((e) => e.kind == 'mock').toList();
     final realExams = exams.where((e) => e.kind != 'mock').toList();
     return SingleChildScrollView(
+      key: const PageStorageKey('semester-scroll'),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

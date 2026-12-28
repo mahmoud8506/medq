@@ -32,6 +32,11 @@ class ChapterBlock {
   /// A note he pinned to this line, written as `! like this`.
   final bool note;
 
+  /// Which source paragraph this block came from. Two blocks with the same
+  /// number were written as one paragraph; a different number means a real
+  /// paragraph break, which the reader keeps.
+  final int para;
+
   const ChapterBlock(this.text,
       {this.heading = false,
       this.bullet = false,
@@ -39,7 +44,8 @@ class ChapterBlock {
       this.align = 0,
       this.number,
       this.table,
-      this.note = false});
+      this.note = false,
+      this.para = 0});
 }
 
 /// Split a chapter body into blocks: blank lines separate them, and a heading,
@@ -50,7 +56,9 @@ List<ChapterBlock> chapterBlocks(String body) {
       .split(RegExp(r'\n\s*\n'))
       .map((p) => p.trim())
       .where((p) => p.isNotEmpty);
+  var paraId = 0;
   for (final para in paragraphs) {
+    paraId++;
     final lines = para.split(RegExp(r'\r?\n'));
     // A run of | a | b | lines is one table.
     if (lines.every((l) => l.trim().startsWith('|'))) {
@@ -65,7 +73,7 @@ List<ChapterBlock> chapterBlocks(String body) {
         if (cells.isNotEmpty && cells.last.isEmpty) cells.removeLast();
         if (cells.any((c) => c.isNotEmpty)) rows.add(cells);
       }
-      if (rows.isNotEmpty) out.add(ChapterBlock('', table: rows));
+      if (rows.isNotEmpty) out.add(ChapterBlock('', table: rows, para: paraId));
       continue;
     }
     for (final raw in lines) {
@@ -80,22 +88,22 @@ List<ChapterBlock> chapterBlocks(String body) {
         line = line.substring(3).trim();
       }
       if (line.startsWith('! ')) {
-        out.add(ChapterBlock(line.substring(2).trim(), note: true, align: align));
+        out.add(ChapterBlock(line.substring(2).trim(), note: true, align: align, para: paraId));
       } else if (line.startsWith('## ')) {
         out.add(ChapterBlock(line.substring(3).trim(),
-            heading: true, level: 2, align: align));
+            heading: true, level: 2, align: align, para: paraId));
       } else if (line.startsWith('# ')) {
         out.add(ChapterBlock(line.substring(2).trim(),
-            heading: true, level: 1, align: align));
+            heading: true, level: 1, align: align, para: paraId));
       } else if (line.startsWith('- ') || line.startsWith('• ')) {
-        out.add(ChapterBlock(line.substring(2).trim(), bullet: true, align: align));
+        out.add(ChapterBlock(line.substring(2).trim(), bullet: true, align: align, para: paraId));
       } else {
         final numbered = RegExp(r'^(\d{1,3})\.\s+(.*)$').firstMatch(line);
         if (numbered != null) {
           out.add(ChapterBlock(numbered.group(2)!.trim(),
-              number: numbered.group(1), align: align));
+              number: numbered.group(1), align: align, para: paraId));
         } else {
-          out.add(ChapterBlock(line, align: align));
+          out.add(ChapterBlock(line, align: align, para: paraId));
         }
       }
     }

@@ -155,7 +155,60 @@ class AppState extends ChangeNotifier {
   }
   String search = '';
 
+  /// The pages opened over the current one, newest last. Back pops exactly one
+  /// frame and puts the page underneath back as it was, so a second visit to
+  /// the same path behaves like the first and back never skips a page.
+  final List<NavFrame> _frames = [];
+
+  NavFrame _frame() => NavFrame(
+        nav: nav,
+        book: bookModuleId,
+        topic: topicPageId,
+        questionEditor: questionEditorId,
+        moduleEditor: moduleEditorId,
+        examEditor: examEditorId,
+        paperExam: paperExamId,
+        lesson: lessonSession,
+        practiceTopic: practiceTopicId,
+        practiceTopicName: practiceTopicName,
+      );
+
+  bool _sameFrame(NavFrame a, NavFrame b) =>
+      a.nav == b.nav &&
+      a.book == b.book &&
+      a.topic == b.topic &&
+      a.questionEditor == b.questionEditor &&
+      a.moduleEditor == b.moduleEditor &&
+      a.examEditor == b.examEditor &&
+      a.paperExam == b.paperExam &&
+      a.lesson == b.lesson &&
+      a.practiceTopic == b.practiceTopic;
+
+  /// Remember the page being left. A second tap on the same row must not stack
+  /// a second frame, or back would skip a page.
+  void _push() {
+    final f = _frame();
+    if (_frames.isNotEmpty && _sameFrame(_frames.last, f)) return;
+    _frames.add(f);
+    if (_frames.length > 24) _frames.removeAt(0);
+  }
+
+  void _restore(NavFrame f) {
+    nav = f.nav;
+    bookModuleId = f.book;
+    topicPageId = f.topic;
+    questionEditorId = f.questionEditor;
+    moduleEditorId = f.moduleEditor;
+    examEditorId = f.examEditor;
+    paperExamId = f.paperExam;
+    lessonSession = f.lesson;
+    practiceTopicId = f.practiceTopic;
+    practiceTopicName = f.practiceTopicName;
+  }
+
   void go(int index) {
+    // A tab is a fresh root: nothing under it to go back to.
+    _frames.clear();
     nav = index;
     bookModuleId = null;
     moduleEditorId = null;
@@ -167,65 +220,63 @@ class AppState extends ChangeNotifier {
   }
 
   void openImport({int? moduleId, int? topicId, String? topicName}) {
+    _push();
     importModuleId = moduleId;
     importTopicId = topicId;
     importTopicName = topicName;
-    go(5);
+    nav = 5;
+    bookModuleId = null;
+    topicPageId = null;
+    moduleEditorId = null;
+    questionEditorId = null;
+    notifyListeners();
   }
 
   void openBook(int id) {
+    _push();
     bookModuleId = id;
-    topicPageId = null;
-    moduleEditorId = null;
     notifyListeners();
   }
 
-  void closeBook() {
-    bookModuleId = null;
-    notifyListeners();
-  }
+  void closeBook() => back();
 
   void openModule(int id) {
-    bookModuleId = null;
+    _push();
     moduleEditorId = id;
-    topicPageId = null;
-    questionEditorId = null;
     notifyListeners();
   }
 
-  /// The topic page: opened from a module's topic list.
-  void openTopic(int id) {
+  /// The topic page: opened from a module's topic list, the book, search or a
+  /// question. Whatever was on screen stays underneath.
+  void openTopic(int id, {bool replace = false}) {
+    // Turning to the next chapter is not a new step: it replaces the one you
+    // were reading, so back still returns to the book.
+    if (!replace) _push();
     topicPageId = id;
-    questionEditorId = null;
-    moduleEditorId = null;
     notifyListeners();
   }
 
-  void closeTopic() {
-    topicPageId = null;
-    notifyListeners();
-  }
+  void closeTopic() => back();
 
   /// The lesson screen: a session opened from the Teaching schedule page.
   StudySession? lessonSession;
 
   void openLesson(StudySession session) {
+    _push();
     lessonSession = session;
     notifyListeners();
   }
 
-  void closeLesson() {
-    lessonSession = null;
-    notifyListeners();
-  }
+  void closeLesson() => back();
 
-  /// Practice limited to one topic, started from the topic page.
+  /// Practice limited to one topic, started from the topic page or a chapter.
   void practiceTopic(int topicId, String topicName) {
+    _push();
     practiceTopicId = topicId;
     practiceTopicName = topicName;
     nav = 3;
-    // Practice replaces the book and the chapter it was started from: leaving
-    // the book set kept the book page drawn over the practice screen.
+    // The practice screen replaces the view; the chapter it came from is kept
+    // in the frame, so back returns to it.
     bookModuleId = null;
     moduleEditorId = null;
     topicPageId = null;
@@ -242,90 +293,60 @@ class AppState extends ChangeNotifier {
   }
 
   void newModule() {
+    _push();
     moduleEditorId = 0;
     notifyListeners();
   }
 
   void openQuestion(int id) {
+    _push();
     questionEditorId = id;
     notifyListeners();
   }
 
   void newQuestion({int? moduleId, int? topicId, String? type}) {
+    _push();
     questionEditorId = 0;
     presetModuleId = moduleId;
     presetTopicId = topicId;
     presetType = type;
-    // The shell draws an editor above the topic and term pages, so those stay
-    // open underneath and back returns to them.
-    moduleEditorId = null;
-    examEditorId = null;
-    paperExamId = null;
     notifyListeners();
   }
 
   void openExam(int id) {
+    _push();
     examEditorId = id;
-    paperExamId = null;
     notifyListeners();
   }
 
   void newExam() {
+    _push();
     examEditorId = 0;
-    paperExamId = null;
     notifyListeners();
   }
 
   void openPaper(int examId) {
+    _push();
     paperExamId = examId;
     notifyListeners();
   }
 
-  void closePaper() {
-    paperExamId = null;
-    notifyListeners();
-  }
+  void closePaper() => back();
 
-  /// One step back: the editor first, then the topic page, then the term page.
-  /// Used by the back arrow and by the phone's own back button.
+  /// One step back, exactly: the page that was open before the current one.
+  /// Used by every back arrow and by the phone's own back button.
   void back() {
-    if (topicPageId != null) {
-      topicPageId = null;
+    if (_frames.isNotEmpty) {
+      _restore(_frames.removeLast());
       notifyListeners();
       return;
     }
-    if (bookModuleId != null && moduleEditorId == null) {
-      bookModuleId = null;
-      notifyListeners();
-      return;
-    }
-    if (questionEditorId != null || examEditorId != null || paperExamId != null || moduleEditorId != null) {
-      questionEditorId = null;
-      examEditorId = null;
-      paperExamId = null;
-      moduleEditorId = null;
-      notifyListeners();
-      return;
-    }
-    closeEditor();
+    if (nav != 0) go(0);
   }
 
-  /// Closes the question editor and lands back on whatever page it was opened
-  /// from - the same topic, with its filters - instead of resetting the stack.
-  void closeQuestion() {
-    questionEditorId = null;
-    notifyListeners();
-  }
+  void closeQuestion() => back();
 
-  void closeEditor() {
-    bookModuleId = null;
-    moduleEditorId = null;
-    topicPageId = null;
-    questionEditorId = null;
-    examEditorId = null;
-    paperExamId = null;
-    notifyListeners();
-  }
+  void closeEditor() => back();
 
   void refresh() {
     tick++;
@@ -339,4 +360,31 @@ class AppState extends ChangeNotifier {
       questionEditorId != null ||
       examEditorId != null ||
       paperExamId != null;
+}
+
+/// One page in the app's own history: everything needed to put it back exactly
+/// as it was when the page above it closes.
+class NavFrame {
+  final int nav;
+  final int? book;
+  final int? topic;
+  final int? questionEditor;
+  final int? moduleEditor;
+  final int? examEditor;
+  final int? paperExam;
+  final StudySession? lesson;
+  final int? practiceTopic;
+  final String? practiceTopicName;
+  const NavFrame({
+    required this.nav,
+    this.book,
+    this.topic,
+    this.questionEditor,
+    this.moduleEditor,
+    this.examEditor,
+    this.paperExam,
+    this.lesson,
+    this.practiceTopic,
+    this.practiceTopicName,
+  });
 }

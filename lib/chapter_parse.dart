@@ -42,6 +42,31 @@ bool _looksLikeHeading(String text, {bool bold = false}) {
   return false;
 }
 
+/// A numbered section heading in a Word file that carries no heading styles:
+/// "8.3 Nutrition, exercise and weight", "1. Definitions", or a short line set
+/// in capitals. It has to be short, it must not be a finished sentence, and it
+/// must not run on like the numbered points of a list.
+bool _sectionHeading(String text) {
+  final t = text.trim();
+  if (t.isEmpty || t.length > 90) return false;
+  if (t.endsWith('.') || t.endsWith(',') || t.endsWith(';')) return false;
+  final words = t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return false;
+  // 8.3 Title, 8. Title, 1.2.3 Title
+  if (RegExp(r'^\d{1,2}(\.\d{1,2})*\.?\s+\S').hasMatch(t) && words.length <= 12) {
+    return true;
+  }
+  // A short line in capitals, at least two words, never a single acronym.
+  final letters = t.replaceAll(RegExp(r'[^A-Za-z]'), '');
+  if (words.length >= 2 &&
+      letters.length >= 6 &&
+      t == t.toUpperCase() &&
+      words.length <= 10) {
+    return true;
+  }
+  return false;
+}
+
 List<ChapterDraft> _fromDocx(Uint8List bytes) {
   final archive = ZipDecoder().decodeBytes(bytes, verify: false);
   final file =
@@ -139,6 +164,11 @@ List<ChapterDraft> _fromDocx(Uint8List bytes) {
         .hasMatch(text)) {
       flush();
       title = text;
+    } else if (_sectionHeading(text)) {
+      // A style-less file still says where its sections begin. Storing the
+      // line as a heading is the import's job: the reader then breaks the
+      // line and sets it like every other section heading.
+      lines.add('## $text');
     } else {
       lines.add(text);
     }

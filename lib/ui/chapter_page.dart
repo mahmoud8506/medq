@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../chapter_markup.dart';
 import '../chapter_text.dart';
@@ -18,6 +19,7 @@ import 'book_search_page.dart';
 import 'chapter_export.dart';
 import 'chapter_import.dart';
 import 'chapter_practice.dart';
+import 'justified_text.dart';
 import 'chapter_quiz_page.dart';
 import 'material_actions.dart';
 import 'medq_dialog.dart';
@@ -38,6 +40,21 @@ class ChapterPage extends StatefulWidget {
 
 class _ChapterPageState extends State<ChapterPage> {
   bool loading = true;
+  /// The sections the reader folded shut, by their order in the chapter. It
+  /// lives on the page, so scrolling or a rebuild never loses it.
+  final Set<int> _folded = {};
+  final Map<int, GlobalKey> _headingKeys = {};
+  final ScrollController _scroll = ScrollController();
+  final List<String> _sectionTitles = [];
+  int _currentSection = 0;
+  bool _outlineOpen = true;
+  /// Once he opens or hides the map by hand, that choice stands for the rest of
+  /// this reading session and the scroll no longer moves it.
+  bool _outlineManual = false;
+
+  /// Where the reader was in each chapter, so reopening it comes back to the
+  /// same section instead of the top.
+  static final Map<int, int> _lastSection = {};
   Topic? topic;
   Module? book;
   List<Topic> chapters = const [];
@@ -51,11 +68,43 @@ class _ChapterPageState extends State<ChapterPage> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_syncSection);
     _load();
+  }
+
+  /// The section actually on screen: the last heading that has scrolled past
+  /// the top of the reading area, so the bottom bar follows the reader instead
+  /// of staying where he last jumped to.
+  void _syncSection() {
+    if (_headingKeys.isEmpty || !_scroll.hasClients) return;
+    var cur = 0;
+    for (var s = 0; s < _sectionTitles.length; s++) {
+      final box = _headingKeys[s]?.currentContext?.findRenderObject();
+      if (box is! RenderBox) continue;
+      // The offset that would bring this heading to the top of the page: the
+      // section he is in is the last one whose heading has passed that line.
+      final vp = RenderAbstractViewport.maybeOf(box);
+      if (vp == null) continue;
+      final start = vp.getOffsetToReveal(box, 0).offset;
+      if (start <= _scroll.position.pixels + 28) cur = s;
+    }
+    // The map folds itself away once he starts reading down the chapter, and
+    // comes back at the top, unless he has set it by hand.
+    final wantOpen = _scroll.position.pixels <= 8;
+    final mapMoves = !_outlineManual && wantOpen != _outlineOpen;
+    if (cur != _currentSection || mapMoves) {
+      setState(() {
+        _currentSection = cur;
+        if (mapMoves) _outlineOpen = wantOpen;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _lastSection[widget.topicId] = _currentSection;
+    _scroll.removeListener(_syncSection);
+    _scroll.dispose();
     // Hand the app bar back to the book or the page underneath.
     AppState.headerTitle.value = '';
     super.dispose();
@@ -75,6 +124,7 @@ class _ChapterPageState extends State<ChapterPage> {
   }
 
   Future<void> _load() async {
+    _currentSection = _lastSection[widget.topicId] ?? 0;
     final t = await Dao.topic(widget.topicId);
     Module? mod;
     var list = <Topic>[];
@@ -163,7 +213,7 @@ class _ChapterPageState extends State<ChapterPage> {
     final i = _index;
     final next = i + delta;
     if (i < 0 || next < 0 || next >= chapters.length) return;
-    AppState.I.openTopic(chapters[next].id);
+    AppState.I.openTopic(chapters[next].id, replace: true);
   }
 
   Future<void> _editText() async {
@@ -274,6 +324,13 @@ class _ChapterPageState extends State<ChapterPage> {
       children: [
         _readerHeader(t, index),
         _progressStrip(pages, page),
+        // Design 3: the section map is pinned at the top of the chapter, and
+        // the text flows underneath it.
+        if (_sectionTitles.length >= 2)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+            child: _outline(night),
+          ),
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -342,6 +399,8 @@ class _ChapterPageState extends State<ChapterPage> {
                     const SizedBox(height: 18),
                     Container(height: 1, color: T.border),
                     const SizedBox(height: 10),
+                    ChapterQuestionsFooter(topic: t, moduleId: book?.id),
+                    const SizedBox(height: 16),
                     ChapterPracticeCard(topic: t, flat: true),
                   ];
                   // A wide screen reads as an open book: two pages side by side,
@@ -356,6 +415,7 @@ class _ChapterPageState extends State<ChapterPage> {
                         _rail(index),
                         Expanded(
                           child: SingleChildScrollView(
+                            controller: _scroll,
                             padding: const EdgeInsets.fromLTRB(6, 22, 18, 34),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,6 +430,7 @@ class _ChapterPageState extends State<ChapterPage> {
                   final left = [...head, ...blocks.take(split)];
                   final right = [...blocks.skip(split), ...tail];
                   return SingleChildScrollView(
+                    controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(40, 26, 40, 40),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,6 +474,7 @@ class _ChapterPageState extends State<ChapterPage> {
             ),
           ),
         ),
+        _sectionBar(),
         _readerBar(t, index),
       ],
     );
@@ -443,6 +505,29 @@ class _ChapterPageState extends State<ChapterPage> {
         _ => TextAlign.left,
       };
 
+  /// Jump to the start of a section: it opens first, then the page scrolls to
+  /// the heading itself, not to the middle of its text.
+  void _jumpTo(int section) {
+    if (section < 0 || section >= _sectionTitles.length) return;
+    setState(() {
+      _folded.remove(section);
+      _currentSection = section;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _headingKeys[section]?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx,
+            duration: const Duration(milliseconds: 240), alignment: 0.02);
+      }
+    });
+  }
+
+  void _stepSection(int step) {
+    final next = (_currentSection + step)
+        .clamp(0, _sectionTitles.isEmpty ? 0 : _sectionTitles.length - 1);
+    _jumpTo(next);
+  }
+
   List<Widget> _blocks(Topic t) {
     final rt = _rt;
     final body = 15.5 * fontScale;
@@ -458,6 +543,7 @@ class _ChapterPageState extends State<ChapterPage> {
           b.table == null;
       if (isProse &&
           blocks.isNotEmpty &&
+          blocks.last.para == b.para &&
           !blocks.last.heading &&
           !blocks.last.bullet &&
           blocks.last.number == null &&
@@ -465,7 +551,7 @@ class _ChapterPageState extends State<ChapterPage> {
           blocks.last.table == null) {
         final last = blocks.removeLast();
         blocks.add(ChapterBlock('${last.text} ${b.text}',
-            align: last.align != 0 ? last.align : b.align));
+            align: last.align != 0 ? last.align : b.align, para: b.para));
       } else {
         blocks.add(b);
       }
@@ -480,43 +566,21 @@ class _ChapterPageState extends State<ChapterPage> {
     var itemIndex = 0;
     var sawHeading = false;
     var quoteDone = false;
+    var section = -1;
+    var foldedNow = false;
+    _sectionTitles.clear();
+    _headingKeys.clear();
     for (var i = 0; i < blocks.length; i++) {
       final block = blocks[i];
       if (block.table != null) {
-        final rows = block.table!;
-        final cols = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
         out.add(Container(
           margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
               border: Border.all(color: T.border),
               borderRadius: BorderRadius.circular(10)),
-          child: Table(
-            border: TableBorder.symmetric(
-                inside: BorderSide(color: T.borderSoft)),
-            defaultColumnWidth: const FlexColumnWidth(),
-            children: [
-              for (var r = 0; r < rows.length; r++)
-                TableRow(
-                  decoration: BoxDecoration(
-                      color: r == 0 ? T.indigoSoft.withValues(alpha: 0.35) : null),
-                  children: [
-                    for (var c = 0; c < cols; c++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 7),
-                        child: Text(c < rows[r].length ? rows[r][c] : '',
-                            style: TextStyle(
-                                fontFamily: 'Georgia',
-                                fontSize: 12.5,
-                                height: 1.35,
-                                fontWeight:
-                                    r == 0 ? FontWeight.w700 : FontWeight.w400,
-                                color: Color(_rt.ink))),
-                      ),
-                  ],
-                ),
-            ],
-          ),
+          clipBehavior: Clip.antiAlias,
+          child: _tableGrid(block.table!,
+              headerRow: true, ink: Color(_rt.ink)),
         ));
         continue;
       }
@@ -549,26 +613,68 @@ class _ChapterPageState extends State<ChapterPage> {
       }
       if (block.heading) {
         sawHeading = true;
-        out.add(SelectableText.rich(
-          textAlign: _alignOf(block),
-          TextSpan(children: [
-            for (final r in inlineRuns(_isSectionLabel(block)
-                ? block.text.toUpperCase()
-                : block.text))
-              _span(r),
-          ]),
-          style: TextStyle(
-              fontFamily: 'Georgia',
-              fontSize: (block.level == 2 ? 16.5 : 19) * fontScale,
-              height: 1.4,
-              letterSpacing: _isSectionLabel(block) ? 1.6 : 0,
-              fontWeight: _isSectionLabel(block)
-                  ? FontWeight.w700
-                  : (block.level == 2 ? FontWeight.w600 : FontWeight.w700),
-              color: night ? const Color(0xFFD9A46B) : T.indigo),
+        section++;
+        final folded = _folded.contains(section);
+        foldedNow = folded;
+        _sectionTitles.add(plainText(block.text));
+        _headingKeys[section] = GlobalKey();
+        out.add(InkWell(
+          key: _headingKeys[section],
+          onTap: () => setState(() {
+            if (folded) {
+              _folded.remove(section);
+            } else {
+              _folded.add(section);
+            }
+          }),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                    _isSectionLabel(block)
+                        ? plainText(block.text).toUpperCase()
+                        : plainText(block.text),
+                    style: TextStyle(
+                        fontFamily: 'Georgia',
+                        fontSize: (block.level == 2 ? 16.5 : 19) * fontScale,
+                        height: 1.4,
+                        letterSpacing: _isSectionLabel(block) ? 1.6 : 0,
+                        fontWeight: FontWeight.w700,
+                        color: _isSectionLabel(block)
+                            ? (night ? const Color(0xFFD9A46B) : T.indigo)
+                            : Color(rt.ink))),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 3),
+                child: Icon(
+                    folded
+                        ? Icons.keyboard_arrow_right_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: folded ? T.indigo : T.muted),
+              ),
+            ],
+          ),
+              // A folded section says so, so it never reads as a heading whose
+              // body went missing.
+              if (folded)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text('folded · tap to open',
+                      style: TextStyle(fontSize: 10.5, color: T.faint)),
+                ),
+            ],
+          ),
         ));
-        out.add(const SizedBox(height: 10));
-      } else if (block.bullet || block.number != null) {
+        out.add(const SizedBox(height: 2));
+        continue;
+      }
+      if (foldedNow) continue;
+      if (block.bullet || block.number != null) {
         out.add(Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -625,6 +731,17 @@ class _ChapterPageState extends State<ChapterPage> {
           spans.add(_span(r));
         }
         final justify = block.align == 0;
+        final plain = !RegExp(r'\*\*|__|==|\[|\^|\|').hasMatch(paraText);
+        if (justify && plain) {
+          out.add(JustifiedText(paraText,
+              style: TextStyle(
+                  fontFamily: 'Georgia',
+                  fontSize: body,
+                  height: 1.85,
+                  color: Color(rt.ink))));
+          out.add(const SizedBox(height: 16));
+          continue;
+        }
         out.add(SelectableText.rich(
           contextMenuBuilder: _selectionMenu,
           TextSpan(children: spans),
@@ -637,7 +754,8 @@ class _ChapterPageState extends State<ChapterPage> {
               height: 1.85,
               color: Color(rt.ink)),
         ));
-        out.add(const SizedBox(height: 10));
+        // The gap that makes a paragraph break visible at reading size.
+        out.add(const SizedBox(height: 16));
       }
       // Spread the pictures and tables through the text, one after each
       // stretch of prose, so nothing is stacked at the end.
@@ -696,6 +814,70 @@ class _ChapterPageState extends State<ChapterPage> {
     );
   }
 
+  /// A table on the page. Columns are never squeezed to fit the phone: each
+  /// one is at least as wide as its longest word, so a cell reads as words
+  /// instead of one letter per line, and a table wider than the page scrolls
+  /// sideways inside it.
+  Widget _tableGrid(List<List<String>> rows,
+      {required bool headerRow, required Color ink}) {
+    final cols = rows.isEmpty
+        ? 0
+        : rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+    if (cols == 0) return const SizedBox.shrink();
+    final widths = <double>[];
+    for (var c = 0; c < cols; c++) {
+      var longest = 3;
+      for (final r in rows) {
+        if (c >= r.length) continue;
+        for (final w in r[c].split(RegExp(r'\s+'))) {
+          if (w.length > longest) longest = w.length;
+        }
+      }
+      // 7.6 is about the width of one Georgia character at 12.5, plus the cell
+      // padding; the floor keeps a narrow column usable, the cap stops one long
+      // word from pushing the whole table off the screen.
+      widths.add((longest * 7.6 + 20).clamp(88.0, 210.0));
+    }
+    final total = widths.reduce((a, b) => a + b);
+    final grid = Table(
+      border: TableBorder.symmetric(inside: BorderSide(color: T.borderSoft)),
+      defaultVerticalAlignment: TableCellVerticalAlignment.top,
+      columnWidths: {
+        for (var c = 0; c < cols; c++) c: FixedColumnWidth(widths[c]),
+      },
+      children: [
+        for (var r = 0; r < rows.length; r++)
+          TableRow(
+            decoration: BoxDecoration(
+                color: headerRow && r == 0
+                    ? T.indigoSoft.withValues(alpha: 0.35)
+                    : null),
+            children: [
+              for (var c = 0; c < cols; c++)
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                  child: Text(c < rows[r].length ? rows[r][c] : '',
+                      softWrap: true,
+                      style: TextStyle(
+                          fontFamily: 'Georgia',
+                          fontSize: 12.5,
+                          height: 1.35,
+                          fontWeight: headerRow && r == 0
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          color: ink)),
+                ),
+            ],
+          ),
+      ],
+    );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(width: total, child: grid),
+    );
+  }
+
   Widget _table(ChapterTable table) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -710,44 +892,10 @@ class _ChapterPageState extends State<ChapterPage> {
                     fontWeight: FontWeight.w700,
                     color: T.indigo)),
           ),
-        Table(
-          border: TableBorder(
-            horizontalInside: BorderSide(color: T.border),
-            bottom: BorderSide(color: T.border),
-          ),
-          defaultVerticalAlignment: TableCellVerticalAlignment.top,
-          children: [
-            TableRow(
-              decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: T.ink, width: 1.4))),
-              children: [
-                for (final c in table.columns)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
-                    child: Text(c,
-                        style: TextStyle(
-                            fontFamily: 'Georgia',
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: T.ink)),
-                  ),
-              ],
-            ),
-            for (final row in table.rows)
-              TableRow(children: [
-                for (var c = 0; c < table.columns.length; c++)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 7, 8, 7),
-                    child: Text(c < row.length ? row[c] : '',
-                        style: TextStyle(
-                            fontFamily: 'Georgia',
-                            fontSize: 11.5,
-                            height: 1.4,
-                            color: T.inkSoft)),
-                  ),
-              ]),
-          ],
-        ),
+        _tableGrid([
+          table.columns,
+          for (final row in table.rows) row,
+        ], headerRow: false, ink: T.inkSoft),
       ],
     );
   }
@@ -760,6 +908,128 @@ class _ChapterPageState extends State<ChapterPage> {
 
   /// The top bar of the reader: back, the book name over the chapter position,
   /// and the bookmark and search at the end.
+  /// The chapter's sections as a list he can open and close: a row takes him
+  /// straight to that section, and the row he is on is marked.
+  Widget _outline(bool night) {
+    if (_sectionTitles.length < 2) return const SizedBox.shrink();
+    return Container(
+      decoration: BoxDecoration(
+          color: T.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: T.border)),
+      child: Column(
+        children: [
+          InkWell(
+            onTap: () => setState(() => _outlineOpen = !_outlineOpen),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+              child: Row(
+                children: [
+                  Text('SECTIONS · ${_sectionTitles.length}',
+                      style: TextStyle(
+                          fontSize: 10,
+                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w700,
+                          color: T.indigo)),
+                  const Spacer(),
+                  Text(_outlineOpen ? 'Hide' : 'Show',
+                      style: TextStyle(fontSize: 11, color: T.muted)),
+                  Icon(
+                      _outlineOpen
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: T.muted),
+                ],
+              ),
+            ),
+          ),
+          if (_outlineOpen)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 168),
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                children: [
+            for (var i = 0; i < _sectionTitles.length; i++)
+              InkWell(
+                onTap: () => _jumpTo(i),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 22,
+                        child: Text(_ownNumber(_sectionTitles[i]) ?? '•',
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: i == _currentSection
+                                    ? T.indigo
+                                    : T.faint)),
+                      ),
+                      Expanded(
+                        child: Text(_outlineLabel(_sectionTitles[i]),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.35,
+                                fontWeight: i == _currentSection
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                                color: T.ink)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Previous and next section, with the section he is in named between them.
+  Widget _sectionBar() {
+    if (_sectionTitles.length < 2) return const SizedBox.shrink();
+    final at = _currentSection.clamp(0, _sectionTitles.length - 1);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+      decoration: BoxDecoration(
+          color: T.canvas, border: Border(top: BorderSide(color: T.border))),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Previous section',
+            onPressed: at > 0 ? () => _stepSection(-1) : null,
+            icon: const Icon(Icons.chevron_left, size: 20),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          ),
+          Expanded(
+            child: Text(
+              '${at + 1} of ${_sectionTitles.length} · ${_sectionTitles[at]}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: T.muted),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Next section',
+            onPressed:
+                at < _sectionTitles.length - 1 ? () => _stepSection(1) : null,
+            icon: const Icon(Icons.chevron_right, size: 20),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// The copper rail down the left of the reading page, carrying the chapter
   /// number the way a magazine runs its section marker.
   Widget _rail(int index) {
@@ -1251,7 +1521,8 @@ class _ChapterPageState extends State<ChapterPage> {
                           bookName: book?.name ?? '',
                           chapterNumber: _index + 1)));
                 case 'book':
-                  if (book != null) AppState.I.openBook(book!.id);
+                  // Back to the book this chapter came from, one step.
+                  AppState.I.closeTopic();
               }
             },
             itemBuilder: (ctx) => [
@@ -1366,3 +1637,14 @@ class EmptyStateText extends StatelessWidget {
         ),
       );
 }
+
+/// A heading's own number when the source gave it one ("8.3", "1"), or null
+/// when it never did. Nothing is auto-numbered, so two sections can never end
+/// up carrying the same number.
+String? _ownNumber(String title) =>
+    RegExp(r'^\s*(\d+(?:\.\d+)*)\.?\s').firstMatch(title)?.group(1);
+
+/// The section title without its own number, for the map rows that print the
+/// number in their own column, so it is never shown twice.
+String _outlineLabel(String title) =>
+    title.replaceFirst(RegExp(r'^\s*\d+(?:\.\d+)*\.?\s+'), '').trim();

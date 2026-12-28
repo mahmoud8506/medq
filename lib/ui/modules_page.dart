@@ -55,6 +55,7 @@ class _ModulesPageState extends State<ModulesPage> {
       children: [
         Expanded(
           child: SingleChildScrollView(
+            key: const PageStorageKey('modules-scroll'),
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

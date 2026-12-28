@@ -286,6 +286,7 @@ class _BookPageState extends State<BookPage> {
       children: [
         Expanded(
           child: SingleChildScrollView(
+            key: const PageStorageKey('book-scroll'),
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

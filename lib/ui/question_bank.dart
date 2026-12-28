@@ -263,6 +263,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       children: [
         Expanded(
           child: SingleChildScrollView(
+            key: const PageStorageKey('bank-scroll'),
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

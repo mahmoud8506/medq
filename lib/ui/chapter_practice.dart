@@ -360,3 +360,94 @@ class _ChapterPracticeCardState extends State<ChapterPracticeCard> {
     );
   }
 }
+
+/// The footer of a chapter: how many questions it already has, and the copper
+/// button that adds another one. The question is saved once, under this book
+/// and this chapter, so the same record shows here and in the question bank.
+class ChapterQuestionsFooter extends StatefulWidget {
+  final Topic topic;
+  final int? moduleId;
+  const ChapterQuestionsFooter({super.key, required this.topic, this.moduleId});
+
+  @override
+  State<ChapterQuestionsFooter> createState() => _ChapterQuestionsFooterState();
+}
+
+class _ChapterQuestionsFooterState extends State<ChapterQuestionsFooter> {
+  int count = 0;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    AppState.I.addListener(_maybeReload);
+  }
+
+  @override
+  void dispose() {
+    AppState.I.removeListener(_maybeReload);
+    super.dispose();
+  }
+
+  /// The editor is drawn above this page, so the count comes back when it
+  /// closes and the new question is already in the bank.
+  void _maybeReload() {
+    if (AppState.I.questionEditorId != null) return;
+    _load();
+  }
+
+  Future<void> _load() async {
+    List<Question> all = const [];
+    try {
+      all = await Dao.randomQuestions(topicId: widget.topic.id, count: 500);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      count = all.length;
+      loading = false;
+    });
+  }
+
+  void _add() => AppState.I.newQuestion(
+      moduleId: widget.moduleId, topicId: widget.topic.id);
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Expanded(
+            child: Text('QUESTIONS ON THIS CHAPTER',
+                style: TextStyle(
+                    fontSize: 10,
+                    letterSpacing: 1.4,
+                    fontWeight: FontWeight.w700,
+                    color: T.indigo)),
+          ),
+          Text(loading ? '' : '$count',
+              style: TextStyle(fontSize: 11, color: T.muted)),
+        ]),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _add,
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: Text(count == 0 ? 'Add a question' : 'Add more questions'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: T.indigo,
+              side: BorderSide(color: T.indigo.withValues(alpha: .45)),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+              textStyle: const TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
