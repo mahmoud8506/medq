@@ -1,7 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import '../chapter_parse.dart';
 
 import '../db/dao.dart';
 import '../material_store.dart';
@@ -77,31 +80,263 @@ Future<bool> addChapterImages(BuildContext context,
 }
 
 /// Asks for the chapter text in one box and saves it.
-Future<String?> editChapterText(BuildContext context, String? current) {
-  final ctrl = TextEditingController(text: current ?? '');
-  return showDialog<String>(
+/// What the chapter text editor hands back: the text, and whether the teacher
+/// also asked for a picture, which needs the chapter itself.
+class ChapterTextResult {
+  final String text;
+  final bool addPicture;
+
+  const ChapterTextResult(this.text, {this.addPicture = false});
+}
+
+/// The chapter text editor: a small toolbar for a heading, bold, bullets and
+/// pulling the text out of a Word, EPUB or text file, then the text itself.
+Future<ChapterTextResult?> editChapterText(BuildContext context, String? current) {
+  return showDialog<ChapterTextResult>(
     context: context,
-    builder: (ctx) => MedqDialog(
+    builder: (ctx) => _ChapterTextDialog(current: current),
+  );
+}
+
+class _ChapterTextDialog extends StatefulWidget {
+  final String? current;
+
+  const _ChapterTextDialog({this.current});
+
+  @override
+  State<_ChapterTextDialog> createState() => _ChapterTextDialogState();
+}
+
+class _ChapterTextDialogState extends State<_ChapterTextDialog> {
+  late final TextEditingController ctrl =
+      TextEditingController(text: widget.current ?? '');
+  String note = '';
+
+  @override
+  void dispose() {
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  /// Every line the selection touches, so a style applies to the whole
+  /// selection and not only to the line the cursor happens to sit on.
+  TextRange _lines() {
+    final text = ctrl.text;
+    final sel = ctrl.selection;
+    final from = sel.start < 0 ? text.length : sel.start;
+    final to = sel.end < 0 ? from : sel.end;
+    var start = from;
+    while (start > 0 && text[start - 1] != '\n') {
+      start--;
+    }
+    var end = to;
+    while (end < text.length && text[end] != '\n') {
+      end++;
+    }
+    return TextRange(start: start, end: end);
+  }
+
+  void _prefixLine(String prefix) {
+    final range = _lines();
+    final text = ctrl.text;
+    final block = text.substring(range.start, range.end);
+    final lines = block.split('\n');
+    final allMarked = lines.every(
+        (l) => l.trim().isEmpty || l.startsWith(prefix));
+    final next = lines
+        .map((l) {
+          if (l.trim().isEmpty) return l;
+          if (allMarked) return l.startsWith(prefix) ? l.substring(prefix.length) : l;
+          return l.startsWith(prefix) ? l : '$prefix$l';
+        })
+        .join('\n');
+    ctrl.value = TextEditingValue(
+        text: text.replaceRange(range.start, range.end, next),
+        selection: TextSelection.collapsed(offset: range.start + next.length));
+    setState(() {});
+  }
+
+  /// A heading style for the line or the whole selection: 1 main, 2 sub, 0 none.
+  void _style(int level) {
+    final range = _lines();
+    final text = ctrl.text;
+    final block = text.substring(range.start, range.end);
+    final stripped = block
+        .split('\n')
+        .map((l) => l.replaceFirst(RegExp(r'^#{1,2} '), ''))
+        .join('\n');
+    final prefix = level == 1 ? '# ' : (level == 2 ? '## ' : '');
+    final marked = level == 0
+        ? stripped
+        : stripped.split('\n').map((l) => '$prefix$l').join('\n');
+    final next = text.replaceRange(range.start, range.end, marked);
+    ctrl.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: range.start + marked.length));
+    setState(() => note = level == 0
+        ? 'Set as normal text.'
+        : (level == 1 ? 'Set as a main heading.' : 'Set as a subheading.'));
+  }
+
+  void _highlight() {
+    final sel = ctrl.selection;
+    if (sel.isCollapsed) {
+      setState(() => note = 'Select the words you want highlighted first.');
+      return;
+    }
+    final text = ctrl.text;
+    final chosen = text.substring(sel.start, sel.end);
+    final next = text.replaceRange(sel.start, sel.end, '==$chosen==');
+    ctrl.value = TextEditingValue(
+        text: next, selection: TextSelection.collapsed(offset: sel.end + 4));
+    setState(() => note = 'Highlighted.');
+  }
+
+  void _bold() {
+    final sel = ctrl.selection;
+    if (sel.isCollapsed) {
+      setState(() => note = 'Select the words you want in bold first.');
+      return;
+    }
+    final text = ctrl.text;
+    final chosen = text.substring(sel.start, sel.end);
+    final next = text.replaceRange(sel.start, sel.end, '**$chosen**');
+    ctrl.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: sel.end + 4));
+    setState(() => note = '');
+  }
+
+  Future<void> _fromFile() async {
+    List<PlatformFile> picked;
+    try {
+      picked = await FilePicker.pickFiles(type: FileType.any);
+    } catch (e) {
+      setState(() => note = 'Could not open the file picker: $e');
+      return;
+    }
+    if (picked.isEmpty) return;
+    final file = picked.first;
+    final name = file.name.toLowerCase();
+    if (!name.endsWith('.docx') &&
+        !name.endsWith('.epub') &&
+        !name.endsWith('.txt') &&
+        !name.endsWith('.md')) {
+      setState(() => note = 'Choose a Word (.docx), text (.txt) or EPUB (.epub) file.');
+      return;
+    }
+    final bytes = await file.readAsBytes();
+    final drafts = parseChapters(bytes, file.name);
+    if (drafts.isEmpty) {
+      setState(() => note = 'No text was found in ${file.name}.');
+      return;
+    }
+    // The whole file goes into this one chapter: the file's own chapters become
+    // headings in the text, and the teacher edits it here before saving.
+    final buffer = StringBuffer();
+    for (final d in drafts) {
+      if (buffer.isNotEmpty) buffer.write('\n\n');
+      buffer.write('# ${d.title}');
+      if (d.body.trim().isNotEmpty) {
+        buffer.write('\n\n');
+        buffer.write(d.body.trim());
+      }
+    }
+    final incoming = buffer.toString();
+    final existing = ctrl.text.trim();
+    final next = existing.isEmpty ? incoming : '$existing\n\n$incoming';
+    ctrl.value = TextEditingValue(
+        text: next, selection: TextSelection.collapsed(offset: next.length));
+    setState(() => note = drafts.length == 1
+        ? 'Read 1 chapter from ${file.name}.'
+        : 'Read ${drafts.length} chapters from ${file.name}, as headings in this text.');
+  }
+
+  Widget _tool(IconData icon, String tip, VoidCallback onTap) {
+    return IconButton(
+      tooltip: tip,
+      onPressed: onTap,
+      icon: Icon(icon, size: 19, color: T.ink),
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MedqDialog(
       title: 'Chapter text',
       saveLabel: 'Save text',
-      onCancel: () => Navigator.pop(ctx),
-      onSave: () => Navigator.pop(ctx, ctrl.text),
+      onCancel: () => Navigator.pop(context),
+      onSave: () => Navigator.pop(context, ChapterTextResult(ctrl.text)),
+      extraAction: TextButton.icon(
+        onPressed: () =>
+            Navigator.pop(context, ChapterTextResult(ctrl.text, addPicture: true)),
+        icon: const Icon(Icons.image_outlined, size: 16),
+        label: const Text('Add a picture'),
+      ),
       child: SizedBox(
-        height: 320,
-        child: TextField(
-          controller: ctrl,
-          autofocus: true,
-          maxLines: null,
-          expands: true,
-          textAlignVertical: TextAlignVertical.top,
-          style: const TextStyle(fontSize: 13.5, height: 1.6),
-          decoration: const InputDecoration(
-            hintText: 'Write the chapter: definitions, headings, lists…',
-          ),
+        height: 380,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                PopupMenuButton<int>(
+                  tooltip: 'Text style',
+                  onSelected: _style,
+                  icon: Icon(Icons.format_size_rounded, size: 19, color: T.ink),
+                  itemBuilder: (ctx) => const [
+                    PopupMenuItem(
+                        value: 1,
+                        child: Text('Main heading',
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w700))),
+                    PopupMenuItem(
+                        value: 2,
+                        child: Text('Subheading',
+                            style: TextStyle(
+                                fontSize: 13.5, fontWeight: FontWeight.w600))),
+                    PopupMenuItem(value: 0, child: Text('Normal text')),
+                  ],
+                ),
+                _tool(Icons.format_bold_rounded, 'Bold', _bold),
+                _tool(Icons.format_list_bulleted_rounded, 'Bullet',
+                    () => _prefixLine('- ')),
+                _tool(Icons.brush_rounded, 'Highlight', _highlight),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: _fromFile,
+                  icon: const Icon(Icons.upload_file_outlined, size: 16),
+                  label: const Text('From a file'),
+                ),
+              ],
+            ),
+            if (note.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(note,
+                    style: TextStyle(fontSize: 11.5, color: T.muted)),
+              ),
+            Expanded(
+              child: TextField(
+                controller: ctrl,
+                autofocus: true,
+                maxLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
+                style: const TextStyle(fontSize: 13.5, height: 1.6),
+                decoration: const InputDecoration(
+                  hintText:
+                      'Write the chapter. Start a line with # for a heading or - for a bullet, and wrap words in ** for bold.',
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 // ------------------------------------------------------------------- pictures

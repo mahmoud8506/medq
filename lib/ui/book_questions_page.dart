@@ -1,0 +1,111 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'system.dart';
+import 'widgets.dart';
+
+/// Every question of one book, in chapter order, ready to open.
+class BookQuestionsPage extends StatefulWidget {
+  final int moduleId;
+
+  const BookQuestionsPage({super.key, required this.moduleId});
+
+  @override
+  State<BookQuestionsPage> createState() => _BookQuestionsPageState();
+}
+
+class _BookQuestionsPageState extends State<BookQuestionsPage> {
+  bool loading = true;
+  List<Question> questions = const [];
+  Map<int, String> chapterNames = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final list = await Dao.questions(QuestionFilter(moduleId: widget.moduleId, limit: 500));
+    final topics = await Dao.topics(widget.moduleId);
+    if (!mounted) return;
+    setState(() {
+      questions = list;
+      chapterNames = {for (final t in topics) t.id: t.name};
+      loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: T.canvas,
+      appBar: AppBar(
+        backgroundColor: T.canvas,
+        surfaceTintColor: T.canvas,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: T.ink),
+        title: Text('Questions in this book',
+            style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.w700, color: T.ink)),
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : questions.isEmpty
+              ? Center(
+                  child: EmptyState(
+                    icon: Icons.help_outline_rounded,
+                    title: 'No questions yet',
+                    message:
+                        'Questions added to this book\'s chapters show up here.',
+                    action: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Back to the book')),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  children: [
+                    Text(count(questions.length, 'question'),
+                        style: TextStyle(
+                            fontSize: 10.5,
+                            letterSpacing: 1.2,
+                            fontWeight: FontWeight.w700,
+                            color: T.muted)),
+                    const SizedBox(height: 8),
+                    for (final q in questions)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: AppCard(
+                          child: InkWell(
+                            onTap: () => AppState.I.openQuestion(q.id),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(q.text,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 13.5,
+                                        height: 1.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: T.ink)),
+                                const SizedBox(height: 4),
+                                Text(
+                                    chapterNames[q.topicId] ?? 'No chapter',
+                                    style: TextStyle(
+                                        fontSize: 11, color: T.muted)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+    );
+  }
+}

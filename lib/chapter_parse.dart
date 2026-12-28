@@ -40,72 +40,122 @@ bool _looksLikeHeading(String text, {bool bold = false}) {
 
 List<ChapterDraft> _fromDocx(Uint8List bytes) {
   final archive = ZipDecoder().decodeBytes(bytes, verify: false);
-  final file = archive.files.where((f) => f.name == 'word/document.xml').firstOrNull;
+  final file =
+      archive.files.where((f) => f.name == 'word/document.xml').firstOrNull;
   if (file == null) return const [];
-  final content = file.content;
-  final xmlText = utf8.decode(content as List<int>, allowMalformed: true);
+  final xmlText = utf8.decode(file.content as List<int>, allowMalformed: true);
   final doc = XmlDocument.parse(xmlText);
+  final root = doc.findAllElements('w:body').firstOrNull;
+  if (root == null) return const [];
+
+  // A Word file marks its headings with a paragraph style or an outline level.
+  // When it does, that is the only thing that opens a chapter: guessing from
+  // the shape of a line turned ordinary paragraphs into chapters and threw
+  // their text away.
+  final styledHeadings = root.findAllElements('w:p').any((p) {
+    final style =
+        p.findAllElements('w:pStyle').firstOrNull?.getAttribute('w:val') ?? '';
+    final s = style.toLowerCase();
+    final outline = p.findAllElements('w:outlineLvl').firstOrNull?.getAttribute('w:val');
+    final level = outline == null ? null : int.tryParse(outline);
+    return s.contains('heading') ||
+        s == 'title' ||
+        s == 'subtitle' ||
+        (level != null && level >= 0 && level < 9);
+  });
+
   final drafts = <ChapterDraft>[];
   String? title;
-  final body = <String>[];
+  final lines = <String>[];
   var tables = 0;
 
   void flush() {
-    if (title == null && body.isEmpty && tables == 0) return;
+    if (title == null && lines.isEmpty && tables == 0) return;
     drafts.add(ChapterDraft(
       (title ?? 'Chapter ${drafts.length + 1}').trim(),
-      body.join('\n\n').trim(),
+      lines.join('\n\n').trim(),
       tables: tables,
     ));
     title = null;
-    body.clear();
+    lines.clear();
     tables = 0;
   }
 
-  for (final node in doc.findAllElements('w:body').firstOrNull?.children ?? const <XmlNode>[]) {
-    if (node is! XmlElement) continue;
-    if (node.localName == 'p') {
-      final style = node
-              .findAllElements('w:pStyle')
-              .firstOrNull
-              ?.getAttribute('w:val') ??
-          '';
-      var bold = false;
-      final buf = StringBuffer();
-      for (final r in node.findAllElements('w:r')) {
-        if (r.findElements('w:rPr').any((e) => e.findElements('w:b').isNotEmpty)) {
-          bold = true;
-        }
-        for (final t in r.findElements('w:t')) {
-          buf.write(t.innerText);
-        }
+  bool isHeading(XmlElement p) {
+    final style =
+        p.findAllElements('w:pStyle').firstOrNull?.getAttribute('w:val') ?? '';
+    final s = style.toLowerCase();
+    final outline =
+        p.findAllElements('w:outlineLvl').firstOrNull?.getAttribute('w:val');
+    final level = outline == null ? null : int.tryParse(outline);
+    if (s.contains('heading') || s == 'title' || s == 'subtitle') return true;
+    if (level != null && level >= 0 && level < 9) return true;
+    return false;
+  }
+
+  String textOf(XmlElement p) {
+    final buf = StringBuffer();
+    // Every run of the paragraph, wherever it sits: a plain run, a tracked
+    // insertion, a hyperlink or a field. Reading only the direct children of
+    // the paragraph lost text that Word had wrapped.
+    for (final t in p.findAllElements('w:t')) {
+      buf.write(t.innerText);
+    }
+    return buf.toString().trim();
+  }
+
+  void addParagraph(XmlElement p) {
+    final text = textOf(p);
+    if (text.isEmpty) return;
+    final heading = styledHeadings ? isHeading(p) : _looksLikeHeading(text);
+    if (heading) {
+      flush();
+      title = text;
+    } else {
+      lines.add(text);
+    }
+  }
+
+  void addTable(XmlElement tbl) {
+    final rows = <String>[];
+    for (final tr in tbl.findElements('w:tr')) {
+      final cells = <String>[];
+      for (final tc in tr.findElements('w:tc')) {
+        final text = tc
+            .findAllElements('w:p')
+            .map(textOf)
+            .where((t) => t.isNotEmpty)
+            .join(' ')
+            .trim();
+        cells.add(text);
       }
-      final text = buf.toString().trim();
-      if (text.isEmpty) continue;
-      final heading = style.toLowerCase().contains('heading') ||
-          style.toLowerCase() == 'title' ||
-          _looksLikeHeading(text, bold: bold);
-      if (heading) {
-        flush();
-        title = text;
-      } else {
-        body.add(text);
-      }
-    } else if (node.localName == 'tbl') {
-      final rows = <String>[];
-      for (final tr in node.findElements('w:tr')) {
-        final cells = <String>[];
-        for (final tc in tr.findElements('w:tc')) {
-          cells.add(tc.findAllElements('w:t').map((e) => e.innerText).join(' ').trim());
-        }
-        if (cells.isNotEmpty) rows.add(cells.join(' | '));
-      }
-      if (rows.isNotEmpty) {
-        tables++;
-        body.add(rows.join('\n'));
+      if (cells.any((c) => c.isNotEmpty)) rows.add(cells.join(' | '));
+    }
+    if (rows.isEmpty) return;
+    tables++;
+    lines.add(rows.join('\n'));
+  }
+
+  // The body is walked, not scanned flat: Word puts real paragraphs inside
+  // content controls, smart tags and tracked changes, and a flat pass over the
+  // body's children skipped every one of them.
+  void walk(XmlElement node) {
+    for (final child in node.children) {
+      if (child is! XmlElement) continue;
+      switch (child.localName) {
+        case 'p':
+          addParagraph(child);
+        case 'tbl':
+          addTable(child);
+        case 'sectPr':
+          break;
+        default:
+          walk(child);
       }
     }
   }
+
+  walk(root);
   flush();
   return drafts;
 }

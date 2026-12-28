@@ -2,13 +2,20 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../chapter_markup.dart';
 import '../chapter_text.dart';
+import '../book_layout.dart';
+import '../bookmarks.dart';
+import '../last_read.dart';
+import '../reader_settings.dart';
 import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'chapter_content.dart';
+import 'book_contents_page.dart';
 import 'chapter_export.dart';
+import 'chapter_import.dart';
 import 'chapter_practice.dart';
 import 'material_actions.dart';
 import 'medq_dialog.dart';
@@ -35,6 +42,9 @@ class _ChapterPageState extends State<ChapterPage> {
   List<MaterialItem> images = const [];
   List<ChapterTable> tables = const [];
   final Map<int, Uint8List> imageBytes = {};
+  bool bookmarked = false;
+  double fontScale = 1.0;
+  bool night = false;
 
   @override
   void initState() {
@@ -79,6 +89,7 @@ class _ChapterPageState extends State<ChapterPage> {
     }
     AppState.I.chapterBook = mod?.name;
     AppState.headerTitle.value = mod?.name ?? 'Chapter';
+    if (t != null) await LastRead.set(t.moduleId, t.id);
     if (!mounted) return;
     setState(() {
       topic = t;
@@ -91,11 +102,27 @@ class _ChapterPageState extends State<ChapterPage> {
       tables = t == null ? const [] : const [];
       loading = false;
     });
+    final scale = await ReaderSettings.fontScale();
+    final dark = await ReaderSettings.night();
+    if (mounted) {
+      setState(() {
+        fontScale = scale;
+        night = dark;
+      });
+    }
     if (t != null) {
       final ts = await Dao.chapterTables(t.id);
-      if (mounted) setState(() => tables = ts);
+      final marks = await Bookmarks.load();
+      if (mounted) {
+        setState(() {
+          tables = ts;
+          bookmarked = marks.contains(t.id);
+        });
+      }
     }
   }
+
+  ReaderTheme get _rt => ReaderTheme(night);
 
   int get _index => chapters.indexWhere((t) => t.id == widget.topicId);
 
@@ -109,10 +136,44 @@ class _ChapterPageState extends State<ChapterPage> {
   Future<void> _editText() async {
     final t = topic;
     if (t == null) return;
-    final value = await editChapterText(context, t.body);
-    if (value == null) return;
-    await Dao.setTopicBody(t.id, value);
+    final result = await editChapterText(context, t.body);
+    if (result == null) return;
+    await Dao.setTopicBody(t.id, result.text);
     await _load();
+    if (result.addPicture) await _addImage();
+  }
+
+  void _openContents() {
+    final b = book;
+    if (b == null) return;
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => BookContentsPage(moduleId: b.id)));
+  }
+
+  Future<void> _setFont(double delta) async {
+    final next = (fontScale + delta).clamp(0.85, 1.35);
+    await ReaderSettings.setFontScale(next);
+    if (mounted) setState(() => fontScale = next);
+  }
+
+  Future<void> _toggleNight() async {
+    final next = !night;
+    await ReaderSettings.setNight(next);
+    if (mounted) setState(() => night = next);
+  }
+
+  Future<void> _toggleBookmark() async {
+    final t = topic;
+    if (t == null) return;
+    final now = await Bookmarks.toggle(t.id);
+    if (mounted) {
+      setState(() => bookmarked = now);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(now
+              ? 'Bookmarked: ${t.name}'
+              : 'Bookmark removed: ${t.name}')));
+    }
   }
 
   Future<void> _addImage() async {
@@ -122,6 +183,19 @@ class _ChapterPageState extends State<ChapterPage> {
     final added = await addChapterImages(context, book: b, chapter: t);
     if (!added) return;
     await _load();
+  }
+
+  /// Import more chapters into the book this chapter belongs to, and come back
+  /// to the page afterwards.
+  Future<void> _importChapters() async {
+    final b = book;
+    if (b == null) return;
+    final added = await importChapters(context, book: b);
+    if (added == 0) return;
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$added chapters added to ${b.name}.')));
   }
 
   Future<void> _addTable() async {
@@ -178,7 +252,7 @@ class _ChapterPageState extends State<ChapterPage> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: Container(color: T.card),
+                  child: Container(color: Color(_rt.paper)),
                   ),
                 SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(26, 22, 26, 34),
@@ -190,15 +264,17 @@ class _ChapterPageState extends State<ChapterPage> {
                               fontSize: 11,
                               letterSpacing: 2,
                               fontWeight: FontWeight.w600,
-                              color: T.indigo)),
+                              color: night
+                                  ? const Color(0xFFD9A46B)
+                                  : T.indigo)),
                       const SizedBox(height: 8),
                       Text(t.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'Georgia',
-                              fontSize: 25,
+                              fontSize: 25 * fontScale,
+                              color: Color(_rt.ink),
                               height: 1.25,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF2B2A26))),
+                              fontWeight: FontWeight.w700)),
                       if ((book?.name ?? '').isNotEmpty) ...[
                         const SizedBox(height: 5),
                         Text('${book!.name} · ${book!.code}',
@@ -241,35 +317,95 @@ class _ChapterPageState extends State<ChapterPage> {
   /// The prose with the pictures and tables set between the paragraphs, so the
   /// page reads as one column rather than three separate blocks.
   List<Widget> _blocks(Topic t) {
-    final body = (t.body ?? '').trim();
-    final paras = body.isEmpty
-        ? <String>[]
-        : body.split(RegExp(r'\n\s*\n')).map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+    final rt = _rt;
+    final body = 15.5 * fontScale;
+    final blocks = chapterBlocks((t.body ?? '').trim());
     final items = <Widget>[
       for (final m in images)
         _figure(m),
       for (final table in tables) _table(table),
     ];
     final out = <Widget>[];
-    final gaps = paras.isEmpty ? 1 : paras.length + 1;
+    final gaps = blocks.isEmpty ? 1 : blocks.length + 1;
     var itemIndex = 0;
-    for (var i = 0; i < paras.length; i++) {
-      final sentences = splitSentences(paras[i]);
-      for (final sentence in sentences) {
-        out.add(SelectableText(
-          sentence,
-          textAlign: sentenceFillsLine(sentence)
-              ? TextAlign.justify
-              : TextAlign.left,
+    for (var i = 0; i < blocks.length; i++) {
+      final block = blocks[i];
+      if (block.heading) {
+        out.add(SelectableText.rich(
+          TextSpan(children: [
+            for (final r in inlineRuns(block.text))
+              TextSpan(
+                  text: r.text,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      backgroundColor:
+                          r.highlight ? T.amberSoft : null)),
+          ]),
           style: TextStyle(
               fontFamily: 'Georgia',
-              fontSize: 15.5,
-              height: 1.85,
-              color: T.inkSoft),
+              fontSize: (block.level == 2 ? 16.5 : 19) * fontScale,
+              height: 1.4,
+              fontWeight: FontWeight.w700,
+              color: Color(block.level == 2 ? rt.muted : rt.ink)),
         ));
-        out.add(const SizedBox(height: 5));
+        out.add(const SizedBox(height: 10));
+      } else if (block.bullet) {
+        out.add(Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1, right: 8),
+              child: Text('•',
+                  style: TextStyle(
+                      fontFamily: 'Georgia',
+                      fontSize: body,
+                      color: Color(rt.ink))),
+            ),
+            Expanded(
+              child: SelectableText.rich(
+                TextSpan(children: [
+                  for (final r in inlineRuns(block.text))
+                    TextSpan(
+                        text: r.text,
+                        style: TextStyle(
+                            fontWeight:
+                                r.bold ? FontWeight.w700 : FontWeight.w400,
+                            backgroundColor:
+                                r.highlight ? T.amberSoft : null)),
+                ]),
+                style: TextStyle(
+                    fontFamily: 'Georgia',
+                    fontSize: body,
+                    height: 1.7,
+                    color: Color(rt.ink)),
+              ),
+            ),
+          ],
+        ));
+        out.add(const SizedBox(height: 8));
+      } else {
+        for (final sentence in splitSentences(block.text)) {
+          out.add(SelectableText.rich(
+            TextSpan(children: [
+              for (final r in inlineRuns(sentence))
+                TextSpan(
+                    text: r.text,
+                    style: TextStyle(
+                        fontWeight: r.bold ? FontWeight.w700 : FontWeight.w400)),
+            ]),
+            textAlign: sentenceFillsLine(plainText(sentence))
+                ? TextAlign.justify
+                : TextAlign.left,
+            style: TextStyle(
+                fontFamily: 'Georgia',
+                fontSize: body,
+                height: 1.85,
+                color: Color(rt.ink)),
+          ));
+          out.add(const SizedBox(height: 5));
+        }
+        out.add(const SizedBox(height: 8));
       }
-      out.add(const SizedBox(height: 8));
       // Spread the pictures and tables through the text, one after each
       // stretch of prose, so nothing is stacked at the end.
       final due = ((itemIndex + 1) * gaps / (items.length + 1)).floor();
@@ -282,7 +418,7 @@ class _ChapterPageState extends State<ChapterPage> {
       out.add(items[itemIndex++]);
       out.add(const SizedBox(height: 12));
     }
-    if (paras.isEmpty && items.isEmpty) {
+    if (blocks.isEmpty && items.isEmpty) {
       out.add(GestureDetector(
         onTap: _editText,
         child: Text('This chapter has no text yet. Tap to write it.',
@@ -411,6 +547,38 @@ class _ChapterPageState extends State<ChapterPage> {
                 fontWeight: FontWeight.w600,
                 color: T.muted),
           ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: bookmarked ? 'Remove the bookmark' : 'Bookmark this chapter',
+            onPressed: _toggleBookmark,
+            icon: Icon(
+                bookmarked
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                size: 17,
+                color: bookmarked ? T.indigo : T.inkSoft),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+            padding: EdgeInsets.zero,
+          ),
+          // Import and export sit beside the chapter count, where the eye
+          // already is: the same two actions the book page carries.
+          IconButton(
+            tooltip: 'Import chapters',
+            onPressed: _importChapters,
+            icon: Icon(Icons.upload_file_outlined, size: 17, color: T.inkSoft),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+            padding: EdgeInsets.zero,
+          ),
+          IconButton(
+            tooltip: 'Export this chapter',
+            onPressed: () => exportChapterSheet(context, book: book, topic: t),
+            icon: Icon(Icons.ios_share_rounded, size: 17, color: T.inkSoft),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+            padding: EdgeInsets.zero,
+          ),
           PopupMenuButton<String>(
             tooltip: 'Chapter',
             icon: Icon(Icons.more_vert, size: 18, color: T.muted),
@@ -422,6 +590,16 @@ class _ChapterPageState extends State<ChapterPage> {
                   _addImage();
                 case 'table':
                   _addTable();
+                case 'import':
+                  _importChapters();
+                case 'contents':
+                  _openContents();
+                case 'bigger':
+                  _setFont(0.08);
+                case 'smaller':
+                  _setFont(-0.08);
+                case 'night':
+                  _toggleNight();
                 case 'export':
                   exportChapterSheet(context, book: book, topic: t);
                 case 'practice':
@@ -434,6 +612,15 @@ class _ChapterPageState extends State<ChapterPage> {
               const PopupMenuItem(value: 'text', child: Text('Edit the text')),
               const PopupMenuItem(value: 'image', child: Text('Add a picture')),
               const PopupMenuItem(value: 'table', child: Text('Add a table')),
+              const PopupMenuItem(value: 'bigger', child: Text('Larger text')),
+              const PopupMenuItem(value: 'smaller', child: Text('Smaller text')),
+              const PopupMenuItem(value: 'night', child: Text('Night reading')),
+              if (book != null)
+                const PopupMenuItem(
+                    value: 'contents', child: Text('Contents')),
+              if (book != null)
+                const PopupMenuItem(
+                    value: 'import', child: Text('Import chapters')),
               const PopupMenuItem(
                   value: 'export', child: Text('Export this chapter')),
               const PopupMenuItem(
@@ -463,30 +650,43 @@ class _ChapterPageState extends State<ChapterPage> {
   }
 
   Widget _foot(int index) {
+    final pages = bookPagination(chapters);
+    final page = pages.pageOf(index);
+    final percent = (pages.progressOf(index) * 100).round();
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+      padding: const EdgeInsets.fromLTRB(26, 8, 26, 10),
       decoration: BoxDecoration(
           color: T.canvas,
           border: Border(top: BorderSide(color: T.borderSoft))),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text('${index + 1}',
-              style: TextStyle(
-                  fontFamily: 'Georgia', fontSize: 11.5, color: T.muted)),
-          const SizedBox(width: 10),
-          Text('·', style: TextStyle(fontSize: 11.5, color: T.faint)),
-          const SizedBox(width: 10),
-          Text(
-            index < chapters.length - 1
-                ? 'Swipe to turn the page'
-                : 'Last chapter',
-            style: TextStyle(fontSize: 11, color: T.muted),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: pages.total <= 1 ? 1 : (page - 1) / pages.total,
+              minHeight: 3,
+              backgroundColor: T.borderSoft,
+              valueColor: AlwaysStoppedAnimation<Color>(T.indigo),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text('$percent% of the book',
+                  style: TextStyle(fontSize: 10.5, color: T.muted)),
+              const Spacer(),
+              Text(
+                  'Chapter ${index < 0 ? 1 : index + 1} of ${chapters.length} · page $page',
+                  style: TextStyle(fontSize: 10.5, color: T.muted)),
+            ],
           ),
         ],
       ),
     );
   }
+
 }
 
 class EmptyStateText extends StatelessWidget {

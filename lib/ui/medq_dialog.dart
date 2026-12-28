@@ -24,6 +24,10 @@ class MedqDialog extends StatelessWidget {
   final VoidCallback? onCancel;
   final bool busy;
 
+  /// One more action beside Cancel and Save, such as "Add a picture" in the
+  /// chapter text editor.
+  final Widget? extraAction;
+
   /// Save is the primary action; a dialog that only reports something passes
   /// no [onSave] and gets a single full-width close button instead.
   const MedqDialog({
@@ -37,6 +41,7 @@ class MedqDialog extends StatelessWidget {
     this.onSave,
     this.onCancel,
     this.busy = false,
+    this.extraAction,
   });
 
   @override
@@ -137,6 +142,10 @@ class MedqDialog extends StatelessWidget {
             )
           : Row(
               children: [
+                if (extraAction != null) ...[
+                  extraAction!,
+                  const SizedBox(width: 6),
+                ],
                 Expanded(
                   child: SizedBox(
                     height: 44,

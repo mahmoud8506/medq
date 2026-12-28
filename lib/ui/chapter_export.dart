@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../chapter_markup.dart';
 import '../chapter_text.dart';
 import '../db/dao.dart';
 import '../docx.dart';
@@ -80,12 +81,20 @@ Future<String> _chapterPdf(ChapterPack pack, {String? book, String? fileName}) a
   doc.space(8);
   final body = (pack.body ?? '').trim();
   if (body.isNotEmpty) {
-    for (final para in body.split(RegExp(r'\n\s*\n'))) {
-      for (final sentence in splitSentences(para.trim())) {
-        doc.text(sentence, size: 10.5);
+    // The chapter's own formatting travels with the text: a heading stays a
+    // heading, a bullet stays a bullet.
+    for (final b in chapterBlocks(body)) {
+      if (b.heading) {
+        doc.heading(plainText(b.text), size: 12.5);
+      } else if (b.bullet) {
+        doc.text(plainLine(b), size: 10.5);
+      } else {
+        for (final sentence in splitSentences(b.text)) {
+          doc.text(plainText(sentence), size: 10.5);
+        }
       }
-      doc.space(6);
     }
+    doc.space(6);
   }
   for (final img in pack.images) {
     doc.image(img, width: 420);
@@ -125,11 +134,17 @@ List<Object> _chapterBlocks(ChapterPack pack, {bool first = false}) {
   ];
   final body = (pack.body ?? '').trim();
   if (body.isNotEmpty) {
-    for (final para in body.split(RegExp(r'\n\s*\n'))) {
-      for (final sentence in splitSentences(para.trim())) {
-        blocks.add(DocBlock(sentence, size: 22, spaceAfter: 60));
+    for (final b in chapterBlocks(body)) {
+      if (b.heading) {
+        blocks.add(DocBlock(plainText(b.text), bold: true, size: 26, spaceAfter: 80));
+      } else if (b.bullet) {
+        blocks.add(DocBlock(plainLine(b), size: 22, spaceAfter: 40));
+      } else {
+        for (final sentence in splitSentences(b.text)) {
+          blocks.add(DocBlock(plainText(sentence), size: 22, spaceAfter: 60));
+        }
+        blocks.add(const DocBlock('', spaceAfter: 60));
       }
-      blocks.add(const DocBlock('', spaceAfter: 60));
     }
   }
   for (final t in pack.tables) {

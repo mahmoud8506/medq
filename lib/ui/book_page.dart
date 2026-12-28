@@ -5,6 +5,13 @@ import '../material_store.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../book_layout.dart';
+import '../bookmarks.dart';
+import '../last_read.dart';
+import 'book_bookmarks_page.dart';
+import 'book_contents_page.dart';
+import 'book_questions_page.dart';
+import 'book_search_page.dart';
 import 'chapter_content.dart';
 import 'chapter_export.dart';
 import 'chapter_import.dart';
@@ -30,6 +37,8 @@ class _BookPageState extends State<BookPage> {
   List<Topic> chapters = const [];
   final Map<int, int> images = {};
   final Map<int, int> tables = {};
+  int? lastRead;
+  int marks = 0;
 
   @override
   void initState() {
@@ -69,10 +78,14 @@ class _BookPageState extends State<BookPage> {
       img[t.id] = (await Dao.topicImages(t.id)).length;
       tab[t.id] = (await Dao.chapterTables(t.id)).length;
     }
+    final read = await LastRead.get(widget.moduleId);
+    final marked = await Bookmarks.load();
     if (!mounted) return;
     setState(() {
       book = mod;
       chapters = list;
+      lastRead = read;
+      marks = marked.where((id) => list.any((t) => t.id == id)).length;
       images..clear()..addAll(img);
       tables..clear()..addAll(tab);
       loading = false;
@@ -250,90 +263,52 @@ class _BookPageState extends State<BookPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _cover(mod),
                 AppCard(
+                  padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                                color: T.indigoSoft,
-                                borderRadius: BorderRadius.circular(13)),
-                            child: Icon(Icons.menu_book_outlined,
-                                size: 21, color: T.indigo),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(mod.name,
-                                    style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: T.ink)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${mod.code} · ${count(chapters.length, 'chapter')} · ${count(mod.questionCount, 'question')}',
-                                  style: TextStyle(
-                                      fontSize: 12, color: T.muted),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Pill('Book'),
-                        ],
+                      _rowAction(
+                        icon: Icons.search,
+                        title: 'Search inside the book',
+                        detail: 'Find a word in any chapter and jump to it',
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) =>
+                                BookSearchPage(moduleId: widget.moduleId))),
                       ),
-                      const SizedBox(height: 10),
                       Container(height: 1, color: T.borderSoft),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 4,
-                        children: [
-                          TextButton.icon(
-                            onPressed: _addChapter,
-                            icon: const Icon(Icons.add, size: 15),
-                            label: const Text('Add chapter'),
-                          ),
-                        ],
+                      _rowAction(
+                        icon: Icons.help_outline_rounded,
+                        title: 'Questions in this book',
+                        detail: count(mod.questionCount, 'question'),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) =>
+                                BookQuestionsPage(moduleId: widget.moduleId))),
+                      ),
+                      Container(height: 1, color: T.borderSoft),
+                      _rowAction(
+                        icon: Icons.bookmark_border_rounded,
+                        title: 'Bookmarks',
+                        detail: marks == 0
+                            ? 'No chapter marked yet'
+                            : '${count(marks, 'chapter')} marked in this book',
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) =>
+                                BookBookmarksPage(moduleId: widget.moduleId))),
                       ),
                     ],
                   ),
                 ),
                 AppCard(
-                  title: 'Chapters',
-                  subtitle: 'A chapter is the topic of this module',
-                  trailing: Text('${chapters.length}',
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: T.inkSoft)),
-                  child: chapters.isEmpty
-                      ? EmptyState(
-                          icon: Icons.menu_book_outlined,
-                          title: 'No chapters yet',
-                          message:
-                              'Add a chapter by hand, or import them from a Word, text or EPUB file.',
-                          action: TextButton.icon(
-                            onPressed: _import,
-                            icon: const Icon(Icons.upload_file_outlined,
-                                size: 15),
-                            label: const Text('Import chapters'),
-                          ),
-                        )
-                      : Column(
-                          children: [
-                            for (var i = 0; i < chapters.length; i++)
-                              _chapterRow(i, chapters[i]),
-                          ],
-                        ),
-                ),
-                AppCard(
                   child: Column(
                     children: [
+                      _actionRow(
+                        icon: Icons.add,
+                        title: 'Add a chapter',
+                        detail: 'Write it here, or import a Word, text or EPUB file',
+                        onTap: _addChapter,
+                      ),
+                      Container(height: 1, color: T.borderSoft),
                       _actionRow(
                         icon: Icons.download_outlined,
                         title: 'Export the whole book',
@@ -356,6 +331,156 @@ class _BookPageState extends State<BookPage> {
           ),
         ),
       ],
+    );
+  }
+
+  void _openContents() {
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => BookContentsPage(moduleId: widget.moduleId)));
+  }
+
+  Widget _cover(Module mod) {
+    final pages = bookPagination(chapters);
+    final at = chapters.indexWhere((t) => t.id == lastRead);
+    final index = at < 0 ? 0 : at;
+    final page = pages.pageOf(index);
+    final percent = pages.total <= 1 ? 0 : ((page - 1) * 100 / pages.total).round();
+    final next = chapters.isEmpty ? null : chapters[index];
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFFBF3E7), Color(0xFFF1E2CD)]),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE7D9C3)),
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                  color: T.indigoSoft, borderRadius: BorderRadius.circular(18)),
+              child: Icon(Icons.menu_book_rounded, size: 30, color: T.indigo),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: Text('BOOK · ${mod.code}',
+                style: TextStyle(
+                    fontSize: 10.5,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.w700,
+                    color: T.indigo)),
+          ),
+          const SizedBox(height: 8),
+          Center(
+            child: Text(mod.name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontFamily: 'Georgia',
+                    fontSize: 29,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(height: 6),
+          Center(
+            child: Text(
+                '${count(chapters.length, 'chapter')} · ${count(mod.questionCount, 'question')}',
+                style: TextStyle(fontSize: 12, color: T.muted)),
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: pages.total <= 1 ? 1 : (page - 1) / pages.total,
+              minHeight: 6,
+              backgroundColor: const Color(0xFFEFE3D0),
+              valueColor: AlwaysStoppedAnimation<Color>(T.indigo),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+              '$percent% read · ${chapters.isEmpty ? 'no chapters yet' : 'Chapter ${index + 1} of ${chapters.length}'}',
+              style: TextStyle(fontSize: 11.5, color: T.muted)),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 46,
+            child: FilledButton(
+              onPressed: next == null ? null : () => AppState.I.openTopic(next.id),
+              style: FilledButton.styleFrom(
+                  backgroundColor: T.indigo,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12))),
+              child: Text(
+                  next == null
+                      ? 'Add the first chapter'
+                      : 'Continue reading · Chapter ${index + 1}',
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 46,
+            child: OutlinedButton(
+              onPressed: _openContents,
+              style: OutlinedButton.styleFrom(
+                  foregroundColor: T.inkSoft,
+                  side: BorderSide(color: T.border),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12))),
+              child: const Text('Table of contents',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rowAction(
+      {required IconData icon,
+      required String title,
+      required String detail,
+      required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                  color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, size: 17, color: T.indigo),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: T.ink)),
+                  const SizedBox(height: 2),
+                  Text(detail,
+                      style: TextStyle(fontSize: 11, color: T.muted)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: T.faint),
+          ],
+        ),
+      ),
     );
   }
 
