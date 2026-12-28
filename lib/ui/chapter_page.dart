@@ -444,7 +444,30 @@ class _ChapterPageState extends State<ChapterPage> {
   List<Widget> _blocks(Topic t) {
     final rt = _rt;
     final body = 15.5 * fontScale;
-    final blocks = chapterBlocks((t.body ?? '').trim());
+    // Prose written one sentence per line is set as one flowing paragraph:
+    // justification then evens both edges without stretching short lines.
+    final raw = chapterBlocks((t.body ?? '').trim());
+    final blocks = <ChapterBlock>[];
+    for (final b in raw) {
+      final isProse = !b.heading &&
+          !b.bullet &&
+          b.number == null &&
+          !b.note &&
+          b.table == null;
+      if (isProse &&
+          blocks.isNotEmpty &&
+          !blocks.last.heading &&
+          !blocks.last.bullet &&
+          blocks.last.number == null &&
+          !blocks.last.note &&
+          blocks.last.table == null) {
+        final last = blocks.removeLast();
+        blocks.add(ChapterBlock('${last.text} ${b.text}',
+            align: last.align != 0 ? last.align : b.align));
+      } else {
+        blocks.add(b);
+      }
+    }
     final items = <Widget>[
       for (final m in images)
         _figure(m),
@@ -571,21 +594,23 @@ class _ChapterPageState extends State<ChapterPage> {
         ));
         out.add(const SizedBox(height: 8));
       } else {
-        // The sentences of a paragraph stay one per line, and the paragraph is
-        // set justified as a block: both edges are even, and only the last line
-        // of the paragraph is left, the way a book sets it.
-        final sentences = splitSentences(block.text);
+        // The paragraph wraps freely, the way a book sets it: no forced break
+        // after every sentence, which left short lines stretched across the
+        // measure. A paragraph long enough to fill several lines is set
+        // justified, so both edges are even; a short lead-in line is set left,
+        // because justifying one short line only opens wide gaps between words.
         final spans = <TextSpan>[];
-        for (var k = 0; k < sentences.length; k++) {
-          for (final r in inlineRuns(sentences[k])) {
-            spans.add(_span(r));
-          }
-          if (k < sentences.length - 1) spans.add(const TextSpan(text: '\n'));
+        for (final r in inlineRuns(block.text)) {
+          spans.add(_span(r));
         }
+        final justify =
+            block.align == 0 && block.text.trim().length >= 180;
         out.add(SelectableText.rich(
           contextMenuBuilder: _selectionMenu,
           TextSpan(children: spans),
-          textAlign: block.align != 0 ? _alignOf(block) : TextAlign.justify,
+          textAlign: block.align != 0
+              ? _alignOf(block)
+              : (justify ? TextAlign.justify : TextAlign.left),
           style: TextStyle(
               fontFamily: 'Georgia',
               fontSize: body,
