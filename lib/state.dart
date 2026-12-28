@@ -79,6 +79,10 @@ class AppState extends ChangeNotifier {
   int? presetTopicId;
   String? presetType;
 
+  /// A passage from a chapter, handed to the question editor so a question can
+  /// be written straight from the text he is reading.
+  String? presetQuestionText;
+
   /// Set when Import is opened from inside a topic, so every row lands there.
   int? importModuleId;
   int? importTopicId;

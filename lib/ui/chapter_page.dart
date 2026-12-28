@@ -124,6 +124,37 @@ class _ChapterPageState extends State<ChapterPage> {
 
   ReaderTheme get _rt => ReaderTheme(night);
 
+  /// The selection menu of the chapter text, with one more action: turn the
+  /// chosen passage into a multiple-choice question.
+  Widget _selectionMenu(BuildContext context, EditableTextState state) {
+    final value = state.textEditingValue;
+    final sel = value.selection;
+    final selected =
+        sel.isCollapsed ? '' : sel.textInside(value.text).trim();
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: state.contextMenuAnchors,
+      buttonItems: [
+        ...state.contextMenuButtonItems,
+        if (selected.isNotEmpty)
+          ContextMenuButtonItem(
+            label: 'Make a question',
+            onPressed: () {
+              ContextMenuController.removeAny();
+              _questionFrom(selected);
+            },
+          ),
+      ],
+    );
+  }
+
+  void _questionFrom(String passage) {
+    AppState.I.presetModuleId = book?.id;
+    AppState.I.presetTopicId = topic?.id;
+    AppState.I.presetType = 'mcq';
+    AppState.I.presetQuestionText = passage;
+    AppState.I.openQuestion(0);
+  }
+
   int get _index => chapters.indexWhere((t) => t.id == widget.topicId);
 
   Future<void> _turn(int delta) async {
@@ -254,43 +285,79 @@ class _ChapterPageState extends State<ChapterPage> {
                 Positioned.fill(
                   child: Container(color: Color(_rt.paper)),
                   ),
-                SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(26, 22, 26, 34),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('CHAPTER ${index < 0 ? 1 : index + 1}',
-                          style: TextStyle(
-                              fontSize: 11,
-                              letterSpacing: 2,
-                              fontWeight: FontWeight.w600,
-                              color: night
-                                  ? const Color(0xFFD9A46B)
-                                  : T.indigo)),
-                      const SizedBox(height: 8),
-                      Text(t.name,
-                          style: TextStyle(
-                              fontFamily: 'Georgia',
-                              fontSize: 25 * fontScale,
-                              color: Color(_rt.ink),
-                              height: 1.25,
-                              fontWeight: FontWeight.w700)),
-                      if ((book?.name ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 5),
-                        Text('${book!.name} · ${book!.code}',
-                            style: TextStyle(fontSize: 11.5, color: T.muted)),
-                      ],
-                      const SizedBox(height: 14),
-                      Container(height: 1, color: T.border),
-                      const SizedBox(height: 16),
-                      ...blocks,
-                      const SizedBox(height: 18),
-                      Container(height: 1, color: T.border),
-                      const SizedBox(height: 10),
-                      ChapterPracticeCard(topic: t, flat: true),
+                LayoutBuilder(builder: (context, c) {
+                  final head = <Widget>[
+                    Text('CHAPTER ${index < 0 ? 1 : index + 1}',
+                        style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 2,
+                            fontWeight: FontWeight.w600,
+                            color:
+                                night ? const Color(0xFFD9A46B) : T.indigo)),
+                    const SizedBox(height: 8),
+                    Text(t.name,
+                        style: TextStyle(
+                            fontFamily: 'Georgia',
+                            fontSize: 25 * fontScale,
+                            color: Color(_rt.ink),
+                            height: 1.25,
+                            fontWeight: FontWeight.w700)),
+                    if ((book?.name ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text('${book!.name} · ${book!.code}',
+                          style: TextStyle(fontSize: 11.5, color: T.muted)),
                     ],
-                  ),
-                ),
+                    const SizedBox(height: 14),
+                    Container(height: 1, color: T.border),
+                    const SizedBox(height: 16),
+                  ];
+                  final tail = <Widget>[
+                    const SizedBox(height: 18),
+                    Container(height: 1, color: T.border),
+                    const SizedBox(height: 10),
+                    ChapterPracticeCard(topic: t, flat: true),
+                  ];
+                  // A wide screen reads as an open book: two pages side by side,
+                  // the header on the left page and the practice closing the right.
+                  final wide = c.maxWidth >= 720;
+                  if (!wide) {
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(26, 22, 26, 34),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [...head, ...blocks, ...tail],
+                      ),
+                    );
+                  }
+                  final split = (blocks.length / 2).ceil();
+                  final left = [...head, ...blocks.take(split)];
+                  final right = [...blocks.skip(split), ...tail];
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(40, 26, 40, 40),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: left,
+                          ),
+                        ),
+                        Container(
+                          width: 1,
+                          margin: const EdgeInsets.symmetric(horizontal: 32),
+                          color: T.border,
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: right,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
                 if (index > 0)
                   Positioned(
                     left: 0,
@@ -363,6 +430,7 @@ class _ChapterPageState extends State<ChapterPage> {
             ),
             Expanded(
               child: SelectableText.rich(
+                contextMenuBuilder: _selectionMenu,
                 TextSpan(children: [
                   for (final r in inlineRuns(block.text))
                     TextSpan(

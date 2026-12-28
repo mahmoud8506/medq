@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 
 import '../chapter_markup.dart';
 import '../chapter_text.dart';
@@ -73,6 +74,52 @@ String _answerLine(Question q) {
 }
 
 // ------------------------------------------------------------------------ PDF
+
+Future<Uint8List> _chapterPdfBytes(ChapterPack pack, {String? book}) async {
+  final doc = PdfDoc(title: '${book ?? ''} ${pack.topic.name}'.trim());
+  doc.heading(pack.topic.name, size: 17);
+  if ((book ?? '').isNotEmpty) doc.text(book!, size: 9);
+  doc.space(8);
+  final body = (pack.body ?? '').trim();
+  if (body.isNotEmpty) {
+    for (final b in chapterBlocks(body)) {
+      if (b.heading) {
+        doc.heading(plainText(b.text), size: 12.5);
+      } else if (b.bullet) {
+        doc.text(plainLine(b), size: 10.5);
+      } else {
+        for (final sentence in splitSentences(b.text)) {
+          doc.text(plainText(sentence), size: 10.5);
+        }
+      }
+    }
+    doc.space(6);
+  }
+  for (final img in pack.images) {
+    doc.image(img, width: 420);
+  }
+  for (final t in pack.tables) {
+    doc.space(4);
+    if (t.title.trim().isNotEmpty) doc.heading(t.title, size: 11);
+    doc.table(t.columns, t.rows, flex: [for (final _ in t.columns) 1]);
+    doc.space(6);
+  }
+  if (pack.questions.isNotEmpty) {
+    doc.heading('Practice questions', size: 13);
+    for (var i = 0; i < pack.questions.length; i++) {
+      final q = pack.questions[i];
+      doc.heading('${i + 1}. ${q.text}', size: 11);
+      for (final o in q.options) {
+        doc.text('${o.label}. ${o.text}${o.isCorrect ? '   ✓' : ''}', size: 9.5);
+      }
+      if ((q.explanation ?? '').trim().isNotEmpty) {
+        doc.text('Explanation: ${q.explanation!.trim()}', size: 9);
+      }
+      doc.space(7);
+    }
+  }
+  return doc.build();
+}
 
 Future<String> _chapterPdf(ChapterPack pack, {String? book, String? fileName}) async {
   final doc = PdfDoc(title: '${book ?? ''} ${pack.topic.name}'.trim());
@@ -317,6 +364,11 @@ Future<void> exportChapterSheet(BuildContext context,
         final where = await saveBytes('${book?.code ?? 'MedQ'} ${topic.name}.pptx', bytes,
             folders: _exportFolders('Chapters'));
         _say(context, 'Slides saved to $where');
+      case 'print':
+        final bytes = await _chapterPdfBytes(pack, book: book?.name);
+        await Printing.layoutPdf(
+            name: '${book?.code ?? 'MedQ'} ${topic.name}',
+            onLayout: (_) async => bytes);
     }
   } catch (e) {
     _say(context, 'Could not export the chapter: $e', error: true);
@@ -343,6 +395,7 @@ Future<void> exportBookSheet(BuildContext context, {required Module book}) async
     }
     switch (choice) {
       case 'pdf':
+      case 'print':
         final doc = PdfDoc(title: book.name);
         doc.heading(book.name, size: 22);
         doc.text('${book.code} · ${topics.length} chapters', size: 10);
@@ -385,6 +438,12 @@ Future<void> exportBookSheet(BuildContext context, {required Module book}) async
           }
         }
         final bytes = await doc.build();
+        if (choice == 'print') {
+          await Printing.layoutPdf(
+              name: '${book.code} ${book.name}',
+              onLayout: (_) async => bytes);
+          break;
+        }
         final where = await saveBytes('${book.code} ${book.name}.pdf', bytes,
             folders: _exportFolders('Books'));
         _say(context, 'Book PDF saved to $where');
@@ -494,6 +553,15 @@ Future<String?> _formatSheet(BuildContext context,
                   '.docx with headings, the tables and the questions after the text',
               tag: 'DOCX',
               value: 'docx',
+            ),
+            _formatRow(
+              ctx,
+              icon: Icons.print_outlined,
+              title: 'Print',
+              detail:
+                  'Send it straight to a printer, the same file the PDF export makes',
+              tag: 'PRINT',
+              value: 'print',
             ),
             const SizedBox(height: 8),
             OutlinedButton(
