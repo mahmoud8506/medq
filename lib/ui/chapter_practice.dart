@@ -400,7 +400,8 @@ class _ChapterQuestionsFooterState extends State<ChapterQuestionsFooter> {
   Future<void> _load() async {
     List<Question> all = const [];
     try {
-      all = await Dao.randomQuestions(topicId: widget.topic.id, count: 500);
+      all = await Dao.randomQuestions(
+          topicId: widget.topic.id, count: 500, anyType: true);
     } catch (_) {}
     if (!mounted) return;
     setState(() {

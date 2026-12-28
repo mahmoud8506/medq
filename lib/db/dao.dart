@@ -2312,6 +2312,9 @@ class Dao {
     int count = 20,
     String? type,
     String? difficulty,
+    /// Count every question type, not only the ones that can be marked on the
+    /// spot. The chapter footer counts them all.
+    bool anyType = false,
   }) async {
     final db = await _db;
     final where = <String>[];
@@ -2330,7 +2333,7 @@ class Dao {
     if (type != null) {
       where.add('q.type = ?');
       args.add(type);
-    } else {
+    } else if (!anyType) {
       where.add("q.type IN ('mcq','tf')");
     }
     if (difficulty != null) {

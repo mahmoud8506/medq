@@ -71,7 +71,9 @@ List<ChapterBlock> chapterBlocks(String body) {
             .toList();
         if (cells.isNotEmpty && cells.first.isEmpty) cells.removeAt(0);
         if (cells.isNotEmpty && cells.last.isEmpty) cells.removeLast();
-        if (cells.any((c) => c.isNotEmpty)) rows.add(cells);
+        // | --- | --- | is the markdown rule under a header, not a row of data.
+        final rule = cells.every((c) => RegExp(r'^:?-{2,}:?$').hasMatch(c));
+        if (!rule && cells.any((c) => c.isNotEmpty)) rows.add(cells);
       }
       if (rows.isNotEmpty) out.add(ChapterBlock('', table: rows, para: paraId));
       continue;
