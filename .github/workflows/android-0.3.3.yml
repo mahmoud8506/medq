@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.3
+name: MedQ APK 0.3.4
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.3+15' pubspec.yaml
+          grep -qx 'version: 0.3.4+16' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -60,20 +60,18 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='15' versionName='0.3.3'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='16' versionName='0.3.4'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-2026-12-28
-          name: MedQ 0.3.3 - Book, chapters and the chapter reader
+          tag_name: medq-build-0.3.4
+          name: MedQ 0.3.4 - Book page fixes and working chapter import
           body: |
-            Book section in Semester and on Home, chapters that read as book pages,
-            chapter pictures and tables, practice closing each chapter, import from
-            docx/txt/epub, export to PowerPoint, PDF and Word for a chapter and for a
-            whole book, chapter pictures in Documents/Book, and the Material/Topics
-            card fix.
+            The book page carries the book's name, its import and export icons, and no
+            editor footer; a chapter opens from its row and turns to the next one; and
+            Word, EPUB and text import reads the chapters out of the file.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
