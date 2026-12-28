@@ -86,6 +86,13 @@ class _BookSearchPageState extends State<BookSearchPage> {
     }
     final found = <_Hit>[];
     for (var i = 0; i < chapters.length; i++) {
+      // A chapter whose title matches comes first, with the title in the line.
+      final title = chapters[i].name;
+      if (title.toLowerCase().contains(q)) {
+        final at = title.toLowerCase().indexOf(q);
+        found.add(_Hit(chapters[i], i, title.substring(0, at),
+            title.substring(at, at + q.length), title.substring(at + q.length)));
+      }
       final body = chapters[i].body ?? '';
       final lower = body.toLowerCase();
       var from = 0;

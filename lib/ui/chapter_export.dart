@@ -75,6 +75,48 @@ String _answerLine(Question q) {
 
 // ------------------------------------------------------------------------ PDF
 
+/// One chapter written into an existing PDF document, for the whole-book file.
+void _pdfChapterBody(PdfDoc doc, ChapterPack pack) {
+  doc.heading(pack.topic.name, size: 15);
+  doc.space(4);
+  final body = (pack.body ?? '').trim();
+  for (final b in chapterBlocks(body)) {
+    if (b.table != null) {
+      final rows = b.table!;
+      final cols = rows.map((r) => r.length).reduce((a, c) => a > c ? a : c);
+      final head = [
+        for (var c = 0; c < cols; c++) c < rows.first.length ? rows.first[c] : ''
+      ];
+      final rest = [
+        for (final r in rows.skip(1))
+          [for (var c = 0; c < cols; c++) c < r.length ? r[c] : '']
+      ];
+      doc.table(head, rest, flex: [for (final _ in head) 1]);
+      doc.space(6);
+    } else if (b.heading) {
+      doc.heading(plainText(b.text), size: 12);
+    } else if (b.bullet || b.number != null) {
+      doc.text(plainLine(b), size: 10);
+    } else if (b.note) {
+      doc.text('Note: ${plainText(b.text)}', size: 9.5);
+    } else {
+      for (final sentence in splitSentences(b.text)) {
+        doc.text(plainText(sentence), size: 10.5);
+      }
+    }
+  }
+  for (final img in pack.images) {
+    doc.image(img, width: 420);
+  }
+  for (final t in pack.tables) {
+    doc.space(4);
+    if (t.title.trim().isNotEmpty) doc.heading(t.title, size: 11);
+    doc.table(t.columns, t.rows, flex: [for (final _ in t.columns) 1]);
+    doc.space(6);
+  }
+  doc.space(8);
+}
+
 Future<Uint8List> _chapterPdfBytes(ChapterPack pack, {String? book}) async {
   final doc = PdfDoc(title: '${book ?? ''} ${pack.topic.name}'.trim());
   doc.heading(pack.topic.name, size: 17);
@@ -470,6 +512,30 @@ Future<void> exportBookSheet(BuildContext context, {required Module book}) async
         final where = await saveBytes('${book.code} ${book.name}.pdf', bytes,
             folders: _exportFolders('Books'));
         _say(context, 'Book PDF saved to $where');
+      case 'both':
+        final doc = PdfDoc(title: book.name);
+        doc.heading(book.name, size: 22);
+        doc.text('${book.code} · ${topics.length} chapters', size: 10);
+        doc.space(10);
+        for (var i = 0; i < packs.length; i++) {
+          doc.text('${i + 1}. ${packs[i].topic.name}', size: 10.5);
+        }
+        for (final pack in packs) {
+          doc.pageBreak();
+          _pdfChapterBody(doc, pack);
+        }
+        final pdfBytes = await doc.build();
+        final pdfWhere = await saveBytes('${book.code} ${book.name}.pdf', pdfBytes,
+            folders: _exportFolders('Books'));
+        final wordBlocks = <Object>[];
+        for (var i = 0; i < packs.length; i++) {
+          wordBlocks.addAll(_chapterBlocks(packs[i], first: i == 0));
+        }
+        final wordBytes = buildDocx(wordBlocks);
+        final wordWhere = await saveBytes(
+            '${book.code} ${book.name}.docx', wordBytes,
+            folders: _exportFolders('Books'));
+        _say(context, 'Saved both: $pdfWhere and $wordWhere');
       case 'docx':
         final blocks = <Object>[
           DocBlock(book.name, bold: true, size: 40, align: DocAlign.center, spaceAfter: 120),
@@ -576,6 +642,14 @@ Future<String?> _formatSheet(BuildContext context,
                   '.docx with headings, the tables and the questions after the text',
               tag: 'DOCX',
               value: 'docx',
+            ),
+            _formatRow(
+              ctx,
+              icon: Icons.library_books_outlined,
+              title: 'PDF and Word together',
+              detail: 'One action writes both files, the whole book in order',
+              tag: 'BOTH',
+              value: 'both',
             ),
             _formatRow(
               ctx,

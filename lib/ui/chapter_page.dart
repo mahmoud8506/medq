@@ -458,6 +458,33 @@ class _ChapterPageState extends State<ChapterPage> {
         ));
         continue;
       }
+      if (block.note) {
+        out.add(Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: BoxDecoration(
+              color: night ? const Color(0xFF2A241C) : T.amberSoft,
+              borderRadius: BorderRadius.circular(12),
+              border: Border(
+                  left: BorderSide(color: T.indigo, width: 3))),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.sticky_note_2_rounded, size: 16, color: T.indigo),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(plainText(block.text),
+                    style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        fontStyle: FontStyle.italic,
+                        color: Color(_rt.ink))),
+              ),
+            ],
+          ),
+        ));
+        continue;
+      }
       if (block.heading) {
         out.add(SelectableText.rich(
           textAlign: _alignOf(block),
@@ -659,16 +686,25 @@ class _ChapterPageState extends State<ChapterPage> {
         final narrow = c.maxWidth < 400;
         return Row(
           children: [
+            // The book name is never cut and never pushed into the counter: it
+            // shrinks to the room it has, and the counter keeps its own width.
             Expanded(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 10.5,
-                    letterSpacing: narrow ? 0.6 : 1.1,
-                    fontWeight: FontWeight.w600,
-                    color: T.muted),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        letterSpacing: narrow ? 0.6 : 1.1,
+                        fontWeight: FontWeight.w600,
+                        color: T.muted),
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 10),

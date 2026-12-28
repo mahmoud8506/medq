@@ -10,6 +10,7 @@ import '../bookmarks.dart';
 import '../last_read.dart';
 import 'book_bookmarks_page.dart';
 import 'book_contents_page.dart';
+import 'book_notes_page.dart';
 import 'book_questions_page.dart';
 import 'book_search_page.dart';
 import 'chapter_content.dart';
@@ -284,6 +285,15 @@ class _BookPageState extends State<BookPage> {
                         onTap: () => Navigator.of(context).push(MaterialPageRoute(
                             builder: (_) =>
                                 BookQuestionsPage(moduleId: widget.moduleId))),
+                      ),
+                      Container(height: 1, color: T.borderSoft),
+                      _rowAction(
+                        icon: Icons.sticky_note_2_outlined,
+                        title: 'My notes',
+                        detail: 'The notes you pinned to lines of the chapters',
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) =>
+                                BookNotesPage(moduleId: widget.moduleId))),
                       ),
                       Container(height: 1, color: T.borderSoft),
                       _rowAction(

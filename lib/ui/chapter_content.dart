@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../chapter_markup.dart';
 import '../chapter_parse.dart';
 
 import '../db/dao.dart';
@@ -107,6 +108,74 @@ class _ChapterTextDialog extends StatefulWidget {
   State<_ChapterTextDialog> createState() => _ChapterTextDialogState();
 }
 
+/// The editor's own controller: it draws the marks as formatting while he
+/// types, so a heading looks like a heading and **bold** looks bold in the
+/// editing surface itself, not only after saving.
+class MarkupController extends TextEditingController {
+  MarkupController({super.text});
+
+  @override
+  TextSpan buildTextSpan(
+      {required BuildContext context,
+      TextStyle? style,
+      required bool withComposing}) {
+    final base = style ?? const TextStyle();
+    final lines = text.split('\n');
+    final children = <TextSpan>[];
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      var prefix = '';
+      var body = line;
+      var size = 13.5;
+      var weight = FontWeight.w400;
+      var italic = false;
+      if (line.startsWith('## ')) {
+        prefix = '## ';
+        body = line.substring(3);
+        size = 15;
+        weight = FontWeight.w700;
+      } else if (line.startsWith('# ')) {
+        prefix = '# ';
+        body = line.substring(2);
+        size = 17;
+        weight = FontWeight.w700;
+      } else if (line.startsWith('- ')) {
+        prefix = '- ';
+        body = line.substring(2);
+      } else if (line.startsWith('! ')) {
+        prefix = '! ';
+        body = line.substring(2);
+        italic = true;
+      } else if (RegExp(r'^\d{1,3}\.\s').hasMatch(line)) {
+        final m = RegExp(r'^(\d{1,3}\.\s)').firstMatch(line)!;
+        prefix = m.group(1)!;
+        body = line.substring(prefix.length);
+      }
+      if (prefix.isNotEmpty) {
+        children.add(TextSpan(
+            text: prefix,
+            style: base.copyWith(color: const Color(0xFFB9AE9E), fontSize: 11)));
+      }
+      for (final r in inlineRuns(body)) {
+        children.add(TextSpan(
+          text: r.text,
+          style: base.copyWith(
+            fontSize: size,
+            fontWeight: r.bold ? FontWeight.w700 : weight,
+            fontStyle: (r.italic || italic) ? FontStyle.italic : FontStyle.normal,
+            decoration:
+                r.underline ? TextDecoration.underline : TextDecoration.none,
+            color: r.colour ? const Color(0xFFA66F35) : base.color,
+            backgroundColor: r.highlight ? const Color(0xFFF7E3BE) : null,
+          ),
+        ));
+      }
+      if (i < lines.length - 1) children.add(const TextSpan(text: '\n'));
+    }
+    return TextSpan(style: base, children: children);
+  }
+}
+
 class _TableSizeDialog extends StatefulWidget {
   @override
   State<_TableSizeDialog> createState() => _TableSizeDialogState();
@@ -159,8 +228,8 @@ class _TableSizeDialogState extends State<_TableSizeDialog> {
 }
 
 class _ChapterTextDialogState extends State<_ChapterTextDialog> {
-  late final TextEditingController ctrl =
-      TextEditingController(text: widget.current ?? '');
+  late final MarkupController ctrl =
+      MarkupController(text: widget.current ?? '');
   String note = '';
 
   @override
@@ -471,6 +540,8 @@ class _ChapterTextDialogState extends State<_ChapterTextDialog> {
                         () => _align(1)),
                     _tool(Icons.format_align_right_rounded, 'Right', () => _align(2)),
                     _divider(),
+                    _tool(Icons.sticky_note_2_outlined, 'Add a note',
+                        () => _prefixLine('! ')),
                     _tool(Icons.table_chart_rounded, 'Insert a table', _insertTable),
                     _tool(Icons.image_rounded, 'Insert a picture', _picture),
                     _tool(Icons.upload_file_rounded, 'From a file', _fromFile),

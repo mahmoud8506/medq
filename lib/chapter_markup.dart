@@ -5,6 +5,7 @@
 /// * `- ` bullet, `1. ` numbered item;
 /// * `^c ` centres the line, `^r ` sets it right;
 /// * `| a | b |` lines make a table;
+/// * `! ` starts a note he pinned to that line;
 /// * `**bold**`, `*italic*`, `__underline__`, `[r]colour[/]`, `==highlight==`.
 ///
 /// Anything else is an ordinary paragraph. A body written before this existed
@@ -28,13 +29,17 @@ class ChapterBlock {
   /// Rows of a table written as `| a | b |` lines, or null.
   final List<List<String>>? table;
 
+  /// A note he pinned to this line, written as `! like this`.
+  final bool note;
+
   const ChapterBlock(this.text,
       {this.heading = false,
       this.bullet = false,
       this.level = 0,
       this.align = 0,
       this.number,
-      this.table});
+      this.table,
+      this.note = false});
 }
 
 /// Split a chapter body into blocks: blank lines separate them, and a heading,
@@ -74,7 +79,9 @@ List<ChapterBlock> chapterBlocks(String body) {
         align = 2;
         line = line.substring(3).trim();
       }
-      if (line.startsWith('## ')) {
+      if (line.startsWith('! ')) {
+        out.add(ChapterBlock(line.substring(2).trim(), note: true, align: align));
+      } else if (line.startsWith('## ')) {
         out.add(ChapterBlock(line.substring(3).trim(),
             heading: true, level: 2, align: align));
       } else if (line.startsWith('# ')) {
