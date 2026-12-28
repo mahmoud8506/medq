@@ -40,6 +40,10 @@ class _BookSearchPageState extends State<BookSearchPage> {
   @override
   void initState() {
     super.initState();
+    // Put back the word and the scope this search was showing before a result
+    // was opened, so back from a chapter lands on the same results.
+    ctrl.text = AppState.I.searchQuery;
+    allBooks = AppState.I.searchAllBooks;
     _load();
   }
 
@@ -70,6 +74,7 @@ class _BookSearchPageState extends State<BookSearchPage> {
 
   void _setScope(bool all) {
     if (all == allBooks) return;
+    AppState.I.searchAllBooks = all;
     setState(() {
       allBooks = all;
       loading = true;
@@ -171,7 +176,10 @@ class _BookSearchPageState extends State<BookSearchPage> {
                   child: TextField(
                     controller: ctrl,
                     autofocus: true,
-                    onChanged: _search,
+                    onChanged: (v) {
+                      AppState.I.searchQuery = v;
+                      _search(v);
+                    },
                     style: const TextStyle(fontSize: 14),
                     decoration: const InputDecoration(
                       border: InputBorder.none,

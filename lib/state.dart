@@ -55,6 +55,9 @@ class AppState extends ChangeNotifier {
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
+    searchQuery = '';
+    searchAllBooks = false;
+    searchQueryModule = null;
     notifyListeners();
   }
 
@@ -73,6 +76,13 @@ class AppState extends ChangeNotifier {
   /// history, so a chapter opened from a search returns to that search with
   /// its query still in place.
   int? searchModuleId;
+
+  /// The word typed into the book search and the scope it was searched in.
+  /// They live here, not in the page, so a chapter opened from a result comes
+  /// back to the same results with the query still in the box.
+  String searchQuery = '';
+  bool searchAllBooks = false;
+  int? searchQueryModule;
 
   /// What the book page offers in the app bar while it is open.
   VoidCallback? bookImportAction;
@@ -159,6 +169,13 @@ class AppState extends ChangeNotifier {
     refresh();
   }
   String search = '';
+
+  /// What the question bank was showing, kept here so the list comes back with
+  /// the same tab, the same filters and the same scroll after a question is
+  /// opened and closed.
+  QuestionFilter? bankFilter;
+  int bankTab = 0;
+  double bankScroll = 0;
 
   /// The pages opened over the current one, newest last. Back pops exactly one
   /// frame and puts the page underneath back as it was, so a second visit to
@@ -250,6 +267,13 @@ class AppState extends ChangeNotifier {
 
   void openSearch(int moduleId) {
     _push();
+    // A search opened for another book starts clean; the same book keeps what
+    // was typed, so coming back from a result finds the results still there.
+    if (searchQueryModule != moduleId) {
+      searchQuery = '';
+      searchAllBooks = false;
+      searchQueryModule = moduleId;
+    }
     searchModuleId = moduleId;
     notifyListeners();
   }

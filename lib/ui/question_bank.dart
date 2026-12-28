@@ -31,7 +31,9 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   List<Question>? rows;
   List<Module> modules = [];
   List<Topic> topics = [];
-  QuestionFilter filter = QuestionFilter(query: AppState.I.search);
+  QuestionFilter filter =
+      AppState.I.bankFilter ?? QuestionFilter(query: AppState.I.search);
+  final _scroll = ScrollController();
   final Set<int> selected = {};
   int _tick = 0;
 
@@ -42,6 +44,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   void initState() {
     super.initState();
     _search.text = AppState.I.search;
+    _tab = AppState.I.bankTab;
     _tick = AppState.I.tick;
     AppState.I.addListener(_onState);
     _load();
@@ -49,9 +52,28 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
 
   @override
   void dispose() {
+    // The list keeps its place: the tab, the filters and the scroll offset go
+    // back to the app state, and the next visit starts where this one stopped.
+    AppState.I.bankFilter = filter;
+    AppState.I.bankTab = _tab;
+    if (_scroll.hasClients) AppState.I.bankScroll = _scroll.offset;
     AppState.I.removeListener(_onState);
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// Put the list back where it was, after the rows have loaded and the list is
+  /// tall enough to scroll that far.
+  void _restoreScroll() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final want = AppState.I.bankScroll;
+      if (want <= 0) return;
+      final max = _scroll.position.maxScrollExtent;
+      final at = want > max ? max : want;
+      if ((_scroll.offset - at).abs() > 1) _scroll.jumpTo(at);
+    });
   }
 
   void _onState() {
@@ -80,12 +102,14 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
         rows = list;
         selected.removeWhere((id) => !list.any((q) => q.id == id));
       });
+      _restoreScroll();
     }
   }
 
   void _setFilter(QuestionFilter f) {
     filter = f;
     AppState.I.search = f.query;
+    AppState.I.bankFilter = f;
     _load();
   }
 
@@ -264,6 +288,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
         Expanded(
           child: SingleChildScrollView(
             key: const PageStorageKey('bank-scroll'),
+            controller: _scroll,
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
