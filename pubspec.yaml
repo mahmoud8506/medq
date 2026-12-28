@@ -1,7 +1,7 @@
 name: medq
 description: "MedQ - a question bank for medical courses (Flutter web + Android)."
 publish_to: 'none'
-version: 0.3.12+24
+version: 0.3.13+25
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

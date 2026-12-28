@@ -304,15 +304,6 @@ class _ChapterPageState extends State<ChapterPage> {
                       .length;
                   final minutes = words == 0 ? 0 : (words / 200).ceil();
                   final head = <Widget>[
-                    Text('CHAPTER ${index < 0 ? 1 : index + 1}',
-                        style: TextStyle(
-                            fontSize: 11,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.w700,
-                            color: night
-                                ? const Color(0xFFD9A46B)
-                                : T.indigo)),
-                    const SizedBox(height: 10),
                     Text(t.name,
                         style: TextStyle(
                             fontFamily: 'Georgia',
@@ -357,12 +348,22 @@ class _ChapterPageState extends State<ChapterPage> {
                   // the header on the left page and the practice closing the right.
                   final wide = c.maxWidth >= 720;
                   if (!wide) {
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(26, 22, 26, 34),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [...head, ...blocks, ...tail],
-                      ),
+                    // The magazine page: the chapter number runs up a copper
+                    // rail on the left, the title and the text sit beside it.
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _rail(index),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(6, 22, 18, 34),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [...head, ...blocks, ...tail],
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   }
                   final split = (blocks.length / 2).ceil();
@@ -477,6 +478,8 @@ class _ChapterPageState extends State<ChapterPage> {
     final out = <Widget>[];
     final gaps = blocks.isEmpty ? 1 : blocks.length + 1;
     var itemIndex = 0;
+    var sawHeading = false;
+    var quoteDone = false;
     for (var i = 0; i < blocks.length; i++) {
       final block = blocks[i];
       if (block.table != null) {
@@ -545,6 +548,7 @@ class _ChapterPageState extends State<ChapterPage> {
         continue;
       }
       if (block.heading) {
+        sawHeading = true;
         out.add(SelectableText.rich(
           textAlign: _alignOf(block),
           TextSpan(children: [
@@ -596,12 +600,28 @@ class _ChapterPageState extends State<ChapterPage> {
         out.add(const SizedBox(height: 8));
       } else {
         // The paragraph wraps freely, the way a book sets it: no forced break
-        // after every sentence, which left short lines stretched across the
-        // measure. A paragraph long enough to fill several lines is set
-        // justified, so both edges are even; a short lead-in line is set left,
-        // because justifying one short line only opens wide gaps between words.
+        // after every sentence. Every paragraph is justified on both edges, as
+        // asked, short lead-in lines included.
+        // The opening sentence of the first paragraph after the first heading
+        // is set as a pull-quote, and the paragraph carries on after it, so the
+        // same words are never printed twice.
+        var paraText = block.text;
+        if (sawHeading && !quoteDone) {
+          quoteDone = true;
+          final plain = plainText(block.text).trim();
+          final cut = plain.indexOf('. ');
+          if (cut >= 40 && cut <= 160) {
+            out.add(_pullQuote(plain.substring(0, cut + 1)));
+            final after = plain.substring(cut + 1).trim();
+            if (after.isEmpty) continue;
+            paraText = after;
+          } else if (plain.isNotEmpty && plain.length <= 110) {
+            out.add(_pullQuote(plain));
+            continue;
+          }
+        }
         final spans = <TextSpan>[];
-        for (final r in inlineRuns(block.text)) {
+        for (final r in inlineRuns(paraText)) {
           spans.add(_span(r));
         }
         final justify = block.align == 0;
@@ -740,6 +760,58 @@ class _ChapterPageState extends State<ChapterPage> {
 
   /// The top bar of the reader: back, the book name over the chapter position,
   /// and the bookmark and search at the end.
+  /// The copper rail down the left of the reading page, carrying the chapter
+  /// number the way a magazine runs its section marker.
+  Widget _rail(int index) {
+    return SizedBox(
+      width: 46,
+      child: Column(
+        children: [
+          const SizedBox(height: 26),
+          RotatedBox(
+            quarterTurns: 3,
+            child: Text('CHAPTER ${index < 0 ? 1 : index + 1}',
+                maxLines: 1,
+                style: TextStyle(
+                    fontSize: 10.5,
+                    letterSpacing: 2.4,
+                    fontWeight: FontWeight.w700,
+                    color: T.indigo)),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+              child: Container(
+                  width: 1.5, color: T.indigo.withValues(alpha: .35))),
+        ],
+      ),
+    );
+  }
+
+  /// One sentence of the chapter set as a pull-quote, after the opening
+  /// section.
+  Widget _pullQuote(String text) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+            color: T.card,
+            border: Border(left: BorderSide(color: T.indigo, width: 3))),
+        child: Text(text,
+            style: TextStyle(
+                fontFamily: 'Georgia',
+                fontSize: 16.5 * fontScale,
+                height: 1.45,
+                fontStyle: FontStyle.italic,
+                color: T.indigo)),
+      );
+
+  String _pullSentence(String text) {
+    final plain = plainText(text).trim();
+    final cut = plain.indexOf('. ');
+    if (cut >= 40 && cut <= 160) return plain.substring(0, cut + 1);
+    if (plain.length <= 110) return plain;
+    return '';
+  }
+
   Widget _readerHeader(Topic t, int index) {
     return Container(
       color: T.canvas,
@@ -768,7 +840,7 @@ class _ChapterPageState extends State<ChapterPage> {
                         letterSpacing: -0.2)),
                 const SizedBox(height: 1),
                 Text(
-                    'CHAPTER ${index < 0 ? 1 : index + 1} OF ${chapters.length}',
+                    '${chapters.length == 1 ? 'One chapter' : '${chapters.length} chapters'} in this book',
                     maxLines: 1,
                     style: TextStyle(
                         fontSize: 10.5,
