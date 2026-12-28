@@ -442,6 +442,9 @@ Future<void> exportChapterSheet(BuildContext context,
 
 Future<void> exportBookSheet(BuildContext context, {required Module book}) async {
   final topics = await Dao.topics(book.id);
+  // The page that asked for the export can be gone by now; a disposed context
+  // throws if it is read again.
+  if (!context.mounted) return;
   if (topics.isEmpty) {
     _say(context, 'This book has no chapters yet.', error: true);
     return;

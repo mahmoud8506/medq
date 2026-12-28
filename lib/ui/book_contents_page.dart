@@ -8,7 +8,6 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'system.dart';
-import 'widgets.dart';
 
 /// The book's table of contents: every chapter with the page it starts on and
 /// whether it is bookmarked. Choosing one closes this page and opens the
@@ -85,16 +84,14 @@ class _BookContentsPageState extends State<BookContentsPage> {
                       color: T.muted),
                 ),
                 const SizedBox(height: 10),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.32,
+                // A numbered timeline: the chapter number in copper down the
+                // left, its title and length beside it, and the chapter the
+                // reader stopped at opened up with its first line and a way
+                // back into it.
+                Column(
                   children: [
                     for (var i = 0; i < chapters.length; i++)
-                      _card(i, chapters[i], pages),
+                      _timeline(i, chapters[i], pages, i == chapters.length - 1),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -108,71 +105,140 @@ class _BookContentsPageState extends State<BookContentsPage> {
     );
   }
 
-  /// One chapter as a card: the number in copper, the title, a short copper
-  /// rule and the page count. The chapter the reader stopped at is a filled
-  /// copper card, so it is found at a glance.
-  Widget _card(int i, Topic t, BookPages pages) {
+  /// One chapter on the timeline. The current one carries a card with its
+  /// first line and a Continue row, so the reader can pick the book up where
+  /// it was left.
+  Widget _timeline(int i, Topic t, BookPages pages, bool last) {
     final isCurrent = current == t.id;
     final marked = marks.contains(t.id);
-    return InkWell(
-      onTap: () => _open(t.id),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-        decoration: BoxDecoration(
-            color: isCurrent ? T.indigo : T.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: isCurrent ? T.indigo : T.border)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    final body = (t.body ?? '').trim();
+    var firstLine = '';
+    for (final line in body.split('\n')) {
+      final s = line.replaceAll(RegExp(r'^[#>\-*\s]+'), '').trim();
+      if (s.isNotEmpty) {
+        firstLine = s.length > 120 ? '${s.substring(0, 118)}…' : s;
+        break;
+      }
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 46,
+            child: Column(
               children: [
                 Text('${i + 1}'.padLeft(2, '0'),
                     style: TextStyle(
                         fontFamily: 'Georgia',
-                        fontSize: 22,
+                        fontSize: isCurrent ? 26 : 21,
                         height: 1.1,
                         color: isCurrent
-                            ? T.canvas.withValues(alpha: .85)
-                            : T.indigo)),
-                const Spacer(),
-                if (marked)
-                  Icon(Icons.bookmark_rounded,
-                      size: 14,
-                      color: isCurrent ? T.canvas : T.indigo),
+                            ? T.indigo
+                            : T.indigo.withValues(alpha: .45))),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: Container(
+                      width: 1.5,
+                      color: last ? Colors.transparent : T.border),
+                ),
               ],
             ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: Text(t.name,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontFamily: 'Georgia',
-                      fontSize: 14.5,
-                      height: 1.3,
-                      fontWeight:
-                          isCurrent ? FontWeight.w700 : FontWeight.w400,
-                      color: isCurrent ? T.canvas : T.ink)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: InkWell(
+                onTap: () => _open(t.id),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: EdgeInsets.all(isCurrent ? 12 : 0),
+                  decoration: isCurrent
+                      ? BoxDecoration(
+                          color: T.card,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: T.border))
+                      : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 2),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(t.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontFamily: 'Georgia',
+                                    fontSize: 16,
+                                    height: 1.3,
+                                    fontWeight: isCurrent
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                    color: T.ink)),
+                          ),
+                          if (marked)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Icon(Icons.bookmark_rounded,
+                                  size: 14, color: T.indigo),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                          [
+                            count(pages.pages[i], 'page'),
+                            if ((t.questionCount) > 0)
+                              count(t.questionCount, 'question'),
+                          ].join(' · '),
+                          style: TextStyle(
+                              fontSize: 11.5, height: 1.4, color: T.muted)),
+                      if (isCurrent) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                            firstLine.isEmpty
+                                ? 'No text yet. Tap to write it.'
+                                : firstLine,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.5,
+                                fontStyle: FontStyle.italic,
+                                color: T.muted)),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 9),
+                          decoration: BoxDecoration(
+                              color: T.indigo,
+                              borderRadius: BorderRadius.circular(9)),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text('Continue',
+                                  style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: T.canvas)),
+                              const SizedBox(width: 6),
+                              Icon(Icons.arrow_forward,
+                                  size: 14, color: T.canvas),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 8),
-            Container(
-                width: 26,
-                height: 2,
-                color: isCurrent
-                    ? T.canvas.withValues(alpha: .6)
-                    : T.indigo.withValues(alpha: .5)),
-            const SizedBox(height: 8),
-            Text(count(pages.pages[i], 'page'),
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: isCurrent
-                        ? T.canvas.withValues(alpha: .85)
-                        : T.muted)),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

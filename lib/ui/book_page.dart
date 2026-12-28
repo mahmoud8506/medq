@@ -63,10 +63,22 @@ class _BookPageState extends State<BookPage> {
     super.dispose();
   }
 
+  /// The app bar's export button holds this method after the page can be
+  /// gone, so nothing here may read State.context before asking whether the
+  /// page is still on screen. The export reports its own failure instead of
+  /// throwing into the button's tap handler.
   Future<void> _exportBook() async {
     final mod = book;
-    if (mod == null) return;
-    await exportBookSheet(context, book: mod);
+    if (!mounted || mod == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await exportBookSheet(context, book: mod);
+    } catch (e) {
+      messenger?.showSnackBar(SnackBar(
+        content: Text('The book could not be exported: $e'),
+        backgroundColor: T.red,
+      ));
+    }
   }
 
   Future<void> _load() async {
@@ -139,6 +151,7 @@ class _BookPageState extends State<BookPage> {
         ),
       ),
     );
+    if (!mounted) return;
     if (ok != true || name.text.trim().isEmpty) return;
     await Dao.addTopicWithBody(mod.id, name.text.trim(), body: body.text);
     AppState.I.refresh();
@@ -159,6 +172,7 @@ class _BookPageState extends State<BookPage> {
             decoration: const InputDecoration(hintText: 'Chapter name')),
       ),
     );
+    if (!mounted) return;
     if (value == null || value.trim().isEmpty) return;
     await Dao.renameTopic(t.id, value.trim());
     await _load();
@@ -181,6 +195,7 @@ class _BookPageState extends State<BookPage> {
         ],
       ),
     );
+    if (!mounted) return;
     if (yes != true) return;
     for (final m in await Dao.topicImages(t.id)) {
       await Dao.deleteMaterial(m.id);
@@ -206,6 +221,7 @@ class _BookPageState extends State<BookPage> {
             decoration: const InputDecoration(hintText: 'Book name')),
       ),
     );
+    if (!mounted) return;
     if (value == null || value.trim().isEmpty) return;
     await Dao.saveModule(
       id: mod.id,
@@ -221,13 +237,23 @@ class _BookPageState extends State<BookPage> {
 
   Future<void> _import() async {
     final mod = book;
-    if (mod == null) return;
-    final added = await importChapters(context, book: mod);
+    if (!mounted || mod == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    var added = 0;
+    try {
+      added = await importChapters(context, book: mod);
+    } catch (e) {
+      messenger?.showSnackBar(SnackBar(
+        content: Text('The chapters could not be imported: $e'),
+        backgroundColor: T.red,
+      ));
+      return;
+    }
     if (added == 0) return;
     await _load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('$added chapters added to ${mod.name}.')));
+    messenger?.showSnackBar(
+        SnackBar(content: Text('$added chapters added to ${mod.name}.')));
   }
 
   String _meta(Topic t) {
@@ -324,7 +350,7 @@ class _BookPageState extends State<BookPage> {
                         title: 'Export the whole book',
                         detail:
                             'PDF, Word or PowerPoint · all ${count(chapters.length, 'chapter')}',
-                        onTap: () => exportBookSheet(context, book: mod),
+                        onTap: _exportBook,
                       ),
                       Container(height: 1, color: T.borderSoft),
                       _actionRow(
