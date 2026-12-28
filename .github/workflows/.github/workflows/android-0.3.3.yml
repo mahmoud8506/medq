@@ -1,0 +1,79 @@
+name: MedQ APK 0.3.3
+
+# This branch already carries the release patches applied to the tree, so the
+# build only has to sign and package it. It runs on the push of the release
+# branch, which is the single build for the Book batch.
+
+on:
+  push:
+    branches: [medq-0.3.3-release]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      # AGP 9 stores native .so files uncompressed by default. Keep the 0.2.9
+      # packaging setting so the ARM64 APK remains valid and small enough.
+      - name: Legacy native lib packaging
+        run: |
+          sed -i 's/^    buildTypes {/    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n\n    buildTypes {/' android/app/build.gradle.kts
+          grep -n -A5 'packaging {' android/app/build.gradle.kts
+
+      - name: Verify release version
+        run: |
+          grep -qx 'version: 0.3.3+15' pubspec.yaml
+
+      - name: Set up the release signing key
+        env:
+          MEDQ_SIGNING_BUNDLE_BASE64: ${{ secrets.MEDQ_SIGNING_BUNDLE_BASE64 }}
+        run: |
+          test -n "$MEDQ_SIGNING_BUNDLE_BASE64"
+          printf '%s' "$MEDQ_SIGNING_BUNDLE_BASE64" | base64 --decode > "$RUNNER_TEMP/medq-signing.tar"
+          tar -xf "$RUNNER_TEMP/medq-signing.tar" -C "$RUNNER_TEMP"
+          cp "$RUNNER_TEMP/medq-key.properties" android/key.properties
+          sed -i "s|^storeFile=.*|storeFile=$RUNNER_TEMP/medq-release.jks|" android/key.properties
+          chmod 600 android/key.properties "$RUNNER_TEMP/medq-release.jks"
+          rm -f "$RUNNER_TEMP/medq-signing.tar"
+
+      - name: Packages
+        run: flutter pub get
+
+      - name: Build signed ARM64 APK
+        run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
+
+      - name: Verify APK package and signature
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='15' versionName='0.3.3'"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: medq-build-2026-12-28
+          name: MedQ 0.3.3 - Book, chapters and the chapter reader
+          body: |
+            Book section in Semester and on Home, chapters that read as book pages,
+            chapter pictures and tables, practice closing each chapter, import from
+            docx/txt/epub, export to PowerPoint, PDF and Word for a chapter and for a
+            whole book, chapter pictures in Documents/Book, and the Material/Topics
+            card fix.
+          files: build/app/outputs/flutter-apk/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
