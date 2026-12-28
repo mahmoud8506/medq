@@ -85,17 +85,17 @@ class _BookContentsPageState extends State<BookContentsPage> {
                       color: T.muted),
                 ),
                 const SizedBox(height: 10),
-                Container(
-                  decoration: BoxDecoration(
-                      color: T.card,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: T.border)),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < chapters.length; i++)
-                        _row(i, chapters[i], pages, i == chapters.length - 1),
-                    ],
-                  ),
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.32,
+                  children: [
+                    for (var i = 0; i < chapters.length; i++)
+                      _card(i, chapters[i], pages),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -105,6 +105,75 @@ class _BookContentsPageState extends State<BookContentsPage> {
                 ),
               ],
             ),
+    );
+  }
+
+  /// One chapter as a card: the number in copper, the title, a short copper
+  /// rule and the page count. The chapter the reader stopped at is a filled
+  /// copper card, so it is found at a glance.
+  Widget _card(int i, Topic t, BookPages pages) {
+    final isCurrent = current == t.id;
+    final marked = marks.contains(t.id);
+    return InkWell(
+      onTap: () => _open(t.id),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        decoration: BoxDecoration(
+            color: isCurrent ? T.indigo : T.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: isCurrent ? T.indigo : T.border)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('${i + 1}'.padLeft(2, '0'),
+                    style: TextStyle(
+                        fontFamily: 'Georgia',
+                        fontSize: 22,
+                        height: 1.1,
+                        color: isCurrent
+                            ? T.canvas.withValues(alpha: .85)
+                            : T.indigo)),
+                const Spacer(),
+                if (marked)
+                  Icon(Icons.bookmark_rounded,
+                      size: 14,
+                      color: isCurrent ? T.canvas : T.indigo),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Text(t.name,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontFamily: 'Georgia',
+                      fontSize: 14.5,
+                      height: 1.3,
+                      fontWeight:
+                          isCurrent ? FontWeight.w700 : FontWeight.w400,
+                      color: isCurrent ? T.canvas : T.ink)),
+            ),
+            const SizedBox(height: 8),
+            Container(
+                width: 26,
+                height: 2,
+                color: isCurrent
+                    ? T.canvas.withValues(alpha: .6)
+                    : T.indigo.withValues(alpha: .5)),
+            const SizedBox(height: 8),
+            Text(count(pages.pages[i], 'page'),
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isCurrent
+                        ? T.canvas.withValues(alpha: .85)
+                        : T.muted)),
+          ],
+        ),
+      ),
     );
   }
 

@@ -18,6 +18,7 @@ import 'book_search_page.dart';
 import 'chapter_export.dart';
 import 'chapter_import.dart';
 import 'chapter_practice.dart';
+import 'chapter_quiz_page.dart';
 import 'material_actions.dart';
 import 'medq_dialog.dart';
 import 'system.dart';
@@ -603,8 +604,7 @@ class _ChapterPageState extends State<ChapterPage> {
         for (final r in inlineRuns(block.text)) {
           spans.add(_span(r));
         }
-        final justify =
-            block.align == 0 && block.text.trim().length >= 180;
+        final justify = block.align == 0;
         out.add(SelectableText.rich(
           contextMenuBuilder: _selectionMenu,
           TextSpan(children: spans),
@@ -818,7 +818,11 @@ class _ChapterPageState extends State<ChapterPage> {
                 case 'io':
                   _importExportSheet(t);
                 case 'practice':
-                  AppState.I.practiceTopic(t.id, t.name);
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => ChapterQuizPage(
+                          topic: t,
+                          bookName: book?.name ?? '',
+                          chapterNumber: _index + 1)));
               }
             },
             itemBuilder: (ctx) => [
@@ -1169,7 +1173,11 @@ class _ChapterPageState extends State<ChapterPage> {
                 case 'export':
                   exportChapterSheet(context, book: book, topic: t);
                 case 'practice':
-                  AppState.I.practiceTopic(t.id, t.name);
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => ChapterQuizPage(
+                          topic: t,
+                          bookName: book?.name ?? '',
+                          chapterNumber: _index + 1)));
                 case 'book':
                   if (book != null) AppState.I.openBook(book!.id);
               }
