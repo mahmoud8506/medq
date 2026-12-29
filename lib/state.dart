@@ -303,6 +303,12 @@ class AppState extends ChangeNotifier {
     // Turning to the next chapter is not a new step: it replaces the one you
     // were reading, so back still returns to the book.
     if (!replace) _push();
+    // A chapter opened from an editor wins over it: the editor is checked
+    // first when the page is built, so leaving its id set made a tap on a
+    // topic do nothing at all. The frame saved above still holds the editor,
+    // so back returns to it.
+    moduleEditorId = null;
+    questionEditorId = null;
     topicPageId = id;
     notifyListeners();
   }

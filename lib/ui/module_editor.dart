@@ -7,6 +7,7 @@ import '../material_store.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'book_questions_page.dart';
 import 'material_actions.dart';
 import 'medq_dialog.dart';
 import 'widgets.dart';
@@ -193,6 +194,63 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
 
   Future<void> _openMaterial(MaterialItem m) => openMaterialItem(context, m);
 
+  /// The chapter's own files, from the row's menu: tap one to open it.
+  Future<void> _topicFiles(Topic t, List<MaterialItem> items) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: T.card,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(t.name,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
+              const SizedBox(height: 3),
+              Text(count(items.length, 'file'), style: TextStyle(fontSize: 12, color: T.muted)),
+              const SizedBox(height: 10),
+              if (items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Text('No files on this chapter yet. Add one from the chapter page.',
+                      style: TextStyle(fontSize: 12.5, color: T.muted)),
+                )
+              else
+                for (final m in items)
+                  InkWell(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _openMaterial(m);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Row(
+                        children: [
+                          Icon(Icons.insert_drive_file_outlined, size: 16, color: T.indigo),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(m.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 13, color: T.ink)),
+                          ),
+                          Icon(Icons.chevron_right, size: 16, color: T.faint),
+                        ],
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) {
@@ -209,7 +267,9 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
         children: [
           PageHeader(
             title: isNew ? 'New module' : _name.text,
-            subtitle: isNew ? 'Create a module, then add its topics and material' : '${topics.length} topics · ${materials.length} files',
+            subtitle: isNew
+                ? 'Create a module, then add its topics and material'
+                : '${count(topics.length, 'topic')} · ${count(materials.length, 'file')}',
             actions: [
               if (!isNew)
                 ActionTile(Icons.delete_outline,
@@ -356,7 +416,7 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 13.5, color: T.ink, fontWeight: FontWeight.w600, height: 1.3)),
                     const SizedBox(height: 2),
-                    Text('${t.questionCount} questions · ${topicMaterials.length} files',
+                    Text('${count(t.questionCount, 'question')} · ${count(topicMaterials.length, 'file')}',
                         style: TextStyle(fontSize: 11, color: T.muted)),
                   ],
                 ),
@@ -366,6 +426,21 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                 padding: EdgeInsets.zero,
                 icon: Icon(Icons.more_vert, size: 18, color: T.muted),
                 onSelected: (v) async {
+                  if (v == 'questions') {
+                    // The way into a chapter's questions, from the list itself.
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => BookQuestionsPage(
+                        moduleId: widget.moduleId!,
+                        topicId: t.id,
+                        title: t.name,
+                      ),
+                    ));
+                    return;
+                  }
+                  if (v == 'files') {
+                    await _topicFiles(t, topicMaterials);
+                    return;
+                  }
                   if (v == 'up' && i > 0) {
                     await Dao.moveTopic(widget.moduleId!, t.id, -1);
                   } else if (v == 'down' && i < topics.length - 1) {
@@ -381,6 +456,9 @@ class _ModuleEditorPageState extends State<ModuleEditorPage> {
                   if (mounted) setState(() {});
                 },
                 itemBuilder: (ctx) => const [
+                  PopupMenuItem(value: 'questions', child: Text('Questions')),
+                  PopupMenuItem(value: 'files', child: Text('Files')),
+                  PopupMenuDivider(),
                   PopupMenuItem(value: 'up', child: Text('Move up')),
                   PopupMenuItem(value: 'down', child: Text('Move down')),
                   PopupMenuItem(value: 'rename', child: Text('Rename')),

@@ -11,7 +11,11 @@ import 'widgets.dart';
 class BookQuestionsPage extends StatefulWidget {
   final int moduleId;
 
-  const BookQuestionsPage({super.key, required this.moduleId});
+  /// Set to show one chapter's questions instead of the whole book's.
+  final int? topicId;
+  final String? title;
+
+  const BookQuestionsPage({super.key, required this.moduleId, this.topicId, this.title});
 
   @override
   State<BookQuestionsPage> createState() => _BookQuestionsPageState();
@@ -29,7 +33,10 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
   }
 
   Future<void> _load() async {
-    final list = await Dao.questions(QuestionFilter(moduleId: widget.moduleId, limit: 500));
+    final all = await Dao.questions(QuestionFilter(moduleId: widget.moduleId, limit: 500));
+    final list = widget.topicId == null
+        ? all
+        : [for (final q in all) if (q.topicId == widget.topicId) q];
     final topics = await Dao.topics(widget.moduleId);
     if (!mounted) return;
     setState(() {
@@ -49,7 +56,7 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
         elevation: 0,
         scrolledUnderElevation: 0,
         iconTheme: IconThemeData(color: T.ink),
-        title: Text('Questions in this book',
+        title: Text(widget.title ?? 'Questions in this book',
             style: TextStyle(
                 fontSize: 18, fontWeight: FontWeight.w700, color: T.ink)),
       ),
@@ -60,8 +67,9 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
                   child: EmptyState(
                     icon: Icons.help_outline_rounded,
                     title: 'No questions yet',
-                    message:
-                        'Questions added to this book\'s chapters show up here.',
+                    message: widget.topicId == null
+                        ? 'Questions added to this book\'s chapters show up here.'
+                        : 'Questions added to this chapter show up here.',
                     action: OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(),
                         child: const Text('Back to the book')),
