@@ -117,6 +117,7 @@ class Db {
       'ALTER TABLE study_sessions ADD COLUMN lecturer TEXT',
       'ALTER TABLE week_names ADD COLUMN start_date TEXT',
       'ALTER TABLE topics ADD COLUMN body TEXT',
+      'ALTER TABLE questions ADD COLUMN suggested_min REAL NOT NULL DEFAULT 0',
     ]) {
       try {
         await b.execute(ddl);
@@ -302,6 +303,7 @@ class Db {
       difficulty TEXT NOT NULL DEFAULT 'medium',
       bloom TEXT,
       marks REAL NOT NULL DEFAULT 1,
+      suggested_min REAL NOT NULL DEFAULT 0,
       image BLOB,
       case_text TEXT,
       model_answer TEXT,

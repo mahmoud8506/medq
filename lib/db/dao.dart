@@ -90,6 +90,7 @@ class QuestionDraft {
   String difficulty;
   String? bloom;
   double marks;
+  double suggestedMin;
   String? caseText;
   String? modelAnswer;
   String? rubric;
@@ -111,6 +112,7 @@ class QuestionDraft {
     this.difficulty = 'medium',
     this.bloom = 'Understand',
     this.marks = 1,
+    this.suggestedMin = 0,
     this.caseText,
     this.modelAnswer,
     this.rubric,
@@ -139,6 +141,24 @@ class DraftSubpart {
   /// Choices that turn this sub-part into a multiple choice question.
   List<QOption> options;
   DraftSubpart({this.prompt = '', this.marks = 1, this.modelAnswer, this.options = const []});
+}
+
+/// What one search found, kept apart by where it lives so the page can group
+/// the hits and open each one in the right place.
+class SearchHits {
+  final List<Question> questions;
+  final List<Map<String, Object?>> chapters;
+  final List<Map<String, Object?>> materials;
+  final List<Map<String, Object?>> exams;
+
+  const SearchHits({
+    this.questions = const [],
+    this.chapters = const [],
+    this.materials = const [],
+    this.exams = const [],
+  });
+
+  int get total => questions.length + chapters.length + materials.length + exams.length;
 }
 
 class Dao {
@@ -889,6 +909,68 @@ class Dao {
     return rows.map(_questionFromRow).toList();
   }
 
+  /// One word across the whole app: the questions, the chapter text, the
+  /// materials and the exams. A title match comes before a match buried in the
+  /// text, and every list is trimmed to [limit] so the page stays quick.
+  static Future<SearchHits> searchAll(String query, {int limit = 25}) async {
+    final word = query.trim();
+    if (word.isEmpty) return const SearchHits();
+    final db = await _db;
+    final like = '%$word%';
+    final t = activeTermId;
+    final chapters = await db.rawQuery("""
+      SELECT tp.id AS id, tp.name AS name, COALESCE(tp.body,'') AS body,
+             COALESCE(m.name,'') AS module_name, COALESCE(m.code,'') AS module_code
+      FROM topics tp LEFT JOIN modules m ON m.id = tp.module_id
+      WHERE (tp.name LIKE ? OR COALESCE(tp.body,'') LIKE ?)
+        AND (? IS NULL OR m.term_id = ? OR m.term_id IS NULL)
+      ORDER BY (tp.name LIKE ?) DESC, tp.name ASC
+      LIMIT $limit
+    """, [like, like, t, t, like]);
+    final materials = await db.rawQuery("""
+      SELECT mt.id AS id, mt.title AS title, COALESCE(mt.mime_type,'') AS mime_type,
+             COALESCE(m.name,'') AS module_name, mt.module_id AS module_id
+      FROM materials mt LEFT JOIN modules m ON m.id = mt.module_id
+      WHERE mt.title LIKE ? AND (? IS NULL OR m.term_id = ? OR m.term_id IS NULL)
+      ORDER BY mt.title ASC
+      LIMIT $limit
+    """, [like, t, t]);
+    final exams = await db.rawQuery("""
+      SELECT e.id AS id, e.title AS title, COALESCE(e.code,'') AS code,
+             e.duration_min AS duration_min, COALESCE(e.kind,'exam') AS kind
+      FROM exams e
+      WHERE (e.title LIKE ? OR COALESCE(e.code,'') LIKE ?)
+        AND (? IS NULL OR e.term_id = ? OR e.term_id IS NULL)
+      ORDER BY e.id DESC
+      LIMIT $limit
+    """, [like, like, t, t]);
+    final found = await questions(QuestionFilter(query: word, limit: limit));
+    return SearchHits(
+      questions: found,
+      chapters: chapters,
+      materials: materials,
+      exams: exams,
+    );
+  }
+
+  /// Chapters with how many questions each one carries, heaviest first. This
+  /// is what the review plan lays out over the days before an exam.
+  static Future<List<Map<String, Object?>>> topicsForPlan() async {
+    final db = await _db;
+    final t = activeTermId;
+    return db.rawQuery("""
+      SELECT tp.id AS id, tp.name AS name, m.id AS module_id,
+             COALESCE(m.name,'') AS module_name, COUNT(q.id) AS n
+      FROM topics tp
+      LEFT JOIN modules m ON m.id = tp.module_id
+      LEFT JOIN questions q ON q.topic_id = tp.id
+      WHERE (? IS NULL OR m.term_id = ? OR m.term_id IS NULL)
+      GROUP BY tp.id
+      HAVING COUNT(q.id) > 0
+      ORDER BY n DESC, tp.name ASC
+    """, [t, t]);
+  }
+
   /// Accuracy per module, per question type and the ten weakest questions,
   /// all from the recorded answers and scoped to the active term.
   static Future<Map<String, Object?>> analytics() async {
@@ -1005,6 +1087,7 @@ class Dao {
       difficulty: q.difficulty,
       bloom: q.bloom,
       marks: q.marks,
+      suggestedMin: q.suggestedMin,
       usedCount: q.usedCount,
       status: q.status,
       moduleName: q.moduleName,
@@ -1074,6 +1157,7 @@ class Dao {
       difficulty: (r['difficulty'] ?? 'medium') as String,
       bloom: r['bloom'] as String?,
       marks: ((r['marks'] ?? 1) as num).toDouble(),
+      suggestedMin: ((r['suggested_min'] ?? 0) as num).toDouble(),
       usedCount: (r['used_count'] ?? 0) as int,
       status: (r['status'] ?? 'published') as String,
       moduleName: r['module_name'] as String?,
@@ -1696,6 +1780,7 @@ class Dao {
       'difficulty': d.difficulty,
       'bloom': d.bloom,
       'marks': d.marks,
+      'suggested_min': d.suggestedMin,
       'case_text': d.caseText,
       'model_answer': d.modelAnswer,
       'rubric': d.rubric,

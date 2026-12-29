@@ -32,6 +32,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   final _rubric = TextEditingController();
   final _code = TextEditingController();
   final _marks = TextEditingController(text: '1');
+  final _minutes = TextEditingController(text: '');
 
   String type = 'mcq';
   final OsceDraft _osce = OsceDraft();
@@ -66,7 +67,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
 
   @override
   void dispose() {
-    for (final c in [_text, _textAr, _explanation, _tags, _caseText, _modelAnswer, _rubric, _code, _marks]) {
+    for (final c in [_text, _textAr, _explanation, _tags, _caseText, _modelAnswer, _rubric, _code, _marks, _minutes]) {
       c.dispose();
     }
     for (final c in [...optionTexts, ...subPrompts, ...subMarks, ...subAnswers]) {
@@ -109,6 +110,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         _rubric.text = q.rubric ?? '';
         _code.text = q.code ?? '';
         _marks.text = q.marks.toStringAsFixed(q.marks % 1 == 0 ? 0 : 1);
+        _minutes.text = q.suggestedMin == 0 ? '' : q.suggestedMin.toStringAsFixed(q.suggestedMin % 1 == 0 ? 0 : 1);
         stemImage = q.image;
         difficulty = q.difficulty;
         bloom = q.bloom ?? 'Understand';
@@ -342,6 +344,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       difficulty: difficulty,
       bloom: bloom,
       marks: double.tryParse(_marks.text.trim()) ?? 1,
+      suggestedMin: double.tryParse(_minutes.text.trim()) ?? 0,
       caseText: type == 'case' ? _caseText.text.trim() : null,
       modelAnswer: const {'essay', 'short', 'fill'}.contains(type) ? _modelAnswer.text.trim() : null,
       rubric: type == 'essay' ? _rubric.text.trim() : null,
@@ -1289,6 +1292,19 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                   children: [
                     _label('Marks'),
                     TextField(controller: _marks, keyboardType: TextInputType.number),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label('Minutes'),
+                    TextField(
+                        controller: _minutes,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(hintText: 'e.g. 2')),
                   ],
                 ),
               ),

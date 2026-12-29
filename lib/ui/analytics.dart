@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../models.dart';
+import '../state.dart';
 import '../theme.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
@@ -123,14 +124,19 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                 const SizedBox(height: 12),
                 AppCard(
                   title: 'Weakest ten questions',
-                  subtitle: 'Lowest accuracy first',
+                  subtitle: 'Lowest accuracy first - tap one to open it',
                   child: weak.isEmpty
                       ? Text('Answer some questions and this fills in.',
                           style: TextStyle(fontSize: 12.5, color: T.muted))
                       : Column(
                           children: [
                             for (final r in weak)
-                              Padding(
+                              InkWell(
+                                onTap: () {
+                                  final id = r['id'];
+                                  if (id is num) AppState.I.openQuestion(id.toInt());
+                                },
+                                child: Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: Row(
                                   children: [
@@ -141,14 +147,17 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                                           style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.35)),
                                     ),
                                     const SizedBox(width: 8),
-                                    Text('${r['correct']}/${r['n']}',
+                                    Text('missed ${((r['n'] as num?)?.toInt() ?? 0) - ((r['correct'] as num?)?.toInt() ?? 0)} of ${r['n']}',
                                         style: TextStyle(fontSize: 11.5, color: T.muted)),
                                     const SizedBox(width: 8),
                                     Text('${_pct(r)}%',
                                         style: TextStyle(
                                             fontSize: 11.5, fontWeight: FontWeight.w700, color: T.red)),
+                                    const SizedBox(width: 4),
+                                    Icon(Icons.chevron_right, size: 15, color: T.faint),
                                   ],
                                 ),
+                              ),
                               ),
                           ],
                         ),

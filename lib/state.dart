@@ -30,6 +30,9 @@ class AppState extends ChangeNotifier {
     'Schedule',
     'Semesters',
     'Semester',
+    'Teaching schedule',
+    'Search',
+    'Review plan',
   ];
 
   /// The title for a navigation index. A value that is not a page (an old
@@ -279,6 +282,12 @@ class AppState extends ChangeNotifier {
   }
 
   void closeSearch() => back();
+
+  /// One search across questions, chapters, materials and exams.
+  void openSearchAll([String? word]) {
+    if (word != null) search = word;
+    go(16);
+  }
 
   void openModule(int id) {
     _push();

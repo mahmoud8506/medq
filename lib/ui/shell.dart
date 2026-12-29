@@ -13,6 +13,8 @@ import 'exam_builder.dart';
 import 'exam_paper.dart';
 import 'book_page.dart';
 import 'book_search_page.dart';
+import 'search_all_page.dart';
+import 'review_plan_page.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
 import 'import_export.dart';
@@ -189,6 +191,8 @@ class _AppShellState extends State<AppShell> {
       13 => const SemestersPage(),
       14 => const SemesterPage(),
       15 => const TeachingSchedulePage(),
+      16 => const SearchAllPage(),
+      17 => const ReviewPlanPage(),
       _ => const MorePage(),
     };
   }
@@ -265,6 +269,10 @@ class _AppShellState extends State<AppShell> {
                     label: 'Question bank',
                     index: 2,
                     count: counts['questions']),
+                _NavItem(
+                    icon: Icons.search_rounded, label: 'Search', index: 16),
+                _NavItem(
+                    icon: Icons.event_note_outlined, label: 'Review plan', index: 17),
                 _NavItem(
                     icon: Icons.track_changes_outlined,
                     label: 'Practice',
@@ -813,8 +821,7 @@ class _AppShellState extends State<AppShell> {
             width: 300,
             child: TextField(
               onSubmitted: (v) {
-                s.search = v;
-                s.go(2);
+                s.openSearchAll(v);
               },
               style: const TextStyle(fontSize: 12.5),
               decoration: InputDecoration(

@@ -120,6 +120,9 @@ class Question {
   final String difficulty;
   final String? bloom;
   final double marks;
+
+  /// How long this question should take, in minutes. Zero means not set.
+  final double suggestedMin;
   final int usedCount;
   final String status;
   final String? moduleName;
@@ -150,6 +153,7 @@ class Question {
     this.difficulty = 'medium',
     this.bloom,
     this.marks = 1,
+    this.suggestedMin = 0,
     this.usedCount = 0,
     this.status = 'published',
     this.moduleName,
