@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.13
+name: MedQ APK 0.3.16
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -67,15 +67,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: medq-build-0.3.16
-          name: MedQ 0.3.13 - Magazine chapter page, chapter cards, practice screen
+          name: MedQ 0.3.16 - Chapter reader navigation and typography
           body: |
-            The chapter page is the magazine layout: copper rail with the chapter
-            number, large title, justified body and a pull-quote.
-            The contents page shows the chapters as cards, the current one filled.
-            Practice follows the quiz layout: chips, question card, progress bar,
-            a WHY block under the answer, and Edit Question and Export.
-            The chapter menu is six rows; the reader bar carries Contents, Bookmark,
-            Text size and Night.
+            The chapter reader now has a headings menu that follows the current
+            section and jumps to a selected heading. The app-bar text is bold.
+            Reader text appears before chapter images and tables finish loading;
+            paragraph justification and the existing heading/list alignment are
+            preserved.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
