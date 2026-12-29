@@ -110,12 +110,55 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
               children: [
-                AppCard(
-                  title: 'Overview',
-                  subtitle: '$attempts finished attempts · average ${average.round()}%',
-                  child: Text(
-                    message.isNotEmpty ? message : 'Built from every answer recorded in practice, browse and simulations.',
-                    style: TextStyle(fontSize: 12.5, color: message.isNotEmpty ? T.green : T.muted),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                  decoration: BoxDecoration(
+                    color: T.card,
+                    borderRadius: T.cardRadius,
+                    border: Border.all(color: T.border),
+                    boxShadow: T.cardShadow,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('OVERVIEW',
+                          style: TextStyle(
+                              fontSize: 10,
+                              letterSpacing: 1.3,
+                              fontWeight: FontWeight.w700,
+                              color: T.muted)),
+                      const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('${average.round()}',
+                              style: TextStyle(
+                                  fontFamily: 'Georgia',
+                                  fontSize: 40,
+                                  height: 1,
+                                  fontWeight: FontWeight.w700,
+                                  color: T.indigoDeep)),
+                          const SizedBox(width: 8),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 5),
+                            child: Text('per cent average',
+                                style: TextStyle(fontSize: 11.5, color: T.muted)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text('$attempts finished attempts',
+                          style: TextStyle(fontSize: 12.5, color: T.inkSoft)),
+                      const SizedBox(height: 4),
+                      Text(
+                        message.isNotEmpty
+                            ? message
+                            : 'Built from every answer recorded in practice, browse and simulations.',
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            color: message.isNotEmpty ? T.green : T.muted),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
