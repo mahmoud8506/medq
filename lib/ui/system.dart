@@ -46,6 +46,16 @@ String count(int n, String singular, [String? plural]) =>
 String countFormatted(String number, int n, String singular, [String? plural]) =>
     '$number ${n == 1 ? singular : (plural ?? '${singular}s')}';
 
+/// The papers a question already sits in, named on the question itself:
+/// "in Midterm", "in Midterm · Mock final", or two names and a count when
+/// there are more.
+String paperMark(List<(int, String, String)> papers) {
+  if (papers.isEmpty) return '';
+  final names = [for (final p in papers) p.$2];
+  if (names.length <= 2) return 'in ${names.join(' · ')}';
+  return 'in ${names.take(2).join(' · ')} +${names.length - 2}';
+}
+
 /// The 40 dp tile look, for menus and buttons that supply their own child.
 Widget tileVisual(IconData icon, {bool active = false}) {
   return SizedBox(
@@ -359,12 +369,22 @@ class PrimaryAction extends StatelessWidget {
                 Icon(icon, size: 19, color: Colors.white),
                 const SizedBox(width: 8),
               ],
-              Text(label,
-                  style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      letterSpacing: 0.1)),
+              // A long label shrinks to the width the bar leaves it instead
+              // of running past the button's edge and being cut off, so every
+              // page with this bar reads whole on a narrow screen.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: Text(label,
+                      maxLines: 1,
+                      style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 0.1)),
+                ),
+              ),
             ],
           ),
         ),

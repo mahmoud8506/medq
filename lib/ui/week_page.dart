@@ -204,9 +204,13 @@ class _WeekPageState extends State<WeekPage> {
     final done = weekKinds[widget.week] == 'done';
     return Column(
       children: [
+        // A band of clear canvas under the app bar, so a card scrolled up is
+        // cut short of the bar's edge instead of running into it.
+        const SizedBox(height: 6),
         Expanded(
           child: SingleChildScrollView(
             key: PageStorageKey('week-${widget.week}'),
+            clipBehavior: Clip.hardEdge,
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -256,22 +260,22 @@ class _WeekPageState extends State<WeekPage> {
                   for (final wm in modules) _moduleBlock(wm),
                 if (_questions > 0) ...[
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: PrimaryAction(
-                          label: 'Start the week\u2019s review',
-                          icon: Icons.play_arrow_rounded,
-                          onTap: () => AppState.I.practiceWeek(
-                              widget.week, 'Week ${widget.week}'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      TextButton(
-                        onPressed: _reviewWrong,
-                        child: const Text('Review what you got wrong'),
-                      ),
-                    ],
+                  // The week's review is the filled action, and the wrong-only
+                  // run sits on its own line beneath it: the two can never
+                  // land on top of each other, whatever the screen width.
+                  PrimaryAction(
+                    label: 'Start the week\u2019s review',
+                    icon: Icons.play_arrow_rounded,
+                    onTap: () => AppState.I.practiceWeek(
+                        widget.week, 'Week ${widget.week}'),
+                  ),
+                  Align(
+                    alignment: Alignment.center,
+                    child: TextButton.icon(
+                      onPressed: _reviewWrong,
+                      icon: const Icon(Icons.replay_rounded, size: 16),
+                      label: const Text('Review what you got wrong'),
+                    ),
                   ),
                 ],
                 const SizedBox(height: 14),
@@ -303,12 +307,16 @@ class _WeekPageState extends State<WeekPage> {
             children: [
               TextButton(
                 onPressed: _markDone,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
                 child: Text(done ? 'Week not done' : 'Week done'),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Expanded(
                 child: PrimaryAction(
-                  label: 'Add a module to this week',
+                  label: 'Add a module',
                   icon: Icons.add,
                   onTap: AppState.I.canEdit ? _addModule : null,
                 ),
@@ -423,10 +431,15 @@ class _WeekPageState extends State<WeekPage> {
       padding: const EdgeInsets.only(top: 4),
       child: Row(
         children: [
-          TextButton(
-            onPressed: back ? () => AppState.I.openWeek(widget.week - 1) : null,
-            child: Text('Week ${widget.week - 1}'),
-          ),
+          // The first week has nothing behind it: the way back simply is not
+          // there, instead of a dead button reading "Week 0".
+          if (back)
+            TextButton(
+              onPressed: () => AppState.I.openWeek(widget.week - 1),
+              child: Text('Week ${widget.week - 1}'),
+            )
+          else
+            const SizedBox(width: 10),
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(99),
@@ -438,10 +451,13 @@ class _WeekPageState extends State<WeekPage> {
               ),
             ),
           ),
-          TextButton(
-            onPressed: next ? () => AppState.I.openWeek(widget.week + 1) : null,
-            child: Text('Week ${widget.week + 1}'),
-          ),
+          if (next)
+            TextButton(
+              onPressed: () => AppState.I.openWeek(widget.week + 1),
+              child: Text('Week ${widget.week + 1}'),
+            )
+          else
+            const SizedBox(width: 10),
         ],
       ),
     );

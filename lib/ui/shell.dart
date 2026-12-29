@@ -286,12 +286,12 @@ class _AppShellState extends State<AppShell> {
                 _NavItem(
                     icon: Icons.school_outlined, label: 'Semester', index: 14),
                 _NavItem(
-                    icon: Icons.help_outline_rounded,
+                    icon: Icons.quiz_outlined,
                     label: 'Questions',
                     index: 2,
                     count: counts['questions']),
                 _NavItem(
-                    icon: Icons.description_outlined,
+                    icon: Icons.assignment_outlined,
                     label: 'Exams',
                     index: 4,
                     count: counts['exams']),
@@ -302,18 +302,18 @@ class _AppShellState extends State<AppShell> {
                 const SizedBox(height: 14),
                 const _SectionLabel('MORE'),
                 _NavItem(
-                    icon: Icons.grid_view_rounded, label: 'Overview', index: 21),
+                    icon: Icons.dashboard_outlined, label: 'Overview', index: 21),
                 _NavItem(
-                    icon: Icons.layers_outlined,
+                    icon: Icons.view_module_outlined,
                     label: 'Modules',
                     index: 1,
                     count: counts['modules']),
                 _NavItem(
-                    icon: Icons.track_changes_outlined,
+                    icon: Icons.play_circle_outline,
                     label: 'Practice',
                     index: 3),
                 _NavItem(
-                    icon: Icons.swap_horiz_rounded,
+                    icon: Icons.import_export,
                     label: 'Import & Export',
                     index: 5),
                 _NavItem(
@@ -328,14 +328,14 @@ class _AppShellState extends State<AppShell> {
                 _NavItem(
                     icon: Icons.search_rounded, label: 'Search', index: 16),
                 _NavItem(
-                    icon: Icons.event_note_outlined, label: 'Review plan', index: 17),
+                    icon: Icons.fact_check_outlined, label: 'Review plan', index: 17),
                 _NavItem(
-                    icon: Icons.insights_outlined, label: 'This week', index: 19),
+                    icon: Icons.summarize_outlined, label: 'This week', index: 19),
                 _NavItem(
-                    icon: Icons.ios_share_rounded, label: 'Share', index: 18),
+                    icon: Icons.share_outlined, label: 'Share', index: 18),
                 if (AppState.I.isAdmin)
                   _NavItem(
-                      icon: Icons.people_outline_rounded,
+                      icon: Icons.people_outline,
                       label: 'Users & roles',
                       index: 8),
                 if (AppState.I.isAdmin)
@@ -1071,7 +1071,7 @@ class _AppShellState extends State<AppShell> {
                 decoration: BoxDecoration(
                     color: T.indigoSoft,
                     borderRadius: BorderRadius.circular(12)),
-                child: Icon(Icons.person_outline_rounded,
+                child: Icon(Icons.account_circle_outlined,
                     size: kTileIcon, color: T.indigo),
               ),
             ),
@@ -1091,11 +1091,11 @@ class _AppShellState extends State<AppShell> {
   Widget _mobileNav() {
     final s = AppState.I;
     final items = [
-      (Icons.grid_view_rounded, 'Home', 0),
+      (Icons.home_outlined, 'Home', 0),
       (Icons.school_outlined, 'Semester', 14),
       (Icons.event_note_outlined, 'Schedule', 12),
-      (Icons.layers_outlined, 'Modules', 1),
-      (Icons.help_outline_rounded, 'Bank', 2),
+      (Icons.view_module_outlined, 'Modules', 1),
+      (Icons.quiz_outlined, 'Bank', 2),
       (Icons.more_horiz_rounded, 'More', 11),
     ];
     return Container(
