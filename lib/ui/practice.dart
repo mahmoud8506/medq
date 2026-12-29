@@ -725,7 +725,15 @@ class _PracticePageState extends State<PracticePage> {
 
   // --------------------------------------------------------------- result
 
+  bool _markedDone = false;
+
   Widget _result() {
+    // Reaching the result of a topic's practice is finishing that topic: the
+    // week and the hub then say so without him ticking anything.
+    if (_topicId != null && !_markedDone) {
+      _markedDone = true;
+      Dao.setTopicDone(_topicId!, true);
+    }
     final wrong = questions.where((q) {
       final chosen = answers[q.id];
       return chosen == null || !_isCorrect(q, chosen);

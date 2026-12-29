@@ -1816,6 +1816,30 @@ class Dao {
     }
   }
 
+  /// Whether he has finished a topic: set when a practice run on it ends.
+  static Future<bool> topicDone(int topicId) async =>
+      (await setting('topic_done_$topicId')) == '1';
+
+  static Future<void> setTopicDone(int topicId, bool done) =>
+      setSetting('topic_done_$topicId', done ? '1' : '0');
+
+  /// Places every module that has no week yet across the weeks in order, one
+  /// module a week, and stops when the weeks run out. Modules already placed
+  /// are left alone.
+  static Future<int> planModulesInOrder(int termId, int weeks) async {
+    final mods = await modules_();
+    var week = 1;
+    var placed = 0;
+    for (final m in mods) {
+      if (m.weekStart != null) continue;
+      if (week > weeks) break;
+      await saveModuleWeeks(m.id, start: week, end: week);
+      week++;
+      placed++;
+    }
+    return placed;
+  }
+
   /// How many questions the blueprint asks of one topic.
   static Future<int> blueprintTargetFor(int termId, int topicId) async {
     final b = await _db;

@@ -24,6 +24,8 @@ class _WeekPageState extends State<WeekPage> {
   List<WeekModule> modules = const [];
   List<StudySession> sessions = const [];
   Map<int, String> weekKinds = const {};
+  List<ExamDay> examDays = const [];
+  Set<int> doneTopics = const {};
   int weeks = 18;
   int _tick = 0;
 
@@ -63,6 +65,13 @@ class _WeekPageState extends State<WeekPage> {
     if (plans.isNotEmpty) {
       all = await Dao.studySessions(plans.first.id);
     }
+    final days = await Dao.examDays();
+    final done = <int>{};
+    for (final wm in mods) {
+      for (final t in wm.topics) {
+        if (await Dao.topicDone(t.id)) done.add(t.id);
+      }
+    }
     final range = _weekRange(header['start_date'], widget.week);
     final inWeek = [
       for (final s in all)
@@ -73,6 +82,11 @@ class _WeekPageState extends State<WeekPage> {
       modules = mods;
       sessions = inWeek;
       weekKinds = kinds;
+      doneTopics = done;
+      examDays = [
+        for (final d in days)
+          if (_dayInWeek(d, range)) d
+      ];
       weeks = plan == null || plan <= 0 ? 18 : plan;
       loading = false;
     });
@@ -83,6 +97,13 @@ class _WeekPageState extends State<WeekPage> {
     if (d == null) return null;
     final first = DateTime(d.year, d.month, d.day).add(Duration(days: (week - 1) * 7));
     return (first, first.add(const Duration(days: 6)));
+  }
+
+  bool _dayInWeek(ExamDay d, (DateTime, DateTime)? range) {
+    if (range == null) return false;
+    final date = DateTime.tryParse(d.date);
+    if (date == null) return false;
+    return !date.isBefore(range.$1) && !date.isAfter(range.$2);
   }
 
   bool _sessionInWeek(StudySession s, (DateTime, DateTime)? range) {
@@ -107,8 +128,14 @@ class _WeekPageState extends State<WeekPage> {
   Future<void> _markDone() async {
     final termId = AppState.I.currentTermId;
     if (termId == null) return;
-    final kind = weekKinds[widget.week] == 'done' ? 'teaching' : 'done';
-    await Dao.setWeekKind(termId, widget.week, kind);
+    final wasDone = weekKinds[widget.week] == 'done';
+    await Dao.setWeekKind(termId, widget.week, wasDone ? 'teaching' : 'done');
+    // Closing a week takes him to the next one: the term is walked week by
+    // week, not marked and left.
+    if (!wasDone && widget.week < weeks) {
+      AppState.I.openWeek(widget.week + 1);
+      return;
+    }
     await _load();
   }
 
@@ -196,6 +223,10 @@ class _WeekPageState extends State<WeekPage> {
                   ],
                 ),
                 _stepper(),
+                if (examDays.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  _examWeekCard(),
+                ],
                 const SizedBox(height: 14),
                 Text('MODULES THIS WEEK',
                     style: TextStyle(
@@ -262,6 +293,49 @@ class _WeekPageState extends State<WeekPage> {
           ),
         ),
       ],
+    );
+  }
+
+  /// The week's review in one place when an exam falls in it: the exam, and
+  /// every topic of the week with what it holds.
+  Widget _examWeekCard() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: AppCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Pill('Exam week', color: const Color(0xFFA9701F), bg: T.amberSoft),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => AppState.I.go(17),
+                  child: const Text('Review plan'),
+                ),
+              ],
+            ),
+            for (final d in examDays)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('${d.title} · ${d.date} · ${d.daysLeft} days left',
+                    style: TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600, color: T.ink)),
+              ),
+            const SizedBox(height: 6),
+            Text('Everything this week asks for, in one place:',
+                style: TextStyle(fontSize: 10.5, color: T.muted)),
+            for (final wm in modules)
+              for (final t in wm.topics)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('· ${t.name} — ${count(t.questionCount, 'question')}',
+                      style: TextStyle(fontSize: 11, color: T.inkSoft)),
+                ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -463,6 +537,11 @@ class _WeekPageState extends State<WeekPage> {
                 ],
               ),
             ),
+            if (doneTopics.contains(t.id))
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Pill('Done', color: T.green, bg: T.greenSoft, small: true),
+              ),
             Icon(Icons.chevron_right, size: 16, color: T.faint),
           ],
         ),

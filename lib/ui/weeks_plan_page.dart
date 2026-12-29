@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
+import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'system.dart';
@@ -22,6 +23,7 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
   Map<int, WeekSummary> plan = const {};
   Map<int, String> names = const {};
   Map<int, String> kinds = const {};
+  List<Module> unplaced = const [];
 
   @override
   void initState() {
@@ -50,6 +52,7 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
       final w = (days / 7).floor() + 1;
       now = w < 1 ? 1 : (w > total ? total : w);
     }
+    final mods = await Dao.modules_();
     final summaries = await Dao.weekSummaries(termId);
     final weekNames = await Dao.weekNames(termId);
     final weekKinds = await Dao.weekKinds(termId);
@@ -60,6 +63,7 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
       plan = summaries;
       names = weekNames;
       kinds = weekKinds;
+      unplaced = [for (final m in mods) if (m.weekStart == null) m];
       loading = false;
     });
   }
@@ -80,6 +84,9 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
                   subtitle:
                       'Every week of the semester, the current one marked; open any week to see its modules',
                   actions: [
+                    ActionTile(Icons.auto_awesome_motion_outlined,
+                        tooltip: 'Plan the weeks',
+                        onTap: AppState.I.canEdit ? _planInOrder : null),
                     ActionTile(Icons.add,
                         tooltip: 'Add a week',
                         onTap: AppState.I.canEdit ? _addWeek : null),
@@ -106,6 +113,73 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
                       ],
                     ),
                   ),
+                if (!loading && unplaced.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  Text('NOT PLACED',
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w700,
+                          color: T.muted)),
+                  const SizedBox(height: 6),
+                  Text(
+                      'These modules have no week yet, so they are in no plan. Put one in the next free week, or plan them all in order.',
+                      style: TextStyle(fontSize: 10.5, color: T.faint, height: 1.4)),
+                  const SizedBox(height: 6),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: T.card,
+                      borderRadius: T.cardRadius,
+                      border: Border.all(color: T.border),
+                      boxShadow: T.cardShadow,
+                    ),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < unplaced.length; i++)
+                          Container(
+                            decoration: BoxDecoration(
+                              border: Border(
+                                  top: BorderSide(
+                                      color: i == 0
+                                          ? Colors.transparent
+                                          : T.borderSoft)),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(unplaced[i].name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: T.ink)),
+                                        Text(
+                                            '${unplaced[i].code} · ${count(unplaced[i].topicCount, 'topic')}',
+                                            style: TextStyle(
+                                                fontSize: 10, color: T.muted)),
+                                      ],
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        _placeInNextWeek(unplaced[i]),
+                                    child: Text('Put it in week ${_nextFreeWeek()}'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (!loading) ...[
                   const SizedBox(height: 10),
                   Row(
@@ -134,6 +208,33 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
         ),
       ],
     );
+  }
+
+  int _nextFreeWeek() {
+    for (var w = 1; w <= weeks; w++) {
+      final s = plan[w];
+      if (s == null || s.modules == 0) return w;
+    }
+    return weeks;
+  }
+
+  Future<void> _placeInNextWeek(Module m) async {
+    await Dao.saveModuleWeeks(m.id, start: _nextFreeWeek());
+    AppState.I.refresh();
+    await _load();
+  }
+
+  Future<void> _planInOrder() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) return;
+    final placed = await Dao.planModulesInOrder(termId, weeks);
+    AppState.I.refresh();
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(placed == 0
+            ? 'Every module already has its week.'
+            : 'Placed $placed ${placed == 1 ? 'module' : 'modules'} in order, one a week. Move any of them by opening its week.')));
   }
 
   Future<void> _addWeek() async {
@@ -231,8 +332,8 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                        s == null
-                            ? 'Not planned yet'
+                        s == null || s.modules == 0
+                            ? 'No module'
                             : '${count(s.modules, 'module')} · ${count(s.topics, 'topic')} · ${count(s.questions, 'question')}',
                         style: TextStyle(fontSize: 10, color: T.muted)),
                   ],
