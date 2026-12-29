@@ -186,7 +186,9 @@ class _ChapterPageState extends State<ChapterPage> {
       final mod = modules.where((m) => m.id == t.moduleId).firstOrNull;
       final list = ready[1] as List<Topic>;
       AppState.I.chapterBook = mod?.name;
-      AppState.headerTitle.value = mod?.name ?? 'Chapter';
+      // The bar carries the chapter itself, the same name the head shows, so
+      // every chapter is labelled the same way while it is read.
+      AppState.headerTitle.value = t.name;
       setState(() {
         topic = t;
         book = mod;

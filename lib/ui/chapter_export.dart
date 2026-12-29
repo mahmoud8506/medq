@@ -329,7 +329,24 @@ List<SlideText> _chapterSlides(ChapterPack pack, {String? book}) {
       ],
     ));
   }
-  return slides;
+  // One footer through the whole chapter: its own name (and the book it comes
+  // from), beside the slide number the deck writes in the foot.
+  final label = (book ?? '').trim().isEmpty ? pack.topic.name : '${pack.topic.name} · ${book!.trim()}';
+  return [
+    for (final s in slides)
+      SlideText(
+        title: s.title,
+        lines: s.lines,
+        notes: s.notes,
+        kind: s.kind,
+        kicker: s.kicker,
+        footer: s.footer.trim().isEmpty || s.footer == 'MedQ' ? label : s.footer,
+        image: s.image,
+        caption: s.caption,
+        table: s.table,
+        bullets: s.bullets,
+      ),
+  ];
 }
 
 // ------------------------------------------------------------------- menus
