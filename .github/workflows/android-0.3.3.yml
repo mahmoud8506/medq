@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.25
+name: MedQ APK 0.3.26
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.25+37' pubspec.yaml
+          grep -qx 'version: 0.3.26+38' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -63,25 +63,22 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='37' versionName='0.3.25'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='38' versionName='0.3.26'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.25
+          tag_name: medq-build-0.3.26
           target_commitish: ${{ github.sha }}
-          name: MedQ 0.3.25 - the book and the papers
+          name: MedQ 0.3.26 - the topic page's buttons
           body: |
-            MedQ 0.3.25 — the book and the papers
+            MedQ 0.3.26 — the topic page's buttons
             
-            - The book is one book now: its totals on top, every module with the weeks it runs in and where you stopped, and its chapters underneath. Each chapter shows which week it belongs to, a tick for read, and a small button to that topic's questions.
-            - Semester weeks are edited where they are read: open a week to change its name and type (Teaching / Exam / Holiday), add a week or remove the last one, and the plan and the timetable follow the same count. The week strip scrolls inside the card, so no week gets cut off.
-            - Week page fixes: no "Week 0" before the first week, the review and "what you got wrong" buttons each on their own line, and the bottom bar is no longer cut off.
-            - One icon family: question bank, modules, account.
-            - A topic now says what examines it: a Mock exam block and an Exam block under the blueprint, each paper opening from there with how many questions of that topic it holds.
-            - A question says which paper it is in — "in Midterm · Mock final" — in the question bank and on the topic page.
-            - From any question you can put it into an exam or a mock exam: pick an existing paper or make a new one from the same sheet.
+            - Practice these questions now starts: the topic page no longer stays on screen over the practice run.
+            - "Open the module" on the same page had the same fault and is fixed with it.
+            - A topic with no mock exam or exam yet no longer shows a dead line: each empty block has a button that picks one of the topic's questions and opens the add-to-a-paper sheet already set to Mock exam or Exam.
+            - One question in a topic is fine — practice starts and runs that single question.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
