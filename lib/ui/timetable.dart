@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../models.dart';
+import '../state.dart';
 import '../theme.dart';
 import '../timetable_import.dart';
 import '../xlsx.dart';
@@ -28,6 +29,7 @@ class TimetableSection extends StatefulWidget {
     required this.sessions,
     required this.weekNames,
     required this.weekKinds,
+    this.plannedWeeks,
     required this.examDays,
     required this.modules,
     required this.groups,
@@ -42,6 +44,10 @@ class TimetableSection extends StatefulWidget {
   final List<StudySession> sessions;
   final Map<int, String> weekNames;
   final Map<int, String> weekKinds;
+
+  /// The length of the plan, when he has set one. The plan and the timetable
+  /// are the same weeks, so a week added to one appears in the other.
+  final int? plannedWeeks;
   final List<ExamDay> examDays;
   final List<Module> modules;
   final List<ClassGroup> groups;
@@ -61,7 +67,6 @@ const _kinds = ['teaching', 'exam', 'holiday'];
 class _TimetableSectionState extends State<TimetableSection> {
   int week = 1;
   int? _day;
-  final _strip = ScrollController();
 
   DateTime get _semesterStart {
     final d = widget.start;
@@ -81,6 +86,8 @@ class _TimetableSectionState extends State<TimetableSection> {
   }
 
   int _weeksFor() {
+    final planned = widget.plannedWeeks;
+    if (planned != null && planned > 0) return planned.clamp(4, 60);
     var weeks = 16;
     final last = widget.examDays
         .map((e) => e.day)
@@ -195,38 +202,14 @@ class _TimetableSectionState extends State<TimetableSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            height: 34,
-            child: ListView.separated(
-              controller: _strip,
-              scrollDirection: Axis.horizontal,
-              itemCount: _weeks,
-              separatorBuilder: (_, __) => const SizedBox(width: 5),
-              itemBuilder: (context, i) {
-                final w = i + 1;
-                final kind = _kind(w);
-                final selected = w == week;
-                final (bg, fg) = switch (kind) {
-                  'exam' => (T.amberSoft, const Color(0xFFA9701F)),
-                  'holiday' => (T.borderSoft, T.faint),
-                  _ => (T.greenSoft, T.green),
-                };
-                return GestureDetector(
-                  onTap: () => setState(() => week = w),
-                  child: Container(
-                    width: 34,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected ? T.card : bg,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: selected ? T.indigo : Colors.transparent, width: 1.5),
-                    ),
-                    child: Text('$w',
-                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: selected ? T.indigo : fg)),
-                  ),
-                );
-              },
-            ),
+          // The weeks wrap instead of running off the card: every week of the
+          // term stays whole, and a long term simply takes more rows.
+          Wrap(
+            spacing: 5,
+            runSpacing: 5,
+            children: [
+              for (var w = 1; w <= _weeks; w++) _weekChip(w),
+            ],
           ),
           const SizedBox(height: 9),
           Row(
@@ -238,9 +221,168 @@ class _TimetableSectionState extends State<TimetableSection> {
               _legendDot(const Color(0xFFCFC3AE), 'Holiday'),
             ],
           ),
+          const SizedBox(height: 10),
+          // The week he picked, what it is and what it is called, with the one
+          // button that changes all of it in place.
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Week $week · ${_kindLabel(_kind(week))}'
+                  '${(widget.weekNames[week] ?? '').isEmpty ? '' : ' · ${widget.weekNames[week]}'}',
+                  style: TextStyle(fontSize: 11.5, color: T.muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton.icon(
+                onPressed: () => _editWeek(week),
+                icon: const Icon(Icons.edit_outlined, size: 14),
+                label: const Text('Edit week', style: TextStyle(fontSize: 11.5)),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: AppState.I.canEdit ? _addWeek : null,
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Add a week', style: TextStyle(fontSize: 11.5)),
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              ),
+              const SizedBox(width: 4),
+              TextButton.icon(
+                onPressed: AppState.I.canEdit && _weeks > 1 ? _removeWeek : null,
+                icon: const Icon(Icons.remove, size: 15),
+                label: const Text('Remove the last week', style: TextStyle(fontSize: 11.5)),
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              ),
+            ],
+          ),
         ],
       ),
     );
+  }
+
+  /// One week on the strip: its number, its state by colour, and a ring when
+  /// it is the week on screen. Tapping it brings that week up underneath.
+  Widget _weekChip(int w) {
+    final kind = _kind(w);
+    final selected = w == week;
+    final (bg, fg) = switch (kind) {
+      'exam' => (T.amberSoft, const Color(0xFFA9701F)),
+      'holiday' => (T.borderSoft, T.faint),
+      _ => (T.greenSoft, T.green),
+    };
+    return GestureDetector(
+      onTap: () => setState(() => week = w),
+      child: Container(
+        width: 34,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? T.card : bg,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+              color: selected ? T.indigo : Colors.transparent, width: 1.5),
+        ),
+        child: Text('$w',
+            style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? T.indigo : fg)),
+      ),
+    );
+  }
+
+  String _kindLabel(String kind) => switch (kind) {
+        'exam' => 'Exam week',
+        'holiday' => 'Holiday',
+        _ => 'Teaching',
+      };
+
+  /// The week's own page: its name and its type, saved together, so the plan,
+  /// the strip and the grid all read the same week.
+  Future<void> _editWeek(int w) async {
+    final nameC = TextEditingController(text: widget.weekNames[w] ?? '');
+    var kind = _kind(w);
+    if (!_kinds.contains(kind)) kind = 'teaching';
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('Week $w', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameC,
+                autofocus: true,
+                decoration: const InputDecoration(
+                    labelText: 'Week name', hintText: 'e.g. Hypertension week'),
+              ),
+              const SizedBox(height: 14),
+              Text('What the week is',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: T.muted)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final k in _kinds)
+                    ChoiceChip(
+                      label: Text(_kindLabel(k), style: const TextStyle(fontSize: 11.5)),
+                      selected: kind == k,
+                      onSelected: (_) => setLocal(() => kind = k),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    await Dao.setWeekName(widget.termId, w, nameC.text);
+    await Dao.setWeekKind(widget.termId, w, kind);
+    await widget.onReload();
+  }
+
+  Future<void> _addWeek() async {
+    await Dao.setPlanWeekCount(widget.termId, _weeks + 1);
+    AppState.I.refresh();
+    await widget.onReload();
+  }
+
+  /// Removing the last week is refused while a module still runs in it, so the
+  /// timetable never drops a week the plan still uses.
+  Future<void> _removeWeek() async {
+    if (_weeks <= 1) return;
+    final busy = [
+      for (final m in widget.modules)
+        if ((m.weekEnd ?? m.weekStart ?? 0) >= _weeks) m
+    ];
+    if (busy.isNotEmpty && mounted) {
+      final names = busy.take(3).map((m) => m.name).join(', ');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'Week $_weeks still holds ${busy.length == 1 ? 'a module' : 'modules'}: $names. Move ${busy.length == 1 ? 'it' : 'them'} first.')));
+      return;
+    }
+    await Dao.setPlanWeekCount(widget.termId, _weeks - 1);
+    AppState.I.refresh();
+    if (week > _weeks - 1) setState(() => week = _weeks - 1);
+    await widget.onReload();
   }
 
   Widget _legendDot(Color c, String label) => Row(mainAxisSize: MainAxisSize.min, children: [

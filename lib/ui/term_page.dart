@@ -74,6 +74,10 @@ class _TermPageState extends State<TermPage> {
   Map<int, int> blueprint = const {};
   List<ExamRow> papers = const [];
   int? planId;
+
+  /// How long the plan is: the timetable reads the same number, so a week added
+  /// to the plan shows up here and a week added here shows up in the plan.
+  int? plannedWeeks;
   List<StudyPlan> plans = const [];
   bool loading = true;
 
@@ -112,6 +116,7 @@ class _TermPageState extends State<TermPage> {
     final days = await Dao.examDays();
     final names = await Dao.weekNames(termId);
     final kinds = await Dao.weekKinds(termId);
+    final planned = await Dao.planWeekCount(termId);
     final groups = await Dao.classGroups(termId);
     if (!mounted) return;
     setState(() {
@@ -119,6 +124,7 @@ class _TermPageState extends State<TermPage> {
       files = f;
       weekNames = names;
       weekKinds = kinds;
+      plannedWeeks = planned;
       classGroups = groups;
       modules = mods;
       topicsByModule = byModule;
@@ -528,6 +534,7 @@ class _TermPageState extends State<TermPage> {
       sessions: sessions,
       weekNames: weekNames,
       weekKinds: weekKinds,
+      plannedWeeks: plannedWeeks,
       examDays: examDays,
       modules: modules,
       groups: classGroups,
@@ -1072,26 +1079,47 @@ class _TermPageState extends State<TermPage> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                // The caption sits above the field instead of floating on
+                // its border, so the word never covers the field it names.
                 SizedBox(
                   width: compact ? c.maxWidth : 260,
-                  child: DropdownButtonFormField<int>(
-                    initialValue: planId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Plan'),
-                    items: [
-                      for (final p in plans)
-                        DropdownMenuItem(
-                            value: p.id,
-                            child: Text(p.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13)))
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 2, bottom: 5),
+                        child: Text('Plan',
+                            style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: .4,
+                                color: T.muted)),
+                      ),
+                      DropdownButtonFormField<int>(
+                        initialValue: planId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding:
+                              EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                        ),
+                        items: [
+                          for (final p in plans)
+                            DropdownMenuItem(
+                                value: p.id,
+                                child: Text(p.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13)))
+                        ],
+                        onChanged: (v) async {
+                          if (v == null) return;
+                          setState(() => planId = v);
+                          await _load();
+                        },
+                      ),
                     ],
-                    onChanged: (v) async {
-                      if (v == null) return;
-                      setState(() => planId = v);
-                      await _load();
-                    },
                   ),
                 ),
                 if (compact) ...[

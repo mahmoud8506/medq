@@ -595,39 +595,43 @@ subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: 30,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _weeks,
-            separatorBuilder: (_, __) => const SizedBox(width: 5),
-            itemBuilder: (context, i) {
-              final w = i + 1;
-              final kind = weekKinds[w] ?? 'teaching';
-              final (bg, fg) = switch (kind) {
-                'exam' => (T.amberSoft, const Color(0xFFA9701F)),
-                'holiday' => (T.borderSoft, T.faint),
-                _ => (T.greenSoft, T.green),
-              };
-              final now = w == _week;
-              return InkWell(
+        // Every week of the term, wrapped rather than run off the card, so
+        // the last week is never cut in half at the edge.
+        Wrap(
+          spacing: 5,
+          runSpacing: 5,
+          children: [
+            for (var w = 1; w <= _weeks; w++)
+              InkWell(
                 onTap: () => AppState.I.go(12),
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
                   width: 30,
+                  height: 30,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                      color: now ? T.indigo : bg,
+                      color: w == _week
+                          ? T.indigo
+                          : switch (weekKinds[w] ?? 'teaching') {
+                              'exam' => T.amberSoft,
+                              'holiday' => T.borderSoft,
+                              _ => T.greenSoft,
+                            },
                       borderRadius: BorderRadius.circular(8)),
                   child: Text('$w',
                       style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: now ? Colors.white : fg)),
+                          color: w == _week
+                              ? Colors.white
+                              : switch (weekKinds[w] ?? 'teaching') {
+                                  'exam' => const Color(0xFFA9701F),
+                                  'holiday' => T.faint,
+                                  _ => T.green,
+                                })),
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
         if (weekNames.isNotEmpty)
           Padding(
