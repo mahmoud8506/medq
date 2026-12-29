@@ -1,0 +1,464 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../last_read.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'book_questions_page.dart';
+import 'course_spec.dart';
+import 'material_viewer.dart';
+import 'system.dart';
+import 'widgets.dart';
+
+/// Everything about one topic in one place: the chapter it holds, its files,
+/// its own questions, the specification that covers it and the blueprint rows
+/// that ask for it. Opened from a week, from a module or from the book.
+class TopicHubPage extends StatefulWidget {
+  final int topicId;
+  const TopicHubPage({super.key, required this.topicId});
+
+  @override
+  State<TopicHubPage> createState() => _TopicHubPageState();
+}
+
+class _TopicHubPageState extends State<TopicHubPage> {
+  bool loading = true;
+  Topic? topic;
+  Module? module;
+  int chapterNumber = 0;
+  bool read = false;
+  List<Question> questions = const [];
+  List<MaterialItem> materials = const [];
+  Map<String, String> spec = const {};
+  int blueprintCount = 0;
+  int blueprintTotal = 0;
+  int _tick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = AppState.I.tick;
+    AppState.I.addListener(_onState);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    AppState.I.removeListener(_onState);
+    super.dispose();
+  }
+
+  void _onState() {
+    if (AppState.I.tick != _tick) {
+      _tick = AppState.I.tick;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final t = await Dao.topic(widget.topicId);
+    if (t == null) {
+      if (mounted) setState(() => loading = false);
+      return;
+    }
+    final mods = await Dao.modules_();
+    final i = mods.indexWhere((m) => m.id == t.moduleId);
+    final m = i < 0 ? null : mods[i];
+    final list = await Dao.topics(t.moduleId);
+    final index = list.indexWhere((x) => x.id == t.id);
+    final readSet = await ReadChapters.get(t.moduleId);
+    final qs = await Dao.questions(QuestionFilter(topicId: t.id, limit: 500));
+    final mats = await Dao.materials(moduleId: t.moduleId);
+    final termId = AppState.I.currentTermId;
+    var s = <String, String>{};
+    var bp = 0;
+    var bpTotal = 0;
+    if (termId != null) {
+      s = await Dao.specForTopic(termId, t.moduleId, t.id);
+      bp = await Dao.blueprintTargetFor(termId, t.id);
+      final all = await Dao.blueprintTargets(termId);
+      bpTotal = all.values.fold<int>(0, (a, b) => a + b);
+    }
+    if (!mounted) return;
+    AppState.I.topicHubName = t.name;
+    setState(() {
+      topic = t;
+      module = m;
+      chapterNumber = index < 0 ? 0 : index + 1;
+      read = readSet.contains(t.id);
+      questions = qs;
+      materials = [for (final x in mats) if (x.topicId == t.id) x];
+      spec = s;
+      blueprintCount = bp;
+      blueprintTotal = bpTotal;
+      loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = topic;
+    if (loading) {
+      return const Center(
+          child: Padding(
+              padding: EdgeInsets.all(32), child: CircularProgressIndicator()));
+    }
+    if (t == null) {
+      return const Center(child: Text('This topic is no longer here.'));
+    }
+    final m = module;
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            key: PageStorageKey('topic-hub-${t.id}'),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PageHeader(
+                  title: t.name,
+                  subtitle:
+                      '${m == null ? '' : '${m.code} ${m.name} · '}${count(questions.length, 'question')}',
+                  actions: [
+                    if (m != null)
+                      ActionTile(Icons.layers_outlined,
+                          tooltip: 'The module',
+                          onTap: () => AppState.I.openModuleTopics(m.id)),
+                  ],
+                ),
+                _section('THE CHAPTER'),
+                _chapterCard(t),
+                _section('MATERIAL${materials.isEmpty ? '' : ' · ${materials.length}'}'),
+                _materialsCard(),
+                _section('QUESTIONS · ${questions.length}'),
+                _questionsBlock(),
+                _section('COURSE SPECIFICATION'),
+                _specBlock(),
+                _section('BLUEPRINT'),
+                _blueprintBlock(),
+              ],
+            ),
+          ),
+        ),
+        PrimaryBar(
+          child: Row(
+            children: [
+              if (m != null)
+                TextButton(
+                  onPressed: () => AppState.I.openModuleTopics(m.id),
+                  child: const Text('Open the module'),
+                ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: PrimaryAction(
+                  label: 'Practice these questions',
+                  icon: Icons.play_arrow_rounded,
+                  onTap: questions.isEmpty
+                      ? null
+                      : () => AppState.I.practiceTopic(t.id, t.name),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _section(String text) => Padding(
+        padding: const EdgeInsets.only(top: 16, bottom: 8),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 10.5,
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w700,
+                color: T.muted)),
+      );
+
+  Widget _chapterCard(Topic t) {
+    final chars = (t.body ?? '').length;
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      child: InkWell(
+        onTap: () => AppState.I.openTopic(t.id),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                  color: T.indigoSoft, borderRadius: BorderRadius.circular(11)),
+              child: Icon(Icons.menu_book_outlined, size: 17, color: T.indigo),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      chapterNumber == 0
+                          ? 'The chapter'
+                          : 'Chapter $chapterNumber · ${t.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: T.ink)),
+                  const SizedBox(height: 2),
+                  Text(
+                      chars == 0
+                          ? 'Nothing written in it yet'
+                          : '${read ? 'Read' : 'Not read yet'} · ${chars > 1200 ? '${(chars / 1000).toStringAsFixed(1)}k characters' : '$chars characters'}',
+                      style: TextStyle(fontSize: 10.5, color: T.muted)),
+                ],
+              ),
+            ),
+            Text(read ? 'Read again' : 'Read',
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: T.indigoDeep)),
+            Icon(Icons.chevron_right, size: 18, color: T.faint),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _materialsCard() {
+    if (materials.isEmpty) {
+      return AppCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Text('No files on this topic yet.',
+            style: TextStyle(fontSize: 12, color: T.muted)),
+      );
+    }
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
+      child: Column(
+        children: [
+          for (final x in materials)
+            InkWell(
+              onTap: () => _openMaterial(x),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                          color: T.indigoSoft,
+                          borderRadius: BorderRadius.circular(8)),
+                      child: Icon(Icons.insert_drive_file_outlined,
+                          size: 14, color: T.indigo),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(x.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: T.ink)),
+                    ),
+                    Icon(Icons.chevron_right, size: 16, color: T.faint),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openMaterial(MaterialItem x) async {
+    final bytes = await Dao.materialBytes(x.id);
+    if (!mounted) return;
+    if (bytes == null || bytes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This file is not stored on the device.')));
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => MaterialViewerPage(
+        title: x.title,
+        filename: x.filename,
+        mimeType: x.mimeType,
+        bytes: bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+      ),
+    ));
+  }
+
+  Widget _questionsBlock() {
+    if (questions.isEmpty) {
+      return AppCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Text('No questions in this topic yet.',
+            style: TextStyle(fontSize: 12, color: T.muted)),
+      );
+    }
+    final shown = questions.take(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < shown.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: AppCard(
+              padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+              child: InkWell(
+                onTap: () => AppState.I.openQuestion(shown[i].id),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${i + 1}',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: T.faint)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(questionSnippet(shown[i]),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w600,
+                                  color: T.ink)),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Pill.type(shown[i].type),
+                              const SizedBox(width: 8),
+                              Text(
+                                  '${shown[i].marks.toStringAsFixed(0)} mark${shown[i].marks == 1 ? '' : 's'}',
+                                  style: TextStyle(
+                                      fontSize: 10, color: T.faint)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, size: 16, color: T.faint),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (questions.length > shown.length)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => BookQuestionsPage(
+                        moduleId: topic!.moduleId,
+                        topicId: topic!.id,
+                        title: topic!.name,
+                      ))),
+              child: Text('All ${questions.length} questions'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _specBlock() {
+    final m = module;
+    const fields = [
+      ('Content', 'content'),
+      ('Intended learning outcomes', 'ilos'),
+      ('Teaching methods', 'methods'),
+      ('Assessment weight', 'assessment'),
+    ];
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
+      child: Column(
+        children: [
+          for (final f in fields)
+            InkWell(
+              onTap: m == null
+                  ? null
+                  : () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) =>
+                          CourseSpecSheet(module: m, spec: spec))),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(f.$1,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: T.ink)),
+                    ),
+                    Flexible(
+                      child: Text(
+                          (spec[f.$2] ?? '').trim().isEmpty
+                              ? 'Not written'
+                              : (spec[f.$2]!).trim().split('\n').first,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: (spec[f.$2] ?? '').trim().isEmpty
+                                  ? T.amber
+                                  : T.muted)),
+                    ),
+                    Icon(Icons.chevron_right, size: 16, color: T.faint),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _blueprintBlock() {
+    final share = blueprintTotal == 0
+        ? 0
+        : (blueprintCount * 100 / blueprintTotal).round();
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Questions in the blueprint',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: T.ink)),
+              ),
+              Text(
+                  blueprintCount == 0
+                      ? 'None asked'
+                      : '${blueprintCount} · $share% of the paper',
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: blueprintCount == 0 ? T.amber : T.muted)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+              blueprintCount == 0
+                  ? 'The blueprint does not ask for this topic yet. Set it in the semester blueprint.'
+                  : 'Written against this topic in the semester blueprint.',
+              style: TextStyle(fontSize: 10.5, color: T.muted, height: 1.4)),
+        ],
+      ),
+    );
+  }
+}

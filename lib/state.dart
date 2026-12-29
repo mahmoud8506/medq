@@ -61,6 +61,8 @@ class AppState extends ChangeNotifier {
     topicPageId = null;
     moduleTopicsId = null;
     topicQuestionsId = null;
+    weekPageNo = null;
+    topicHubId = null;
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
@@ -121,6 +123,14 @@ class AppState extends ChangeNotifier {
 
   /// The name of that module, for the phone's app bar.
   String? moduleTopicsName;
+
+  /// The week of the term open on its own page, and the topic hub opened from
+  /// it. Both are steps in the app's own history, so back walks them.
+  int? weekPageNo;
+  int? topicHubId;
+
+  /// The name of the topic hub that is open, for the phone's app bar.
+  String? topicHubName;
 
   /// The topic whose questions are open: the third step of the same path.
   int? topicQuestionsId;
@@ -210,6 +220,8 @@ class AppState extends ChangeNotifier {
         topic: topicPageId,
         moduleTopics: moduleTopicsId,
         topicQuestions: topicQuestionsId,
+        weekPage: weekPageNo,
+        topicHub: topicHubId,
         questionEditor: questionEditorId,
         moduleEditor: moduleEditorId,
         examEditor: examEditorId,
@@ -226,6 +238,8 @@ class AppState extends ChangeNotifier {
       a.topic == b.topic &&
       a.moduleTopics == b.moduleTopics &&
       a.topicQuestions == b.topicQuestions &&
+      a.weekPage == b.weekPage &&
+      a.topicHub == b.topicHub &&
       a.questionEditor == b.questionEditor &&
       a.moduleEditor == b.moduleEditor &&
       a.examEditor == b.examEditor &&
@@ -249,6 +263,8 @@ class AppState extends ChangeNotifier {
     topicPageId = f.topic;
     moduleTopicsId = f.moduleTopics;
     topicQuestionsId = f.topicQuestions;
+    weekPageNo = f.weekPage;
+    topicHubId = f.topicHub;
     questionEditorId = f.questionEditor;
     moduleEditorId = f.moduleEditor;
     examEditorId = f.examEditor;
@@ -268,6 +284,8 @@ class AppState extends ChangeNotifier {
     topicPageId = null;
     moduleTopicsId = null;
     topicQuestionsId = null;
+    weekPageNo = null;
+    topicHubId = null;
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
@@ -332,6 +350,25 @@ class AppState extends ChangeNotifier {
   }
 
   void closeModuleTopics() => back();
+
+  /// One week of the term: its modules, their topics and its sessions.
+  void openWeek(int week) {
+    _push();
+    weekPageNo = week;
+    notifyListeners();
+  }
+
+  void closeWeek() => back();
+
+  /// The topic hub: the chapter, the material, the questions, the
+  /// specification and the blueprint of one topic, in one place.
+  void openTopicHub(int id) {
+    _push();
+    topicHubId = id;
+    notifyListeners();
+  }
+
+  void closeTopicHub() => back();
 
   /// One topic's questions: the last step of the path.
   void openTopicQuestions(int id) {
@@ -460,6 +497,8 @@ class AppState extends ChangeNotifier {
       bookModuleId != null ||
       moduleTopicsId != null ||
       topicQuestionsId != null ||
+      weekPageNo != null ||
+      topicHubId != null ||
       moduleEditorId != null ||
       topicPageId != null ||
       questionEditorId != null ||
@@ -475,6 +514,8 @@ class NavFrame {
   final int? topic;
   final int? moduleTopics;
   final int? topicQuestions;
+  final int? weekPage;
+  final int? topicHub;
   final int? questionEditor;
   final int? moduleEditor;
   final int? examEditor;
@@ -489,6 +530,8 @@ class NavFrame {
     this.topic,
     this.moduleTopics,
     this.topicQuestions,
+    this.weekPage,
+    this.topicHub,
     this.questionEditor,
     this.moduleEditor,
     this.examEditor,

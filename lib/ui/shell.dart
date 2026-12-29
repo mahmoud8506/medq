@@ -22,6 +22,8 @@ import 'weekly_report_page.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
 import 'module_topics_page.dart';
+import 'topic_hub_page.dart';
+import 'week_page.dart';
 import 'topic_questions_page.dart';
 import 'import_export.dart';
 import 'placeholders.dart';
@@ -169,6 +171,15 @@ class _AppShellState extends State<AppShell> {
     // stays set underneath and back returns to it.
     if (s.topicPageId != null) {
       return ChapterPage(topicId: s.topicPageId!);
+    }
+    // The week, and the topic hub opened from it: the week is the spine, and
+    // the topic is where its chapter, files, questions, specification and
+    // blueprint all meet.
+    if (s.topicHubId != null) {
+      return TopicHubPage(topicId: s.topicHubId!);
+    }
+    if (s.weekPageNo != null) {
+      return WeekPage(week: s.weekPageNo!);
     }
     // Modules > Topics > Questions: each step is its own page, and the step
     // under it stays set, so back walks the path one level at a time.
@@ -781,7 +792,16 @@ class _AppShellState extends State<AppShell> {
     // Each crumb carries the step it goes back to, so a three-level path
     // (Modules > a module > a topic) reads as a path and every level is a tap.
     final crumbs = <(String, VoidCallback?)>[];
-    if (s.topicQuestionsId != null) {
+    if (s.topicHubId != null) {
+      crumbs.add(('Home', () => s.go(0)));
+      if (s.weekPageNo != null) {
+        crumbs.add(('Week ${s.weekPageNo}', () => s.closeTopicHub()));
+      }
+      crumbs.add((s.topicHubName ?? 'Topic', null));
+    } else if (s.weekPageNo != null) {
+      crumbs.add(('Home', () => s.go(0)));
+      crumbs.add(('Week ${s.weekPageNo}', null));
+    } else if (s.topicQuestionsId != null) {
       crumbs.add(('Modules', () => s.go(1)));
       if (s.moduleTopicsId != null) {
         crumbs.add(
@@ -930,6 +950,8 @@ class _AppShellState extends State<AppShell> {
 
   String _barTitle(AppState s) {
     if (!s.inEditor) return _shortBarTitle(AppState.pageTitle(s.nav));
+    if (s.topicHubId != null) return s.topicHubName ?? 'Topic';
+    if (s.weekPageNo != null) return 'Week ${s.weekPageNo}';
     if (s.topicQuestionsId != null) return s.topicQuestionsName ?? 'Questions';
     if (s.moduleTopicsId != null) return s.moduleTopicsName ?? 'Module';
     if (s.topicPageId != null) return s.chapterBook ?? 'Chapter';

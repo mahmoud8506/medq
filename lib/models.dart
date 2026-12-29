@@ -14,6 +14,11 @@ class Module {
   final int withExplanation;
   final String? folderName;
 
+  /// The weeks of the term this module runs through. Equal numbers mean one
+  /// week; null means it has not been placed in the plan yet.
+  final int? weekStart;
+  final int? weekEnd;
+
   const Module({
     required this.id,
     required this.code,
@@ -26,7 +31,17 @@ class Module {
     this.materialCount = 0,
     this.withExplanation = 0,
     this.folderName,
+    this.weekStart,
+    this.weekEnd,
   });
+
+  /// How many weeks the module runs over, at least one.
+  int get weekSpan {
+    final a = weekStart;
+    final b = weekEnd ?? a;
+    if (a == null || b == null) return 0;
+    return b < a ? 1 : b - a + 1;
+  }
 
   double get coverage => questionCount == 0 ? 0 : withExplanation / questionCount;
   int get missing => questionCount - withExplanation;
@@ -47,6 +62,10 @@ class Topic {
   /// selected from the database.
   final int? bodyLength;
 
+  /// The week this topic was pinned to by hand. When it is null the topic
+  /// follows its module's split.
+  final int? weekNo;
+
   const Topic({
     required this.id,
     required this.moduleId,
@@ -55,6 +74,7 @@ class Topic {
     this.questionCount = 0,
     this.body,
     this.bodyLength,
+    this.weekNo,
   });
 }
 

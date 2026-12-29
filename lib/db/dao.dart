@@ -760,6 +760,8 @@ class Dao {
           materialCount: (r['material_count'] ?? 0) as int,
           withExplanation: (r['with_expl'] ?? 0) as int,
           folderName: r['folder_name'] as String?,
+          weekStart: (r['week_start'] as num?)?.toInt(),
+          weekEnd: (r['week_end'] as num?)?.toInt(),
         )).toList();
   }
 
@@ -842,6 +844,7 @@ class Dao {
               position: (r['position'] ?? 0) as int,
               questionCount: (r['question_count'] ?? 0) as int,
               body: r['body'] as String?,
+              weekNo: (r['week_no'] as num?)?.toInt(),
             ))
         .toList();
   }
@@ -862,6 +865,7 @@ class Dao {
       position: (r['position'] ?? 0) as int,
       questionCount: (r['question_count'] ?? 0) as int,
       body: r['body'] as String?,
+      weekNo: (r['week_no'] as num?)?.toInt(),
     );
   }
 
@@ -1675,6 +1679,135 @@ class Dao {
       if (entry.value <= 0) continue;
       await b.insert('blueprint_targets', {'term_id': termId, 'topic_id': entry.key, 'count': entry.value});
     }
+  }
+
+  // ------------------------------------------------------------------ weeks
+
+  /// The modules of one week, each with the topics that fall in it and where
+  /// the module sits in the term: a module that runs over two weeks shows the
+  /// part this week is.
+  static Future<List<WeekModule>> weekModules(int termId, int week) async {
+    final mods = await modules_();
+    final out = <WeekModule>[];
+    for (final m in mods) {
+      final start = m.weekStart;
+      if (start == null) continue;
+      final end = m.weekEnd ?? start;
+      if (week < start || week > end) continue;
+      final all = await topics(m.id);
+      final parts = end < start ? 1 : end - start + 1;
+      final part = week - start + 1;
+      out.add(WeekModule(
+        module: m,
+        topics: _topicsInWeek(all, start, end, week),
+        parts: parts,
+        part: part,
+        totalTopics: all.length,
+        nextTopics: week < end ? _topicsInWeek(all, start, end, week + 1).length : 0,
+      ));
+    }
+    return out;
+  }
+
+  /// A module's topics divided across the weeks it runs over: by their order,
+  /// in equal parts, unless a topic was pinned to a week by hand.
+  static List<Topic> _topicsInWeek(
+      List<Topic> all, int start, int end, int week) {
+    if (all.isEmpty) return const [];
+    final parts = end < start ? 1 : end - start + 1;
+    if (parts == 1) return all;
+    final n = all.length;
+    return [
+      for (var i = 0; i < n; i++)
+        if ((all[i].weekNo ?? (start + (i * parts ~/ n))) == week) all[i]
+    ];
+  }
+
+  /// Every week of the term with what it holds, for the plan on Home.
+  static Future<Map<int, WeekSummary>> weekSummaries(int termId) async {
+    final mods = await modules_();
+    final out = <int, WeekSummary>{};
+    for (final m in mods) {
+      final start = m.weekStart;
+      if (start == null) continue;
+      final end = m.weekEnd ?? start;
+      final all = await topics(m.id);
+      for (var w = start; w <= end; w++) {
+        final inWeek = _topicsInWeek(all, start, end, w);
+        final s = out.putIfAbsent(w, () => WeekSummary());
+        s.modules += 1;
+        s.topics += inWeek.length;
+        s.questions += inWeek.fold<int>(0, (a, t) => a + t.questionCount);
+        if (s.firstModule == null) s.firstModule = m.name;
+      }
+    }
+    return out;
+  }
+
+  /// Places a module in the plan: the first and last week it runs through.
+  static Future<void> saveModuleWeeks(int moduleId,
+      {required int start, int? end}) async {
+    final b = await _db;
+    final last = end ?? start;
+    await b.update('modules', {'week_start': start, 'week_end': last},
+        where: 'id = ?', whereArgs: [moduleId]);
+  }
+
+  /// Pins a topic to a week, or lets it follow its module again when [week] is
+  /// null.
+  static Future<void> setTopicWeek(int topicId, int? week) async {
+    final b = await _db;
+    await b.update('topics', {'week_no': week},
+        where: 'id = ?', whereArgs: [topicId]);
+  }
+
+  /// The course specification of one topic: the rows written for the topic
+  /// itself, and the module's row under them wherever the topic has none.
+  static Future<Map<String, String>> specForTopic(
+      int termId, int moduleId, int topicId) async {
+    final module = await courseSpec(termId, moduleId);
+    final b = await _db;
+    final rows = await b.select('course_specs',
+        where: 'term_id = ? AND topic_id = ?', whereArgs: [termId, topicId]);
+    if (rows.isEmpty) return module;
+    final merged = Map<String, String>.from(module);
+    for (final field in const ['objectives', 'ilos', 'content', 'methods', 'assessment']) {
+      final value = (rows.first[field] ?? '') as String?;
+      if (value != null && value.trim().isNotEmpty) merged[field] = value;
+    }
+    return merged;
+  }
+
+  /// Saves the specification rows of one topic.
+  static Future<void> saveTopicSpec(
+      int termId, int moduleId, int topicId, Map<String, String> values) async {
+    final b = await _db;
+    final rows = await b.select('course_specs',
+        where: 'term_id = ? AND topic_id = ?', whereArgs: [termId, topicId]);
+    final data = {
+      'term_id': termId,
+      'module_id': moduleId,
+      'topic_id': topicId,
+      'objectives': values['objectives'] ?? '',
+      'ilos': values['ilos'] ?? '',
+      'content': values['content'] ?? '',
+      'methods': values['methods'] ?? '',
+      'assessment': values['assessment'] ?? '',
+    };
+    if (rows.isEmpty) {
+      await b.insert('course_specs', data);
+    } else {
+      await b.update('course_specs', data, where: 'id = ?', whereArgs: [rows.first['id']]);
+    }
+  }
+
+  /// How many questions the blueprint asks of one topic.
+  static Future<int> blueprintTargetFor(int termId, int topicId) async {
+    final b = await _db;
+    final rows = await b.select('blueprint_targets',
+        where: 'term_id = ? AND topic_id = ?', whereArgs: [termId, topicId]);
+    if (rows.isEmpty) return 0;
+    return (rows.first['count'] as num?)?.toInt() ?? 0;
   }
 
   // ------------------------------------------------------------- settings
@@ -2743,4 +2876,38 @@ class Dao {
     final db = await _db;
     await db.delete('exam_assignments', where: 'id = ?', whereArgs: [id]);
   }
+}
+
+/// One module as it appears in a week of the plan.
+class WeekModule {
+  final Module module;
+  final List<Topic> topics;
+
+  /// How many weeks the module runs over, and which of them this is.
+  final int parts;
+  final int part;
+
+  /// Topics in the whole module, and how many come in its next week.
+  final int totalTopics;
+  final int nextTopics;
+
+  const WeekModule({
+    required this.module,
+    required this.topics,
+    required this.parts,
+    required this.part,
+    required this.totalTopics,
+    this.nextTopics = 0,
+  });
+
+  bool get spans => parts > 1;
+  int get questionCount => topics.fold<int>(0, (a, t) => a + t.questionCount);
+}
+
+/// What one week holds, for the plan on Home.
+class WeekSummary {
+  int modules = 0;
+  int topics = 0;
+  int questions = 0;
+  String? firstModule;
 }

@@ -119,6 +119,10 @@ class Db {
       'ALTER TABLE topics ADD COLUMN body TEXT',
       'ALTER TABLE questions ADD COLUMN suggested_min REAL NOT NULL DEFAULT 0',
       'ALTER TABLE attempts ADD COLUMN user_id INTEGER',
+      'ALTER TABLE modules ADD COLUMN week_start INTEGER',
+      'ALTER TABLE modules ADD COLUMN week_end INTEGER',
+      'ALTER TABLE topics ADD COLUMN week_no INTEGER',
+      'ALTER TABLE course_specs ADD COLUMN topic_id INTEGER',
     ]) {
       try {
         await b.execute(ddl);
