@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.21
+name: MedQ APK 0.3.22
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.21+33' pubspec.yaml
+          grep -qx 'version: 0.3.22+34' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -63,25 +63,23 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='33' versionName='0.3.21'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='34' versionName='0.3.22'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.21
+          tag_name: medq-build-0.3.22
           target_commitish: ${{ github.sha }}
-          name: MedQ 0.3.21 - modules open their questions
+          name: MedQ 0.3.22 - tapping a question opens it
           body: |
-            Modules: every modules page now opens its chapter's questions. The
-            row itself in the module editor, the row's menu (Questions and Files),
-            the questions tile on each card in the modules list, the book page's
-            chapter menu and the chapter reader's menu all open that chapter's
-            questions, and the questions list shows one chapter with its own
-            title instead of the whole book.
+            Tapping a question: in the questions list of a book or a chapter, and
+            in the weakest-ten list on the Performance page, a tap now opens that
+            question instead of opening it underneath the list. The list closes
+            itself first, so the question is what comes up.
 
-            Wording: the counts read "1 question" and "1 file", not
-            "1 questions" and "1 files".
+            The question editor no longer comes up blank when the question's
+            module or topic is missing from the current semester's list.
 
             Nothing else changed in this build.
           files: build/app/outputs/flutter-apk/app-release.apk
