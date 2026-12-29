@@ -10,20 +10,22 @@ import 'system.dart';
 /// already exists or a new one made for it. The topic page's Mock exam and
 /// Exam blocks are built from what this writes, so a question flagged here
 /// shows up there and on the question itself.
-Future<void> addQuestionToExamSheet(BuildContext context, Question q) async {
+Future<void> addQuestionToExamSheet(BuildContext context, Question q,
+    {bool initialMock = false}) async {
   await showModalBottomSheet<void>(
     context: context,
     backgroundColor: T.canvas,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
-    builder: (ctx) => _AddToExamSheet(question: q),
+    builder: (ctx) => _AddToExamSheet(question: q, initialMock: initialMock),
   );
 }
 
 class _AddToExamSheet extends StatefulWidget {
   final Question question;
-  const _AddToExamSheet({required this.question});
+  final bool initialMock;
+  const _AddToExamSheet({required this.question, this.initialMock = false});
 
   @override
   State<_AddToExamSheet> createState() => _AddToExamSheetState();
@@ -37,6 +39,7 @@ class _AddToExamSheetState extends State<_AddToExamSheet> {
   @override
   void initState() {
     super.initState();
+    mock = widget.initialMock;
     _load();
   }
 

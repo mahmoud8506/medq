@@ -283,6 +283,26 @@ class AppState extends ChangeNotifier {
     searchModuleId = f.search;
   }
 
+  /// The pages that sit over a tab, cleared in one place. The shell checks
+  /// these before the tab itself, so a tap that changes the tab without
+  /// clearing them changes the state and the screen never moves: the button
+  /// looks dead. The frame pushed just before holds them all, so back still
+  /// returns to exactly the page the tap came from.
+  void _clearPages() {
+    bookModuleId = null;
+    moduleEditorId = null;
+    topicPageId = null;
+    moduleTopicsId = null;
+    topicQuestionsId = null;
+    weekPageNo = null;
+    topicHubId = null;
+    questionEditorId = null;
+    examEditorId = null;
+    paperExamId = null;
+    searchModuleId = null;
+    lessonSession = null;
+  }
+
   void go(int index) {
     // A tab is a fresh root: nothing under it to go back to.
     _frames.clear();
@@ -352,6 +372,10 @@ class AppState extends ChangeNotifier {
   /// questions of any topic on it.
   void openModuleTopics(int id) {
     _push();
+    // The module's topics are a page of their own, and the shell checks the
+    // topic page, the week and the topic's questions before it: leaving any of
+    // them set made the "Open the module" tap do nothing at all.
+    _clearPages();
     moduleTopicsId = id;
     moduleTopicsName = null;
     notifyListeners();
@@ -423,14 +447,14 @@ class AppState extends ChangeNotifier {
     practiceTopicId = topicId;
     practiceTopicName = topicName;
     nav = 3;
-    // The practice screen replaces the view; the chapter it came from is kept
-    // in the frame, so back returns to it.
-    bookModuleId = null;
-    moduleEditorId = null;
-    topicPageId = null;
-    questionEditorId = null;
-    examEditorId = null;
-    paperExamId = null;
+    // The practice screen replaces the view; the page it came from is kept in
+    // the frame, so back returns to it. Every page over the tab is cleared,
+    // not just the editors: leaving the topic page set made this button do
+    // nothing at all when it was tapped from the topic page itself.
+    _clearPages();
+    practiceWeekNo = null;
+    practiceWeekName = null;
+    practiceWrongIds = const [];
     notifyListeners();
   }
 

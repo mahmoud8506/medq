@@ -7,6 +7,7 @@ import '../last_read.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'add_to_exam.dart';
 import 'book_questions_page.dart';
 import 'material_viewer.dart';
 import 'medq_dialog.dart';
@@ -526,17 +527,112 @@ class _TopicHubPageState extends State<TopicHubPage> {
     await _load();
   }
 
+  /// Picks one of this topic's questions, then opens the sheet that puts it
+  /// into an exam or a mock exam. This is how an empty block gets filled.
+  Future<void> _addOneToPaper(bool mock) async {
+    final picked = await showModalBottomSheet<Question>(
+      context: context,
+      backgroundColor: T.canvas,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Which question goes in?',
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700, color: T.ink)),
+              const SizedBox(height: 4),
+              Text('${count(questions.length, 'question')} in this topic.',
+                  style: TextStyle(fontSize: 11.5, color: T.muted)),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (var i = 0; i < questions.length; i++)
+                      InkWell(
+                        onTap: () => Navigator.pop(ctx, questions[i]),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${i + 1}',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: T.faint)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(questionSnippet(questions[i]),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        height: 1.4,
+                                        color: T.ink)),
+                              ),
+                              Icon(Icons.chevron_right,
+                                  size: 16, color: T.faint),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await addQuestionToExamSheet(context, picked, initialMock: mock);
+    if (mounted) await _load();
+  }
+
   /// The papers of one kind that carry this topic's questions. Each row opens
   /// the paper, so the topic page is a way into the exam itself.
   Widget _papersBlock(List<(ExamRow, int)> papers, {required bool mock}) {
     if (papers.isEmpty) {
+      // An empty block still has to lead somewhere: tapping it does nothing,
+      // so the card carries the way to fill it.
       return AppCard(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Text(
-            mock
-                ? 'No mock exam carries this topic\u2019s questions yet. Add one from a question.'
-                : 'No exam carries this topic\u2019s questions yet. Add one from a question.',
-            style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.4)),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+                mock
+                    ? 'No mock exam carries this topic\u2019s questions yet.'
+                    : 'No exam carries this topic\u2019s questions yet.',
+                style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.4)),
+            if (questions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: TextButton.icon(
+                  onPressed: () => _addOneToPaper(mock),
+                  icon: const Icon(Icons.add, size: 15),
+                  label: Text(
+                      mock
+                          ? 'Put one of its questions in a mock exam'
+                          : 'Put one of its questions in an exam',
+                      style: const TextStyle(fontSize: 11.5)),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                  ),
+                ),
+              ),
+          ],
+        ),
       );
     }
     return AppCard(
