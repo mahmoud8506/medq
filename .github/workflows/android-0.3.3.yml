@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.24+36' pubspec.yaml
+          grep -qx 'version: 0.3.25+37' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -63,15 +63,15 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='36' versionName='0.3.24'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='37' versionName='0.3.25'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.24
+          tag_name: medq-build-0.3.25
           target_commitish: ${{ github.sha }}
-          name: MedQ 0.3.24 - the week flow
+          name: MedQ 0.3.25 - the book and the papers
           body: |
             Home: the week he is in, the weeks plan, the book he is on, the term
             at a glance, the next exam.
