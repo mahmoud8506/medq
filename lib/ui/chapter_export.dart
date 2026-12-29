@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import '../chapter_markup.dart';
+import '../chapter_slides.dart';
 import '../chapter_text.dart';
 import '../db/dao.dart';
 import '../docx.dart';
@@ -284,122 +285,26 @@ List<Object> _chapterBlocks(ChapterPack pack, {bool first = false}) {
 
 // ------------------------------------------------------------------ PowerPoint
 
-List<SlideText> _chapterSlides(ChapterPack pack, {String? book, String kicker = ''}) {
-  final slides = <SlideText>[];
-  final footer = book ?? 'MedQ';
-  final body = (pack.body ?? '').trim();
-  final paras = body.isEmpty
-      ? <String>[]
-      : body
-          .split(RegExp(r'\n\s*\n'))
-          .map((p) => p.trim())
-          .where((p) => p.isNotEmpty)
-          .toList();
-
-  // Cover: the chapter, its book and what is inside it.
-  slides.add(SlideText(
-    title: pack.topic.name,
-    lines: [
-      if ((book ?? '').isNotEmpty) book!,
-      '${paras.length} sections'
-          '${pack.images.isNotEmpty ? ' · ${pack.images.length} pictures' : ''}'
-          '${pack.tables.isNotEmpty ? ' · ${pack.tables.length} tables' : ''}'
-          '${pack.questions.isNotEmpty ? ' · ${pack.questions.length} questions' : ''}',
+List<SlideText> _chapterSlides(ChapterPack pack, {String? book}) {
+  return buildChapterDeck(DeckInput(
+    chapterTitle: pack.topic.name,
+    bookName: book ?? '',
+    body: pack.body ?? '',
+    images: pack.images,
+    imageTitles: pack.imageTitles,
+    tables: [
+      for (final t in pack.tables) DeckTable(t.columns, t.rows, title: t.title),
     ],
-    notes: body,
-    kind: 'cover',
-    kicker: kicker.isEmpty ? 'MedQ · chapter' : kicker,
-    footer: footer,
-  ));
-
-  // One idea per slide: a heading taken from the paragraph, then its lines.
-  for (final para in paras) {
-    final sentences = para
-        .split(RegExp(r'(?<=[.!?])\s+'))
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
-    if (sentences.isEmpty) continue;
-    final heading = sentences.first.length <= 64
-        ? sentences.first
-        : '${sentences.first.substring(0, 61).trimRight()}…';
-    final rest = sentences.length > 1 ? sentences.sublist(1) : <String>[];
-    slides.add(SlideText(
-      title: heading,
-      lines: rest,
-      notes: para,
-      kind: 'question',
-      kicker: pack.topic.name,
-      footer: footer,
-    ));
-  }
-
-  for (var i = 0; i < pack.images.length; i++) {
-    slides.add(SlideText(
-      title: 'Figure ${i + 1}',
-      lines: const [],
-      notes: '',
-      kind: 'image',
-      kicker: pack.topic.name,
-      footer: footer,
-      image: pack.images[i],
-      caption: i < pack.imageTitles.length ? pack.imageTitles[i] : '',
-    ));
-  }
-
-  for (final t in pack.tables) {
-    slides.add(SlideText(
-      title: t.title.trim().isEmpty ? 'Table' : t.title,
-      lines: [
-        t.columns.join('   ·   '),
-        '',
-        for (final r in t.rows) r.join('   ·   '),
-      ],
-      notes: '',
-      kind: 'question',
-      kicker: pack.topic.name,
-      footer: footer,
-    ));
-  }
-
-  for (var i = 0; i < pack.questions.length; i++) {
-    final q = pack.questions[i];
-    slides.add(SlideText(
-      title: q.text,
-      lines: [for (final o in q.options) '${o.label}. ${o.text}'],
-      notes: 'Answer: ${_answerLine(q)}',
-      kind: 'question',
-      kicker: 'Question ${i + 1} of ${pack.questions.length}',
-      footer: footer,
-    ));
-    slides.add(SlideText(
-      title: 'Answer · Q${i + 1}',
-      lines: [
-        _answerLine(q),
-        if ((q.explanation ?? '').trim().isNotEmpty) '',
-        if ((q.explanation ?? '').trim().isNotEmpty) q.explanation!.trim(),
-      ],
-      notes: 'Answer: ${_answerLine(q)}',
-      kind: 'answer',
-      kicker: 'Answer',
-      footer: footer,
-    ));
-  }
-
-  slides.add(SlideText(
-    title: pack.topic.name,
-    lines: [
-      if ((book ?? '').isNotEmpty) book!,
-      'End of the chapter',
-      if (pack.questions.isNotEmpty)
-        '${pack.questions.length} practice questions close this chapter in MedQ',
+    questions: [
+      for (final q in pack.questions)
+        DeckQuestion(
+          q.text,
+          options: [for (final o in q.options) '${o.label}. ${o.text}'],
+          answer: _answerLine(q),
+          explanation: (q.explanation ?? '').trim(),
+        ),
     ],
-    notes: '',
-    kind: 'cover',
-    kicker: 'MedQ · chapter',
-    footer: footer,
   ));
-  return slides;
 }
 
 // ------------------------------------------------------------------- menus
@@ -574,8 +479,7 @@ Future<void> exportBookSheet(BuildContext context, {required Module book}) async
             footer: book.name,
           ),
           for (final pack in packs)
-            ..._chapterSlides(pack,
-                book: book.name, kicker: 'Chapter · ${pack.topic.name}'),
+            ..._chapterSlides(pack, book: book.name),
         ];
         final bytes = buildPptx(slides: slides);
         final where = await saveBytes('${book.code} ${book.name}.pptx', bytes,

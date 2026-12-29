@@ -26,6 +26,7 @@ Future<String> exportQuestionsToSlides(
       kind: 'cover',
       kicker: 'MedQ · teaching deck',
       footer: deckName,
+      bullets: false,
     ));
   }
   for (var i = 0; i < questions.length; i++) {
@@ -47,6 +48,7 @@ Future<String> exportQuestionsToSlides(
       kind: 'question',
       kicker: 'Question $number of ${questions.length} · ${q.typeLabel}',
       footer: deckName,
+      bullets: false,
     ));
     slides.add(SlideText(
       title: 'Answer · Q$number',
@@ -59,6 +61,7 @@ Future<String> exportQuestionsToSlides(
       kind: 'answer',
       kicker: 'Answer',
       footer: deckName,
+      bullets: false,
     ));
   }
   final bytes = buildPptx(slides: slides);

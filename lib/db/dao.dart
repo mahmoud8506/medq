@@ -2068,6 +2068,36 @@ class Dao {
         .toList();
   }
 
+  /// The files and links saved against one chapter, at the end of its text.
+  /// Pictures are left out: they are the chapter's figures and are shown
+  /// inside the text, not as material.
+  static Future<List<MaterialItem>> topicMaterials(int topicId) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT mt.*, m.name AS module_name, t.name AS topic_name
+      FROM materials mt
+      LEFT JOIN modules m ON m.id = mt.module_id
+      LEFT JOIN topics t ON t.id = mt.topic_id
+      WHERE mt.topic_id = ? AND LOWER(COALESCE(mt.mime_type, '')) NOT LIKE 'image/%'
+      ORDER BY mt.id ASC
+    ''', [topicId]);
+    return rows
+        .map((r) => MaterialItem(
+              id: r['id'] as int,
+              moduleId: r['module_id'] as int,
+              topicId: r['topic_id'] as int?,
+              title: (r['title'] ?? '') as String,
+              filename: r['filename'] as String?,
+              mimeType: r['mime_type'] as String?,
+              sizeBytes: (r['size_bytes'] ?? 0) as int,
+              link: r['link'] as String?,
+              filePath: r['file_path'] as String?,
+              moduleName: r['module_name'] as String?,
+              topicName: r['topic_name'] as String?,
+            ))
+        .toList();
+  }
+
   static Future<void> moveTopic(int moduleId, int id, int delta) async {
     final list = await topics(moduleId);
     final index = list.indexWhere((t) => t.id == id);

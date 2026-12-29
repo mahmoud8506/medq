@@ -73,6 +73,7 @@ class _ChapterPageState extends State<ChapterPage> {
   Module? book;
   List<Topic> chapters = const [];
   List<MaterialItem> images = const [];
+  List<MaterialItem> materials = const [];
   List<ChapterTable> tables = const [];
   final Map<int, Uint8List> imageBytes = {};
   bool bookmarked = false;
@@ -335,17 +336,20 @@ class _ChapterPageState extends State<ChapterPage> {
         Dao.topicImages(t.id),
         Dao.chapterTables(t.id),
         Bookmarks.load(),
+        Dao.topicMaterials(t.id),
       ]);
       if (!mounted || widget.topicId != requestedId) return;
       final imgs = data[0] as List<MaterialItem>;
       final ts = data[1] as List<ChapterTable>;
       final marks = data[2] as Set<int>;
+      final mats = data[3] as List<MaterialItem>;
       final entries = await Future.wait<MapEntry<int, List<int>?>>(
         imgs.map((m) async => MapEntry(m.id, await Dao.materialBytes(m.id))),
       );
       if (!mounted || widget.topicId != requestedId) return;
       setState(() {
         images = imgs;
+        materials = mats;
         tables = ts;
         bookmarked = marks.contains(t.id);
         imageBytes
@@ -403,6 +407,109 @@ class _ChapterPageState extends State<ChapterPage> {
     final next = i + delta;
     if (i < 0 || next < 0 || next >= chapters.length) return;
     AppState.I.openTopic(chapters[next].id, replace: true);
+  }
+
+  /// A file from the phone or a link, saved against this chapter, so it sits
+  /// at the end of the chapter and opens like every other material.
+  Future<void> _addMaterial() async {
+    final t = topic;
+    if (t == null) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: T.card,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                      color: T.border, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text('Add to this chapter',
+                  style: TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700, color: T.ink)),
+              const SizedBox(height: 3),
+              Text('It is saved inside the app with the chapter.',
+                  style: TextStyle(fontSize: 12, height: 1.45, color: T.muted)),
+              const SizedBox(height: 10),
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.upload_file_outlined, color: T.indigo),
+                title: Text('A file from the phone',
+                    style: TextStyle(fontSize: 13.5, color: T.ink)),
+                subtitle: Text('PDF, slides, Word, anything',
+                    style: TextStyle(fontSize: 11.5, color: T.muted)),
+                onTap: () => Navigator.pop(ctx, 'file'),
+              ),
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.link_rounded, color: T.indigo),
+                title: Text('A link',
+                    style: TextStyle(fontSize: 13.5, color: T.ink)),
+                subtitle: Text('A guideline, a video, a page',
+                    style: TextStyle(fontSize: 11.5, color: T.muted)),
+                onTap: () => Navigator.pop(ctx, 'link'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == null) return;
+    final folder = book?.name ?? t.name;
+    final bool added;
+    if (choice == 'file') {
+      added = await addMaterialFiles(context,
+          moduleId: t.moduleId, topicId: t.id, folderName: folder, topicName: t.name);
+    } else {
+      added = await addMaterialLink(context,
+          moduleId: t.moduleId, topicId: t.id, folderName: folder, topicName: t.name);
+    }
+    if (!added) return;
+    await _loadReaderExtras(widget.topicId, t);
+  }
+
+  Future<void> _removeMaterial(MaterialItem m) async {
+    final t = topic;
+    if (t == null) return;
+    final name = m.filename ?? m.title;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => MedqAlertDialog(
+        title: const Text('Remove this material?',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: Text(
+            '"$name" is taken out of this chapter. The chapter text stays as it is.',
+            style: const TextStyle(fontSize: 13, height: 1.5)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFB3261E)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await Dao.deleteMaterial(m.id);
+    await _loadReaderExtras(widget.topicId, t);
   }
 
   Future<void> _editText() async {
@@ -583,6 +690,13 @@ class _ChapterPageState extends State<ChapterPage> {
                         ChapterQuestionsFooter(topic: t, moduleId: book?.id),
                         const SizedBox(height: 16),
                         ChapterPracticeCard(topic: t, flat: true),
+                        const SizedBox(height: 16),
+                        ChapterMaterialsCard(
+                          materials: materials,
+                          onAdd: () => _addMaterial(),
+                          onOpen: (m) => openMaterialItem(context, m),
+                          onRemove: _removeMaterial,
+                        ),
                       ];
                       final wide = constraints.maxWidth >= 720;
                       final showEmpty = !bodyLoading && _readerEntries.isEmpty;

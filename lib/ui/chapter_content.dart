@@ -737,6 +737,147 @@ Future<void> openChapterImage(
   );
 }
 
+// ------------------------------------------------------------------- material
+
+/// The files and links that belong to one chapter, at the end of the reader:
+/// the slides of the lecture, a PDF saved from the phone, a link to a
+/// guideline. Tapping one opens it the way every other material opens.
+class ChapterMaterialsCard extends StatelessWidget {
+  final List<MaterialItem> materials;
+  final VoidCallback onAdd;
+  final Future<void> Function(MaterialItem) onOpen;
+  final Future<void> Function(MaterialItem) onRemove;
+
+  const ChapterMaterialsCard({
+    super.key,
+    required this.materials,
+    required this.onAdd,
+    required this.onOpen,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final links = materials.where(materialIsLink).length;
+    final files = materials.length - links;
+    final counts = [
+      '$files file${files == 1 ? '' : 's'}',
+      '$links link${links == 1 ? '' : 's'}',
+    ].join('  ·  ');
+    return AppCard(
+      title: 'Chapter materials',
+      subtitle: materials.isEmpty
+          ? 'Files and links saved with this chapter'
+          : counts,
+      stackTrailingWhenNarrow: true,
+      trailing: TextButton.icon(
+        onPressed: onAdd,
+        icon: const Icon(Icons.add_rounded, size: 16),
+        label: const Text('Add material'),
+      ),
+      child: materials.isEmpty
+          ? EmptyState(
+              icon: Icons.folder_open_outlined,
+              title: 'Nothing here yet',
+              message:
+                  'Add a file from the phone or a link; it sits at the end of this chapter and opens inside the app.',
+              action: TextButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Add material'),
+              ),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < materials.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: T.borderSoft),
+                  _ChapterMaterialRow(
+                    material: materials[i],
+                    onOpen: () => onOpen(materials[i]),
+                    onRemove: () => onRemove(materials[i]),
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+class _ChapterMaterialRow extends StatelessWidget {
+  final MaterialItem material;
+  final VoidCallback onOpen;
+  final VoidCallback onRemove;
+
+  const _ChapterMaterialRow({
+    required this.material,
+    required this.onOpen,
+    required this.onRemove,
+  });
+
+  IconData get _icon {
+    if (materialIsLink(material)) return Icons.link_rounded;
+    final mime = (material.mimeType ?? '').toLowerCase();
+    final name = (material.filename ?? material.title).toLowerCase();
+    if (mime == 'application/pdf' || name.endsWith('.pdf')) {
+      return Icons.picture_as_pdf_outlined;
+    }
+    if (mime.contains('presentation') || name.endsWith('.ppt') || name.endsWith('.pptx')) {
+      return Icons.slideshow_outlined;
+    }
+    if (mime.contains('word') || name.endsWith('.doc') || name.endsWith('.docx')) {
+      return Icons.description_outlined;
+    }
+    return Icons.insert_drive_file_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Icon(_icon, size: 17, color: T.indigo),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    material.filename ?? material.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12.8,
+                        fontWeight: FontWeight.w600,
+                        color: T.ink,
+                        height: 1.3),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    materialIsLink(material)
+                        ? 'Link'
+                        : materialSizeLabel(material),
+                    style: TextStyle(fontSize: 11, color: T.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton(
+              tooltip: 'Remove from this chapter',
+              visualDensity: VisualDensity.compact,
+              onPressed: onRemove,
+              icon: Icon(Icons.delete_outline, size: 16, color: T.faint),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // --------------------------------------------------------------------- tables
 
 class ChapterTablesCard extends StatelessWidget {

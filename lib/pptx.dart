@@ -1,7 +1,6 @@
-/// Builds a PowerPoint deck out of questions: one slide per question with its
-/// options, then a slide with the answer, which also sits in the speaker notes
-/// so the teacher sees it while presenting. Plain OOXML in a zip, so no extra
-/// package and it opens in PowerPoint, Keynote and Google Slides.
+/// Builds the deck: plain OOXML in a zip, so no extra package and it opens in
+/// PowerPoint, Keynote and Google Slides. One sheet for every slide, and a
+/// table is a real PowerPoint table, not a run of text with bars in it.
 library;
 
 import 'dart:convert';
@@ -9,11 +8,32 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+/// A table on a slide: the header row, the body rows, and how wide each column
+/// is relative to the others.
+class SlideTable {
+  final List<String> columns;
+  final List<List<String>> rows;
+
+  /// Relative column widths. Empty means every column is the same width.
+  final List<int> weights;
+
+  /// Body text size in hundredths of a point, the way OOXML writes it.
+  final int fontSize;
+
+  const SlideTable(
+    this.columns,
+    this.rows, {
+    this.weights = const [],
+    this.fontSize = 1200,
+  });
+}
+
 /// One slide's worth of content.
 ///
-/// [kind] picks the layout: `cover` for the deck's opening slide, `question`
-/// for a question slide, `answer` for the slide that follows it. [kicker] is the
-/// small line above the title, such as "Question 4 of 20".
+/// [kind] picks the layout: `cover` for the deck's opening slide, `contents`
+/// for the list of sections, `section` for the slide that opens a section,
+/// `content` for a slide of bullets, `table`, `image`, `question`, `answer`
+/// and `end`. [kicker] is the small line above the title.
 class SlideText {
   final String title;
   final List<String> lines;
@@ -21,20 +41,25 @@ class SlideText {
   final String kind;
   final String kicker;
   final String footer;
-
-  /// A picture shown on the slide, with the caption printed under it.
   final Uint8List? image;
   final String caption;
+  final SlideTable? table;
+
+  /// Bullets in front of the lines, or plain lines for a contents list and a
+  /// question's options.
+  final bool bullets;
 
   const SlideText({
     required this.title,
     this.lines = const [],
     this.notes = '',
-    this.kind = 'question',
+    this.kind = 'content',
     this.kicker = '',
     this.footer = '',
     this.image,
     this.caption = '',
+    this.table,
+    this.bullets = true,
   });
 }
 
@@ -42,25 +67,77 @@ const _ns = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
     'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 
+// The deck's sheet: a cream page, a quiet gold rule under the title, and the
+// slide number alone in the foot. Restrained on purpose, so the chapter's own
+// content is what stands out.
+const _cream = 'FFFDF9';
+const _brown = '7A4A20';
+const _gold = 'C08A3E';
+const _ink = '2B2A26';
+const _muted = '7A7367';
+const _band = 'FBF4E8';
+
+/// The slide is 13.333 x 7.5 inches, the usual 16:9 projector frame.
+const deckWidthEmu = 12192000;
+const deckHeightEmu = 6858000;
+const deckMarginEmu = 762000;
+const deckContentWidthEmu = 10668000;
+const deckTableTopEmu = 1720000;
+const deckTableBottomEmu = 6050000;
+
+/// How tall a table may grow on one slide before its rows move to the next.
+const deckTableMaxHeightEmu = deckTableBottomEmu - deckTableTopEmu;
+
+const _emuPerPoint = 12700;
+const _cellPadXEmu = 100000;
+const _cellPadYEmu = 45720;
+
 String _esc(String s) => s
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 
-String _para(String text, {int size = 2000, bool bold = false, int spaceAfter = 600, String color = '2B2A26'}) {
-  return '<a:p><a:pPr><a:spcAft><a:spcPts val="$spaceAfter"/></a:spcAft></a:pPr>'
-      '<a:r><a:rPr lang="en-US" sz="$size" b="${bold ? 1 : 0}" dirty="0">'
-      '<a:solidFill><a:srgbClr val="$color"/></a:solidFill></a:rPr>'
+/// The typeface of a run: Georgia for the titles, the theme's Calibri for the
+/// text, so the deck looks the same on a phone and on a projector.
+const _serif = 'Georgia';
+const _sans = 'Calibri';
+
+String _runProps(int size, {bool bold = false, String color = _ink, String face = _sans}) {
+  return '<a:rPr lang="en-US" sz="$size" b="${bold ? 1 : 0}" dirty="0">'
+      '<a:solidFill><a:srgbClr val="$color"/></a:solidFill>'
+      '<a:latin typeface="$face"/></a:rPr>';
+}
+
+String _para(
+  String text, {
+  int size = 1600,
+  bool bold = false,
+  int spaceBefore = 0,
+  int spaceAfter = 600,
+  String color = _ink,
+  String face = _sans,
+  String align = 'l',
+  bool bullet = false,
+}) {
+  // A numbered line already carries its own marker, so it gets no bullet.
+  final marked = bullet && !RegExp(r'^\d{1,3}[.)]\s').hasMatch(text);
+  final pPr = '<a:pPr algn="$align"${marked ? ' marL="285750" indent="-285750"' : ''}>'
+      '<a:spcBef><a:spcPts val="$spaceBefore"/></a:spcBef>'
+      '<a:spcAft><a:spcPts val="$spaceAfter"/></a:spcAft>'
+      '${marked ? '<a:buFont typeface="Arial"/><a:buChar char="•"/>' : '<a:buNone/>'}'
+      '</a:pPr>';
+  return '<a:p>$pPr<a:r>${_runProps(size, bold: bold, color: color, face: face)}'
       '<a:t>${_esc(text)}</a:t></a:r></a:p>';
 }
 
-String _textBox(int id, String name, int x, int y, int cx, int cy, List<String> paragraphs) {
+String _textBox(int id, String name, int x, int y, int cx, int cy, List<String> paragraphs,
+    {String anchor = 't'}) {
   return '<p:sp><p:nvSpPr><p:cNvPr id="$id" name="$name"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
       '<p:spPr><a:xfrm><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
       '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>'
-      '<p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720"><a:normAutofit/></a:bodyPr>'
-      '<a:lstStyle/>${paragraphs.join()}</p:txBody></p:sp>';
+      '<p:txBody><a:bodyPr wrap="square" anchor="$anchor" lIns="0" tIns="0" rIns="0" bIns="0">'
+      '<a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs.join()}</p:txBody></p:sp>';
 }
 
 /// The notes box carries a body placeholder, which is what PowerPoint and
@@ -74,32 +151,13 @@ String _notesBox(int id, String name, int x, int y, int cx, int cy, List<String>
       '${paragraphs.join()}</p:txBody></p:sp>';
 }
 
-/// A filled rectangle, the deck's header band and footer rule.
+/// A filled rectangle, the page's background and the small rules.
 String _rect(int id, String name, int x, int y, int cx, int cy, String color) {
   return '<p:sp><p:nvSpPr><p:cNvPr id="$id" name="$name"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
       '<p:spPr><a:xfrm><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
       '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
       '<a:solidFill><a:srgbClr val="$color"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>';
 }
-
-/// Paragraph with no spacing of its own, for the header band and footer.
-String _plain(String text, {int size = 1400, bool bold = false, String color = 'FFFDF9', String align = 'l'}) {
-  return '<a:p><a:pPr algn="$align"><a:spcBef><a:spcPts val="0"/></a:spcBef>'
-      '<a:spcAft><a:spcPts val="0"/></a:spcAft></a:pPr>'
-      '<a:r><a:rPr lang="en-US" sz="$size" b="${bold ? 1 : 0}" dirty="0">'
-      '<a:solidFill><a:srgbClr val="$color"/></a:solidFill></a:rPr>'
-      '<a:t>${_esc(text)}</a:t></a:r></a:p>';
-}
-
-// The deck's sheet: a cream page, a brown band across the top carrying the
-// title, a generous text column, and a quiet footer with the deck name and the
-// slide number. Same design language as the post card export.
-const _cream = 'FFFDF9';
-const _brown = '8C5A2B';
-const _gold = 'C98A2E';
-const _ink = '2B2A26';
-const _muted = '7A7367';
-const _sand = 'F3EADA';
 
 String _picture(int id, String name, int x, int y, int cx, int cy, String relId) {
   return '<p:pic><p:nvPicPr><p:cNvPr id="$id" name="$name"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
@@ -108,45 +166,295 @@ String _picture(int id, String name, int x, int y, int cx, int cy, String relId)
       '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
 }
 
-String _slideXml(SlideText slide, int number, int total) {
-  final cover = slide.kind == 'cover';
-  final answer = slide.kind == 'answer';
-  final bandColor = answer ? _gold : _brown;
-  final body = <String>[
-    if (slide.kicker.trim().isNotEmpty)
-      _plain(slide.kicker, size: 1200, color: 'F6E7D2'),
-    _plain(slide.title, size: cover ? 3600 : 2400, bold: true, color: _cream),
+// ------------------------------------------------------------------ tables
+
+/// How wide each column is on the slide, in EMU, from the columns' weights.
+List<int> tableWidths(List<int> weights, {int widthEmu = deckContentWidthEmu}) {
+  final n = weights.length;
+  if (n == 0) return const [];
+  final total = weights.fold<int>(0, (a, w) => a + w);
+  final out = <int>[];
+  var used = 0;
+  for (var i = 0; i < n; i++) {
+    final w = i == n - 1 ? widthEmu - used : (widthEmu * weights[i] / total).round();
+    out.add(w);
+    used += w;
+  }
+  return out;
+}
+
+/// How wide a run of text is at a size, in points, near enough for laying out
+/// a table: caps and digits are wider than lower case, spaces are narrow.
+double _textWidthPt(String text, int fontSize) {
+  final size = fontSize / 100; // the size is written in hundredths of a point
+  var width = 0.0;
+  for (final rune in text.runes) {
+    final ch = String.fromCharCode(rune);
+    if (ch == ' ') {
+      width += size * 0.27;
+    } else if (ch == '|') {
+      width += size * 0.25;
+    } else if (RegExp(r'[A-Z]').hasMatch(ch)) {
+      width += size * 0.62;
+    } else if (RegExp(r'[0-9]').hasMatch(ch)) {
+      width += size * 0.55;
+    } else if (RegExp(r'[il.,;:!|\[\]\(\)]').hasMatch(ch)) {
+      width += size * 0.28;
+    } else {
+      width += size * 0.52;
+    }
+  }
+  return width;
+}
+
+/// How many lines a cell's text takes in a column of [widthEmu].
+int cellLines(String text, int widthEmu, int fontSize) {
+  final usable = (widthEmu - 2 * _cellPadXEmu) / _emuPerPoint;
+  final gapWidth = fontSize / 100 * 0.27;
+  if (text.trim().isEmpty) return 1;
+  var lines = 1;
+  var lineWidth = 0.0;
+  var first = true;
+  for (final word in text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty)) {
+    final w = _textWidthPt(word, fontSize);
+    final gap = first ? 0.0 : gapWidth;
+    if (!first && lineWidth + gap + w > usable) {
+      lines++;
+      lineWidth = w;
+    } else {
+      lineWidth += gap + w;
+    }
+    first = false;
+  }
+  return lines;
+}
+
+/// A row's height in EMU: the tallest cell sets it, and the cell's padding is
+/// added on top.
+int tableRowHeight(List<String> row, List<int> widths, int fontSize) {
+  var lines = 1;
+  for (var c = 0; c < widths.length; c++) {
+    final text = c < row.length ? row[c] : '';
+    final n = cellLines(text, widths[c], fontSize);
+    if (n > lines) lines = n;
+  }
+  final points = lines * fontSize / 100 * 1.24 + 2 * (_cellPadYEmu / _emuPerPoint) + 2;
+  return (points * _emuPerPoint).round();
+}
+
+/// The height a whole table needs, header row included.
+int tableHeight(List<List<String>> rows, List<int> widths, int fontSize) {
+  var total = 0;
+  for (final row in rows) {
+    total += tableRowHeight(row, widths, fontSize);
+  }
+  return total;
+}
+
+String _cell(String text, int width, int fontSize, {bool header = false, bool band = false}) {
+  final fill = header ? _brown : (band ? _band : 'FFFFFF');
+  final color = header ? _cream : _ink;
+  final lines = text.split(RegExp(r'\n'));
+  final paras = <String>[
+    for (final line in lines)
+      line.trim().isEmpty
+          ? '<a:p><a:pPr><a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft></a:pPr>'
+              '<a:endParaRPr lang="en-US" sz="$fontSize"/></a:p>'
+          : '<a:p><a:pPr><a:spcBef><a:spcPts val="0"/></a:spcBef>'
+              '<a:spcAft><a:spcPts val="0"/></a:spcAft><a:buNone/></a:pPr>'
+              '<a:r>${_runProps(fontSize, bold: header, color: color)}'
+              '<a:t>${_esc(line.trim())}</a:t></a:r></a:p>',
   ];
+  const line = '<a:solidFill><a:srgbClr val="D9CBB3"/></a:solidFill>';
+  return '<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${paras.join()}</a:txBody>'
+      '<a:tcPr marL="$_cellPadXEmu" marR="$_cellPadXEmu" marT="$_cellPadYEmu" marB="$_cellPadYEmu" anchor="ctr">'
+      '<a:lnL w="6350">$line</a:lnL><a:lnR w="6350">$line</a:lnR>'
+      '<a:lnT w="6350">$line</a:lnT><a:lnB w="6350">$line</a:lnB>'
+      '<a:solidFill><a:srgbClr val="$fill"/></a:solidFill></a:tcPr></a:tc>';
+}
+
+/// A native PowerPoint table, laid out from the top of the body area.
+String _tableFrame(int id, String name, SlideTable table, int x, int y, int cx) {
+  final widths = tableWidths(table.weights.isEmpty
+      ? List<int>.filled(table.columns.length, 1)
+      : table.weights, widthEmu: cx);
+  final rows = <List<String>>[table.columns, ...table.rows];
+  final heights = [for (final row in rows) tableRowHeight(row, widths, table.fontSize)];
+  final total = heights.fold<int>(0, (a, h) => a + h);
+  final b = StringBuffer();
+  b.write('<p:graphicFrame><p:nvGraphicFramePr>'
+      '<p:cNvPr id="$id" name="$name"/>'
+      '<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr>'
+      '<p:nvPr/></p:nvGraphicFramePr>'
+      '<p:xfrm><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$total"/></p:xfrm>'
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">'
+      '<a:tbl><a:tblPr firstRow="1" bandRow="1"/>'
+      '<a:tblGrid>${[for (final w in widths) '<a:gridCol w="$w"/>'].join()}</a:tblGrid>');
+  for (var r = 0; r < rows.length; r++) {
+    b.write('<a:tr h="${heights[r]}">');
+    for (var c = 0; c < widths.length; c++) {
+      final text = c < rows[r].length ? rows[r][c] : '';
+      b.write(_cell(text, widths[c], table.fontSize, header: r == 0, band: r.isEven));
+    }
+    b.write('</a:tr>');
+  }
+  b.write('</a:tbl></a:graphicData></a:graphic></p:graphicFrame>');
+  return b.toString();
+}
+
+// ------------------------------------------------------------------- slides
+
+/// How large the bullets can be and still fit the body area: the type has to
+/// stay readable, so a full slide keeps its lines short instead of shrinking.
+int _bodySize(List<String> lines) {
+  var rows = 0;
+  for (final line in lines) {
+    rows += (line.length / 68).ceil().clamp(1, 8);
+  }
+  if (rows <= 3) return 2400;
+  if (rows <= 5) return 2200;
+  if (rows <= 7) return 2000;
+  if (rows <= 9) return 1800;
+  return 1600;
+}
+
+int _titleSize(String title, {int base = 2800}) {
+  final n = title.trim().length;
+  if (n <= 46) return base;
+  if (n <= 70) return base - 400;
+  if (n <= 100) return base - 700;
+  return base - 1000;
+}
+
+String _slideXml(SlideText slide, int number, int total) {
+  final kind = slide.kind;
+  final dark = kind == 'cover' || kind == 'end';
   final shapes = <String>[
-    _rect(3, 'Page', 0, 0, 12192000, 6858000, _cream),
-    _rect(4, 'Band', 0, 0, 12192000, cover ? 2600000 : 1500000, bandColor),
-    if (!cover) _rect(5, 'Rule', 0, 1500000, 12192000, 30000, _sand),
-    _textBox(6, 'Content', 762000, cover ? 620000 : 240000, 10668000, cover ? 1500000 : 1120000, body),
-    if (slide.lines.isNotEmpty)
-      _textBox(
-        7,
+    _rect(3, 'Page', 0, 0, deckWidthEmu, deckHeightEmu, dark ? _brown : _cream),
+  ];
+
+  if (kind == 'cover' || kind == 'end') {
+    shapes.add(_rect(4, 'Accent', deckMarginEmu, 1980000, 1000000, 42000, _gold));
+    if (slide.kicker.trim().isNotEmpty) {
+      shapes.add(_textBox(5, 'Kicker', deckMarginEmu, 1680000, deckContentWidthEmu, 260000,
+          [_para(slide.kicker, size: 1300, bold: true, color: 'EFD6AE', spaceAfter: 0)]));
+    }
+    final size = kind == 'end' ? 3400 : _titleSize(slide.title, base: 4000);
+    shapes.add(_textBox(6, 'Title', deckMarginEmu, 2160000, deckContentWidthEmu, 1500000,
+        [_para(slide.title, size: size, bold: true, color: _cream, face: _serif, spaceAfter: 0)]));
+    if (slide.lines.isNotEmpty) {
+      shapes.add(_textBox(7, 'Subtitle', deckMarginEmu, 3820000, deckContentWidthEmu, 1400000, [
+        for (final line in slide.lines)
+          _para(line, size: 1600, color: 'F3E6D2', spaceBefore: 0, spaceAfter: 500),
+      ]));
+    }
+    shapes.add(_textBox(8, 'Brand', deckMarginEmu, 6150000, deckContentWidthEmu, 300000,
+        [_para(slide.footer.isEmpty ? 'MedQ' : slide.footer, size: 1100, color: 'D8C4A4', spaceAfter: 0)]));
+  } else {
+    // The small line above the title, the title itself and the gold rule are
+    // the same on every light slide, so the deck reads as one document. A
+    // section title and a question sit lower, with their content centred, so
+    // a single line on the slide still looks deliberate.
+    final section = kind == 'section';
+    final statement = kind == 'question' || kind == 'answer';
+    // The same four marks on every light slide, moved to where the content of
+    // that kind of slide wants them: a rule, the small line, the title, the
+    // body. A section title and a question sit lower, so one line still reads
+    // as a designed slide rather than an empty one.
+    final int ruleY;
+    final int kickerY;
+    final int titleY;
+    final int titleH;
+    final int bodyY;
+    final int bodyH;
+    if (section) {
+      kickerY = 2450000;
+      ruleY = 2760000;
+      titleY = 2900000;
+      titleH = 1400000;
+      bodyY = 4400000;
+      bodyH = 1600000;
+    } else if (statement) {
+      kickerY = 1900000;
+      ruleY = 2210000;
+      titleY = 2340000;
+      titleH = 1400000;
+      bodyY = 3300000;
+      bodyH = 2600000;
+    } else {
+      ruleY = 1560000;
+      kickerY = 400000;
+      titleY = 680000;
+      titleH = 820000;
+      bodyY = deckTableTopEmu;
+      bodyH = deckTableMaxHeightEmu;
+    }
+
+    if (slide.kicker.trim().isNotEmpty) {
+      shapes.add(_textBox(5, 'Kicker', deckMarginEmu, kickerY, deckContentWidthEmu, 260000,
+          [_para(slide.kicker, size: 1150, bold: true, color: _gold, spaceAfter: 0)]));
+    }
+    final titleSize = section
+        ? 3400
+        : (statement ? (kind == 'answer' ? 2600 : 2400) : _titleSize(slide.title));
+    shapes.add(_textBox(6, 'Title', deckMarginEmu, titleY, deckContentWidthEmu, titleH,
+        [_para(slide.title, size: titleSize, bold: true, color: _brown, face: _serif, spaceAfter: 0)]));
+    shapes.add(_rect(7, 'Rule', deckMarginEmu, ruleY, 900000, 34000, _gold));
+
+    if (slide.table != null) {
+      shapes.add(_tableFrame(12, 'Table', slide.table!, deckMarginEmu, deckTableTopEmu,
+          deckContentWidthEmu));
+    }
+    if (kind == 'contents' && slide.lines.length > 7) {
+      // A long list of sections reads better in two columns than in one
+      // shrinking column.
+      final half = (slide.lines.length / 2).ceil();
+      const colWidth = 5100000;
+      shapes.add(_textBox(10, 'Body', deckMarginEmu, deckTableTopEmu, colWidth, deckTableMaxHeightEmu, [
+        for (final line in slide.lines.sublist(0, half))
+          _para(line, size: 1700, spaceBefore: 0, spaceAfter: 500),
+      ]));
+      if (slide.lines.length > half) {
+        shapes.add(_textBox(15, 'Body2', deckMarginEmu + 5560000, deckTableTopEmu, colWidth,
+            deckTableMaxHeightEmu, [
+          for (final line in slide.lines.sublist(half))
+            _para(line, size: 1700, spaceBefore: 0, spaceAfter: 500),
+        ]));
+      }
+    } else if (slide.lines.isNotEmpty) {
+      final size = statement
+          ? 2100
+          : (kind == 'contents' ? 1700 : (section ? 1600 : _bodySize(slide.lines)));
+      shapes.add(_textBox(
+        10,
         'Body',
-        762000,
-        cover ? 3500000 : 1800000,
-        10668000,
-        cover ? 2400000 : 3900000,
+        deckMarginEmu,
+        bodyY,
+        deckContentWidthEmu,
+        bodyH,
         [
           for (final line in slide.lines)
-            _para(line, size: cover ? 1800 : 1600, spaceAfter: 600, color: _ink),
+            _para(line,
+                size: size,
+                color: _ink,
+                bullet: slide.bullets,
+                spaceBefore: 0,
+                spaceAfter: slide.bullets ? 800 : 500),
         ],
-      ),
-    if (slide.image != null) ...[
-      _picture(11, 'Picture', 2200000, 1900000, 7800000, 3500000, 'rId3'),
-      if (slide.caption.trim().isNotEmpty)
-        _textBox(12, 'Caption', 1400000, 5480000, 9400000, 400000,
-            [_plain(slide.caption, size: 1100, color: _muted, align: 'ctr')]),
-    ],
-    _rect(8, 'FooterRule', 762000, 6180000, 10668000, 12000, 'E8DFD2'),
-    _textBox(9, 'Footer', 762000, 6280000, 8000000, 400000,
-        [_plain(slide.footer, size: 1000, color: _muted)]),
-    _textBox(10, 'Number', 10000000, 6280000, 1400000, 400000,
-        [_plain('$number / $total', size: 1000, color: _muted, align: 'r')]),
-  ];
+      ));
+    }
+    if (slide.image != null) {
+      shapes.add(_picture(11, 'Picture', 2000000, 1750000, 8200000, 3600000, 'rId3'));
+      if (slide.caption.trim().isNotEmpty) {
+        shapes.add(_textBox(13, 'Caption', deckMarginEmu, 5450000, deckContentWidthEmu, 340000,
+            [_para(slide.caption, size: 1150, color: _muted, align: 'ctr', spaceAfter: 0)]));
+      }
+    }
+    shapes.add(_rect(8, 'FooterRule', deckMarginEmu, 6180000, deckContentWidthEmu, 12000, 'E8DFD2'));
+    shapes.add(_textBox(14, 'Number', 10200000, 6240000, 1220000, 300000,
+        [_para('$number', size: 1000, color: _muted, align: 'r', spaceAfter: 0)]));
+  }
+
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
       '<p:sld $_ns><p:cSld><p:spTree>'
       '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
@@ -157,7 +465,9 @@ String _slideXml(SlideText slide, int number, int total) {
 
 String _notesXml(SlideText slide) {
   final body = <String>[
-    if (slide.notes.trim().isNotEmpty) _para(slide.notes, size: 1400, spaceAfter: 400),
+    if (slide.notes.trim().isNotEmpty)
+      for (final line in slide.notes.split(RegExp(r'\n')))
+        _para(line, size: 1400, spaceAfter: 400),
   ];
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
       '<p:notes $_ns><p:cSld><p:spTree>'
@@ -213,10 +523,10 @@ const _themeXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     '<a:clrScheme name="MedQ">'
     '<a:dk1><a:srgbClr val="2B2A26"/></a:dk1><a:lt1><a:srgbClr val="FFFDF9"/></a:lt1>'
     '<a:dk2><a:srgbClr val="3B2A18"/></a:dk2><a:lt2><a:srgbClr val="FBF7F0"/></a:lt2>'
-    '<a:accent1><a:srgbClr val="8C5A2B"/></a:accent1><a:accent2><a:srgbClr val="C98A2E"/></a:accent2>'
+    '<a:accent1><a:srgbClr val="7A4A20"/></a:accent1><a:accent2><a:srgbClr val="C08A3E"/></a:accent2>'
     '<a:accent3><a:srgbClr val="4B6B4A"/></a:accent3><a:accent4><a:srgbClr val="B4552F"/></a:accent4>'
-    '<a:accent5><a:srgbClr val="7A7367"/></a:accent5><a:accent6><a:srgbClr val="E8DFD2"/></a:accent6>'
-    '<a:hlink><a:srgbClr val="8C5A2B"/></a:hlink><a:folHlink><a:srgbClr val="7A7367"/></a:folHlink>'
+    '<a:accent5><a:srgbClr val="7A7367"/></a:accent5><a:accent6><a:srgbClr val="EFE4D2"/></a:accent6>'
+    '<a:hlink><a:srgbClr val="7A4A20"/></a:hlink><a:folHlink><a:srgbClr val="7A7367"/></a:folHlink>'
     '</a:clrScheme>'
     '<a:fontScheme name="MedQ">'
     '<a:majorFont><a:latin typeface="Georgia"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
