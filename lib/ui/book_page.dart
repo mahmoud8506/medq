@@ -567,6 +567,13 @@ class _BookPageState extends State<BookPage> {
                 icon: Icon(Icons.more_vert, size: 17, color: T.muted),
                 onSelected: (v) {
                   switch (v) {
+                    case 'questions':
+                      Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => BookQuestionsPage(
+                                moduleId: t.moduleId,
+                                topicId: t.id,
+                                title: t.name,
+                              )));
                     case 'up':
                       Dao.moveTopic(t.moduleId, t.id, -1).then((_) => _load());
                     case 'down':
@@ -578,6 +585,8 @@ class _BookPageState extends State<BookPage> {
                   }
                 },
                 itemBuilder: (ctx) => const [
+                  PopupMenuItem(value: 'questions', child: Text('Questions')),
+                  PopupMenuDivider(),
                   PopupMenuItem(value: 'up', child: Text('Move up')),
                   PopupMenuItem(value: 'down', child: Text('Move down')),
                   PopupMenuItem(value: 'rename', child: Text('Rename')),

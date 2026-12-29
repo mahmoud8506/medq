@@ -17,6 +17,7 @@ import '../state.dart';
 import '../theme.dart';
 import 'chapter_content.dart';
 import 'book_contents_page.dart';
+import 'book_questions_page.dart';
 import 'book_search_page.dart';
 import 'chapter_export.dart';
 import 'chapter_import.dart';
@@ -1647,6 +1648,13 @@ class _ChapterPageState extends State<ChapterPage> {
                   _editText();
                 case 'refs':
                   _editReferences();
+                case 'questions':
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => BookQuestionsPage(
+                            moduleId: t.moduleId,
+                            topicId: t.id,
+                            title: t.name,
+                          )));
                 case 'media':
                   _mediaSheet();
                 case 'size':
@@ -1668,6 +1676,7 @@ class _ChapterPageState extends State<ChapterPage> {
             itemBuilder: (ctx) => [
               const PopupMenuItem(value: 'text', child: Text('Edit the text')),
               const PopupMenuItem(value: 'refs', child: Text('References')),
+              const PopupMenuItem(value: 'questions', child: Text('Questions in this chapter')),
               const PopupMenuItem(
                   value: 'media', child: Text('Add picture or table')),
               PopupMenuItem(

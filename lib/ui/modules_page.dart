@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
+import 'book_questions_page.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -183,7 +184,7 @@ class _ModulesPageState extends State<ModulesPage> {
                           letterSpacing: 0.3)),
                 ),
                 const Spacer(),
-                Text('${m.questionCount} questions',
+                Text(count(m.questionCount, 'question'),
                     style: TextStyle(fontSize: 11.5, color: T.muted)),
                 const SizedBox(width: 6),
                 Icon(Icons.chevron_right, size: 18, color: T.faint),
@@ -208,9 +209,9 @@ class _ModulesPageState extends State<ModulesPage> {
             Row(
               children: [
                 _miniStat(
-                    Icons.account_tree_outlined, '${m.topicCount} topics'),
+                    Icons.account_tree_outlined, count(m.topicCount, 'topic')),
                 const SizedBox(width: 14),
-                _miniStat(Icons.folder_outlined, '${m.materialCount} files'),
+                _miniStat(Icons.folder_outlined, count(m.materialCount, 'file')),
                 const Spacer(),
                 Text('${(m.coverage * 100).round()}% explained',
                     style: TextStyle(
@@ -227,6 +228,10 @@ class _ModulesPageState extends State<ModulesPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                CardAction(Icons.help_outline_rounded,
+                    tooltip: 'Questions in this module',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => BookQuestionsPage(moduleId: m.id)))),
                 CardAction(Icons.edit_outlined,
                     tooltip: 'Edit module', onTap: () => AppState.I.openModule(m.id)),
                 if (AppState.I.canEdit)
