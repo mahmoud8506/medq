@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -46,11 +48,9 @@ class _ChapterPageState extends State<ChapterPage> {
   final Map<int, GlobalKey> _headingKeys = {};
   final ScrollController _scroll = ScrollController();
   final List<String> _sectionTitles = [];
+  final List<int> _sectionLevels = [];
   int _currentSection = 0;
-  bool _outlineOpen = true;
-  /// Once he opens or hides the map by hand, that choice stands for the rest of
-  /// this reading session and the scroll no longer moves it.
-  bool _outlineManual = false;
+  bool _outlineOpen = false;
 
   /// Where the reader was in each chapter, so reopening it comes back to the
   /// same section instead of the top.
@@ -81,22 +81,13 @@ class _ChapterPageState extends State<ChapterPage> {
     for (var s = 0; s < _sectionTitles.length; s++) {
       final box = _headingKeys[s]?.currentContext?.findRenderObject();
       if (box is! RenderBox) continue;
-      // The offset that would bring this heading to the top of the page: the
-      // section he is in is the last one whose heading has passed that line.
       final vp = RenderAbstractViewport.maybeOf(box);
       if (vp == null) continue;
       final start = vp.getOffsetToReveal(box, 0).offset;
       if (start <= _scroll.position.pixels + 28) cur = s;
     }
-    // The map folds itself away once he starts reading down the chapter, and
-    // comes back at the top, unless he has set it by hand.
-    final wantOpen = _scroll.position.pixels <= 8;
-    final mapMoves = !_outlineManual && wantOpen != _outlineOpen;
-    if (cur != _currentSection || mapMoves) {
-      setState(() {
-        _currentSection = cur;
-        if (mapMoves) _outlineOpen = wantOpen;
-      });
+    if (cur != _currentSection) {
+      setState(() => _currentSection = cur);
     }
   }
 
@@ -117,60 +108,122 @@ class _ChapterPageState extends State<ChapterPage> {
     if (old.topicId != widget.topicId) {
       setState(() {
         loading = true;
+        topic = null;
+        book = null;
+        chapters = const [];
+        images = const [];
+        tables = const [];
         imageBytes.clear();
+        bookmarked = false;
+        _outlineOpen = false;
+        _sectionTitles.clear();
+        _sectionLevels.clear();
+        _headingKeys.clear();
+        _folded.clear();
       });
       _load();
     }
   }
 
   Future<void> _load() async {
-    _currentSection = _lastSection[widget.topicId] ?? 0;
-    final t = await Dao.topic(widget.topicId);
-    Module? mod;
-    var list = <Topic>[];
-    if (t != null) {
-      final mods = await Dao.modules_();
-      mod = mods.where((m) => m.id == t.moduleId).firstOrNull;
-      list = await Dao.topics(t.moduleId);
-    }
-    final imgs = t == null ? <MaterialItem>[] : await Dao.topicImages(t.id);
-    final bytes = <int, Uint8List>{};
-    for (final m in imgs) {
-      final b = await Dao.materialBytes(m.id);
-      if (b != null && b.isNotEmpty) bytes[m.id] = Uint8List.fromList(b);
-    }
-    AppState.I.chapterBook = mod?.name;
-    AppState.headerTitle.value = mod?.name ?? 'Chapter';
-    if (t != null) await LastRead.set(t.moduleId, t.id);
-    if (!mounted) return;
-    setState(() {
-      topic = t;
-      book = mod;
-      chapters = list;
-      images = imgs;
-      imageBytes
-        ..clear()
-        ..addAll(bytes);
-      tables = t == null ? const [] : const [];
-      loading = false;
-    });
-    final scale = await ReaderSettings.fontScale();
-    final dark = await ReaderSettings.night();
-    if (mounted) {
+    final requestedId = widget.topicId;
+    final firstFrame = Stopwatch()..start();
+    _currentSection = _lastSection[requestedId] ?? 0;
+    try {
+      final t = await Dao.topic(requestedId);
+      if (!mounted || widget.topicId != requestedId) return;
+      if (t == null) {
+        AppState.I.chapterBook = null;
+        AppState.headerTitle.value = 'Chapter';
+        setState(() {
+          topic = null;
+          book = null;
+          chapters = const [];
+          images = const [];
+          tables = const [];
+          imageBytes.clear();
+          bookmarked = false;
+          loading = false;
+          _outlineOpen = false;
+        });
+        return;
+      }
+      // The chapter text and the small amount of book metadata needed for its
+      // first frame are fetched together. Images, tables and bookmark state
+      // are deliberately deferred until after that frame.
+      final ready = await Future.wait<Object?>([
+        Dao.modules_(),
+        Dao.topics(t.moduleId),
+        ReaderSettings.fontScale(),
+        ReaderSettings.night(),
+      ]);
+      if (!mounted || widget.topicId != requestedId) return;
+      final modules = ready[0] as List<Module>;
+      final mod = modules.where((m) => m.id == t.moduleId).firstOrNull;
+      final list = ready[1] as List<Topic>;
+      AppState.I.chapterBook = mod?.name;
+      AppState.headerTitle.value = mod?.name ?? 'Chapter';
       setState(() {
-        fontScale = scale;
-        night = dark;
+        topic = t;
+        book = mod;
+        chapters = list;
+        images = const [];
+        tables = const [];
+        imageBytes.clear();
+        bookmarked = false;
+        fontScale = ready[2] as double;
+        night = ready[3] as bool;
+        loading = false;
+        _outlineOpen = false;
+      });
+      unawaited(LastRead.set(t.moduleId, t.id));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.topicId != requestedId) return;
+        assert(() {
+          debugPrint('MedQ chapter first frame: ${firstFrame.elapsedMilliseconds} ms');
+          return true;
+        }());
+        unawaited(_loadReaderExtras(requestedId, t));
+      });
+    } catch (_) {
+      if (!mounted || widget.topicId != requestedId) return;
+      setState(() {
+        topic = null;
+        loading = false;
       });
     }
-    if (t != null) {
-      final ts = await Dao.chapterTables(t.id);
-      final marks = await Bookmarks.load();
-      if (mounted) {
-        setState(() {
-          tables = ts;
-          bookmarked = marks.contains(t.id);
-        });
-      }
+  }
+
+  Future<void> _loadReaderExtras(int requestedId, Topic t) async {
+    try {
+      final data = await Future.wait<Object?>([
+        Dao.topicImages(t.id),
+        Dao.chapterTables(t.id),
+        Bookmarks.load(),
+      ]);
+      if (!mounted || widget.topicId != requestedId) return;
+      final imgs = data[0] as List<MaterialItem>;
+      final ts = data[1] as List<ChapterTable>;
+      final marks = data[2] as Set<int>;
+      final entries = await Future.wait<MapEntry<int, List<int>?>>(
+        imgs.map((m) async => MapEntry(m.id, await Dao.materialBytes(m.id))),
+      );
+      if (!mounted || widget.topicId != requestedId) return;
+      setState(() {
+        images = imgs;
+        tables = ts;
+        bookmarked = marks.contains(t.id);
+        imageBytes
+          ..clear()
+          ..addEntries([
+            for (final entry in entries)
+              if (entry.value != null && entry.value!.isNotEmpty)
+                MapEntry(entry.key, Uint8List.fromList(entry.value!)),
+          ]);
+      });
+    } catch (_) {
+      // The chapter text is already visible; secondary content must not
+      // put the reader back behind a loading screen.
     }
   }
 
@@ -320,17 +373,13 @@ class _ChapterPageState extends State<ChapterPage> {
     final index = _index;
     final pages = bookPagination(chapters);
     final page = pages.pageOf(index);
-    return Column(
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Column(
       children: [
         _readerHeader(t, index),
         _progressStrip(pages, page),
-        // Design 3: the section map is pinned at the top of the chapter, and
-        // the text flows underneath it.
-        if (_sectionTitles.length >= 2)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-            child: _outline(night),
-          ),
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -477,6 +526,25 @@ class _ChapterPageState extends State<ChapterPage> {
         _sectionBar(),
         _readerBar(t, index),
       ],
+    ),
+        if (_outlineOpen && _sectionTitles.isNotEmpty)
+          Positioned.fill(
+            top: 59,
+            child: ModalBarrier(
+              dismissible: true,
+              color: Colors.black.withValues(alpha: .28),
+              onDismiss: () => setState(() => _outlineOpen = false),
+              semanticsLabel: 'Close chapter headings',
+            ),
+          ),
+        if (_outlineOpen && _sectionTitles.isNotEmpty)
+          Positioned(
+            top: 60,
+            right: 12,
+            width: MediaQuery.of(context).size.width * .8,
+            child: _outline(),
+          ),
+      ],
     );
   }
 
@@ -512,6 +580,7 @@ class _ChapterPageState extends State<ChapterPage> {
     setState(() {
       _folded.remove(section);
       _currentSection = section;
+      _outlineOpen = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _headingKeys[section]?.currentContext;
@@ -569,7 +638,7 @@ class _ChapterPageState extends State<ChapterPage> {
     var section = -1;
     var foldedNow = false;
     _sectionTitles.clear();
-    _headingKeys.clear();
+    _sectionLevels.clear();
     for (var i = 0; i < blocks.length; i++) {
       final block = blocks[i];
       if (block.table != null) {
@@ -617,7 +686,8 @@ class _ChapterPageState extends State<ChapterPage> {
         final folded = _folded.contains(section);
         foldedNow = folded;
         _sectionTitles.add(plainText(block.text));
-        _headingKeys[section] = GlobalKey();
+        _sectionLevels.add(block.level);
+        _headingKeys.putIfAbsent(section, () => GlobalKey());
         out.add(InkWell(
           key: _headingKeys[section],
           onTap: () => setState(() {
@@ -906,90 +976,130 @@ class _ChapterPageState extends State<ChapterPage> {
     return !RegExp(r'^\d').hasMatch(text);
   }
 
-  /// The top bar of the reader: back, the book name over the chapter position,
-  /// and the bookmark and search at the end.
-  /// The chapter's sections as a list he can open and close: a row takes him
-  /// straight to that section, and the row he is on is marked.
-  Widget _outline(bool night) {
-    if (_sectionTitles.length < 2) return const SizedBox.shrink();
-    return Container(
-      decoration: BoxDecoration(
-          color: T.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: T.border)),
+  /// The chapter's headings, opened from the reader app bar. The list is
+  /// built from the chapter's own heading blocks and tracks the visible section.
+  Widget _outline() {
+    if (_sectionTitles.isEmpty) return const SizedBox.shrink();
+    return Material(
+      color: T.card,
+      elevation: 10,
+      shadowColor: Colors.black.withValues(alpha: .16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: T.border, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            onTap: () => setState(() => _outlineOpen = !_outlineOpen),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
               child: Row(
                 children: [
-                  Text('SECTIONS · ${_sectionTitles.length}',
-                      style: TextStyle(
-                          fontSize: 10,
-                          letterSpacing: 1.4,
-                          fontWeight: FontWeight.w700,
-                          color: T.indigo)),
-                  const Spacer(),
-                  Text(_outlineOpen ? 'Hide' : 'Show',
-                      style: TextStyle(fontSize: 11, color: T.muted)),
-                  Icon(
-                      _outlineOpen
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: T.muted),
-                ],
-              ),
-            ),
-          ),
-          if (_outlineOpen)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 168),
-              child: ListView(
-                shrinkWrap: true,
-                padding: EdgeInsets.zero,
-                children: [
-            for (var i = 0; i < _sectionTitles.length; i++)
-              InkWell(
-                onTap: () => _jumpTo(i),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 22,
-                        child: Text(_ownNumber(_sectionTitles[i]) ?? '•',
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('IN THIS CHAPTER',
                             style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10,
+                                letterSpacing: 1.35,
                                 fontWeight: FontWeight.w700,
-                                color: i == _currentSection
-                                    ? T.indigo
-                                    : T.faint)),
-                      ),
-                      Expanded(
-                        child: Text(_outlineLabel(_sectionTitles[i]),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                                color: T.indigo)),
+                        const SizedBox(height: 3),
+                        Text('${_sectionTitles.length} sections',
                             style: TextStyle(
-                                fontSize: 12.5,
-                                height: 1.35,
-                                fontWeight: i == _currentSection
-                                    ? FontWeight.w700
-                                    : FontWeight.w400,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
                                 color: T.ink)),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ),
+                  IconButton(
+                    tooltip: 'Close chapter headings',
+                    onPressed: () => setState(() => _outlineOpen = false),
+                    icon: Icon(Icons.close_rounded, size: 19, color: T.muted),
+                    constraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 36),
+                    padding: EdgeInsets.zero,
+                  ),
                 ],
               ),
             ),
-        ],
-      ),
+            Divider(height: 1, thickness: 1, color: T.border),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * .58),
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                itemCount: _sectionTitles.length,
+                itemBuilder: (context, i) {
+                  final current = i == _currentSection;
+                  final subheading =
+                      i < _sectionLevels.length && _sectionLevels[i] >= 2;
+                  final title = _sectionTitles[i];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => _jumpTo(i),
+                      child: Container(
+                        padding: EdgeInsets.fromLTRB(
+                            subheading ? 28 : 10, 8, 10, 8),
+                        decoration: BoxDecoration(
+                          color: current ? T.amberSoft : null,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 22,
+                              child: Text(
+                                subheading ? '' : (_ownNumber(title) ?? '•'),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: current ? T.indigo : T.faint),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                _outlineLabel(title),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: subheading ? 12.3 : 13,
+                                  height: 1.35,
+                                  fontWeight: current
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                  color: current
+                                      ? T.ink
+                                      : subheading
+                                          ? T.muted
+                                          : T.ink,
+                                ),
+                              ),
+                            ),
+                            if (current)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6, top: 5),
+                                child: Icon(Icons.circle,
+                                    size: 6, color: T.indigo),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
     );
   }
 
@@ -1112,14 +1222,25 @@ class _ChapterPageState extends State<ChapterPage> {
                 Text(
                     '${chapters.length == 1 ? 'One chapter' : '${chapters.length} chapters'} in this book',
                     maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontSize: 10.5,
                         letterSpacing: 1.2,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         color: T.muted)),
               ],
             ),
           ),
+          if (_sectionTitles.isNotEmpty)
+            IconButton(
+              tooltip: 'Headings in this chapter',
+              onPressed: () => setState(() => _outlineOpen = !_outlineOpen),
+              icon: Icon(Icons.format_list_bulleted_rounded,
+                  size: 21, color: _outlineOpen ? T.indigo : T.inkSoft),
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
+              padding: EdgeInsets.zero,
+            ),
           IconButton(
             tooltip: bookmarked ? 'Remove the bookmark' : 'Bookmark this chapter',
             onPressed: _toggleBookmark,
