@@ -337,12 +337,20 @@ class _ChapterPageState extends State<ChapterPage> {
         Dao.chapterTables(t.id),
         Bookmarks.load(),
         Dao.topicMaterials(t.id),
+        Dao.learningObjectives(),
+        Dao.chapterReferences(t.id),
       ]);
       if (!mounted || widget.topicId != requestedId) return;
       final imgs = data[0] as List<MaterialItem>;
       final ts = data[1] as List<ChapterTable>;
       final marks = data[2] as Set<int>;
       final mats = data[3] as List<MaterialItem>;
+      final allObjectives = data[4] as List<Map<String, Object?>>;
+      final references = data[5] as String;
+      final objectives = [
+        for (final o in allObjectives)
+          if ((o['module_id'] as num?)?.toInt() == t.moduleId) o
+      ];
       final entries = await Future.wait<MapEntry<int, List<int>?>>(
         imgs.map((m) async => MapEntry(m.id, await Dao.materialBytes(m.id))),
       );
@@ -352,6 +360,8 @@ class _ChapterPageState extends State<ChapterPage> {
         materials = mats;
         tables = ts;
         bookmarked = marks.contains(t.id);
+        _objectives = objectives;
+        _references = references;
         imageBytes
           ..clear()
           ..addEntries([
@@ -368,6 +378,13 @@ class _ChapterPageState extends State<ChapterPage> {
   }
 
   ReaderTheme get _rt => ReaderTheme(night);
+
+  /// The learning objectives of the book this chapter belongs to, shown at
+  /// its head so a reader knows what the chapter is meant to teach.
+  List<Map<String, Object?>> _objectives = const [];
+
+  /// The references printed at the end of this chapter.
+  String _references = '';
 
   /// The selection menu of the chapter text, with one more action: turn the
   /// chosen passage into a multiple-choice question.
@@ -521,6 +538,40 @@ class _ChapterPageState extends State<ChapterPage> {
     await Dao.setTopicBody(t.id, result.text);
     await _load();
     if (result.addPicture) await _addImage();
+  }
+
+  /// WHO / RCOG / ACOG and the books the chapter draws on. They print at the
+  /// end of the chapter here, in the PDF and in the slides.
+  Future<void> _editReferences() async {
+    final t = topic;
+    if (t == null) return;
+    final controller = TextEditingController(text: _references);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('References'),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            minLines: 5,
+            maxLines: 10,
+            decoration: const InputDecoration(
+              hintText: 'One reference per line, e.g.\nWHO. Intrapartum care, 2018.\nRCOG Green-top Guideline No. 26.',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (saved != true) return;
+    await Dao.setChapterReferences(t.id, controller.text);
+    if (!mounted) return;
+    setState(() => _references = controller.text.trim());
   }
 
   void _openContents() {
@@ -682,11 +733,19 @@ class _ChapterPageState extends State<ChapterPage> {
                                 ? const Color(0xFF3A332A)
                                 : const Color(0xFFD9C3A4)),
                         const SizedBox(height: 18),
+                        if (_objectives.isNotEmpty) ...[
+                          _ChapterObjectives(items: _objectives, night: night),
+                          const SizedBox(height: 18),
+                        ],
                       ];
                       final tail = <Widget>[
                         const SizedBox(height: 18),
                         Container(height: 1, color: T.border),
                         const SizedBox(height: 10),
+                        if (_references.trim().isNotEmpty) ...[
+                          _ChapterReferences(text: _references),
+                          const SizedBox(height: 16),
+                        ],
                         if (_sectionTitles.isNotEmpty) ...[
                           _ChapterRecap(titles: _sectionTitles),
                           const SizedBox(height: 16),
@@ -1570,6 +1629,8 @@ class _ChapterPageState extends State<ChapterPage> {
               switch (v) {
                 case 'text':
                   _editText();
+                case 'refs':
+                  _editReferences();
                 case 'media':
                   _mediaSheet();
                 case 'size':
@@ -1590,6 +1651,7 @@ class _ChapterPageState extends State<ChapterPage> {
             },
             itemBuilder: (ctx) => [
               const PopupMenuItem(value: 'text', child: Text('Edit the text')),
+              const PopupMenuItem(value: 'refs', child: Text('References')),
               const PopupMenuItem(
                   value: 'media', child: Text('Add picture or table')),
               PopupMenuItem(
@@ -2124,6 +2186,103 @@ class _ChapterRecap extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What the chapter is meant to teach: the learning objectives the course
+/// specification already holds for this book, at the head of the chapter.
+class _ChapterObjectives extends StatelessWidget {
+  final List<Map<String, Object?>> items;
+  final bool night;
+  const _ChapterObjectives({required this.items, required this.night});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Color(ReaderTheme(night).ink);
+    final muted = Color(ReaderTheme(night).muted);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: night ? const Color(0xFF241F1A) : const Color(0xFFF6EFE2),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: night ? const Color(0xFF3A332A) : const Color(0xFFE3D3B8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.flag_outlined, size: 15, color: muted),
+              const SizedBox(width: 8),
+              Text('By the end of this chapter',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: ink)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final o in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5, right: 8),
+                    child: Icon(Icons.circle, size: 5, color: muted),
+                  ),
+                  Expanded(
+                    child: Text(
+                      [if (((o['code'] ?? '') as String).trim().isNotEmpty) '${o['code']}: ', '${o['text'] ?? ''}'].join(),
+                      style: TextStyle(fontSize: 12.5, color: ink, height: 1.45),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The references that close a chapter, printed at the end of it.
+class _ChapterReferences extends StatelessWidget {
+  final String text;
+  const _ChapterReferences({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = [
+      for (final l in text.split('\n'))
+        if (l.trim().isNotEmpty) l.trim(),
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: T.canvas,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: T.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.library_books_outlined, size: 15, color: T.indigo),
+              const SizedBox(width: 8),
+              Text('References',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: T.ink)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final l in lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(l,
+                  style: TextStyle(fontSize: 12, color: T.inkSoft, height: 1.45)),
             ),
         ],
       ),

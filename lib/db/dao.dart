@@ -953,6 +953,14 @@ class Dao {
     );
   }
 
+  /// The references printed at the end of a chapter (WHO, RCOG, ACOG, a
+  /// textbook), kept per chapter so they travel with it into the exports.
+  static Future<String> chapterReferences(int topicId) async =>
+      (await setting('chapter_refs_$topicId')) ?? '';
+
+  static Future<void> setChapterReferences(int topicId, String text) =>
+      setSetting('chapter_refs_$topicId', text.trim());
+
   /// Chapters with how many questions each one carries, heaviest first. This
   /// is what the review plan lays out over the days before an exam.
   static Future<List<Map<String, Object?>>> topicsForPlan() async {

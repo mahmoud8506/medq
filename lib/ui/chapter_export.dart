@@ -26,6 +26,9 @@ class ChapterPack {
   final List<ChapterTable> tables;
   final List<Question> questions;
 
+  /// WHO / RCOG / ACOG and the books this chapter draws on, printed at its end.
+  final String references;
+
   const ChapterPack({
     required this.topic,
     this.body,
@@ -33,6 +36,7 @@ class ChapterPack {
     this.imageTitles = const [],
     this.tables = const [],
     this.questions = const [],
+    this.references = '',
   });
 }
 
@@ -58,6 +62,7 @@ Future<ChapterPack> loadChapterPack(Topic topic) async {
     imageTitles: titles,
     tables: await Dao.chapterTables(topic.id),
     questions: questions,
+    references: await Dao.chapterReferences(topic.id),
   );
 }
 
@@ -79,6 +84,7 @@ String _answerLine(Question q) {
 /// One chapter written into an existing PDF document, for the whole-book file.
 void _pdfChapterBody(PdfDoc doc, ChapterPack pack) {
   doc.heading(pack.topic.name, size: 15);
+  // The references close the chapter, after its text and its pictures.
   doc.space(4);
   final body = (pack.body ?? '').trim();
   for (final b in chapterBlocks(body)) {
@@ -280,13 +286,21 @@ List<Object> _chapterBlocks(ChapterPack pack, {bool first = false}) {
       blocks.add(const DocBlock('', spaceAfter: 80));
     }
   }
+  final refs = pack.references.trim();
+  if (refs.isNotEmpty) {
+    blocks.add(DocBlock('References', bold: true, size: 24, spaceAfter: 60));
+    for (final line in refs.split('\n')) {
+      if (line.trim().isEmpty) continue;
+      blocks.add(DocBlock(line.trim(), size: 20, spaceAfter: 40));
+    }
+  }
   return blocks;
 }
 
 // ------------------------------------------------------------------ PowerPoint
 
 List<SlideText> _chapterSlides(ChapterPack pack, {String? book}) {
-  return buildChapterDeck(DeckInput(
+  final slides = buildChapterDeck(DeckInput(
     chapterTitle: pack.topic.name,
     bookName: book ?? '',
     body: pack.body ?? '',
@@ -305,6 +319,17 @@ List<SlideText> _chapterSlides(ChapterPack pack, {String? book}) {
         ),
     ],
   ));
+  final refs = pack.references.trim();
+  if (refs.isNotEmpty) {
+    slides.add(SlideText(
+      title: 'References',
+      lines: [
+        for (final line in refs.split('\n'))
+          if (line.trim().isNotEmpty) line.trim(),
+      ],
+    ));
+  }
+  return slides;
 }
 
 // ------------------------------------------------------------------- menus
