@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
+import '../last_read.dart';
 import '../theme.dart';
 import 'package:file_picker/file_picker.dart';
 import 'blueprint_overview.dart';
@@ -37,6 +38,16 @@ class _SemesterPageState extends State<SemesterPage> {
   final Set<int> open = {};
   String message = '';
 
+  /// Which row of the semester list is unfolded. One at a time, so the page
+  /// reads as a list and never turns back into a wall of cards.
+  String? openRow;
+
+  /// Chapters read per module, and the sessions of the semester, so the rows
+  /// can carry a real number instead of a label.
+  Map<int, int> readByModule = const {};
+  int sessionCount = 0;
+  String nextSessionTopic = '';
+
   @override
   void initState() {
     super.initState();
@@ -63,6 +74,20 @@ class _SemesterPageState extends State<SemesterPage> {
         termId == null ? <Map<String, Object?>>[] : await Dao.termFiles(termId);
     final wn = termId == null ? <int, String>{} : await Dao.weekNames(termId);
     final wk = termId == null ? <int, String>{} : await Dao.weekKinds(termId);
+    final reads = <int, int>{};
+    for (final m in mods) {
+      final list = topics[m.id] ?? const <Topic>[];
+      final readSet = await ReadChapters.get(m.id);
+      reads[m.id] = list.where((t) => readSet.contains(t.id)).length;
+    }
+    var sittings = 0;
+    var firstTopic = '';
+    final plans = await Dao.studyPlans();
+    if (plans.isNotEmpty) {
+      final rows = await Dao.studySessions(plans.first.id);
+      sittings = rows.length;
+      if (rows.isNotEmpty) firstTopic = rows.first.topic;
+    }
     if (!mounted) return;
     setState(() {
       header = h;
@@ -75,6 +100,9 @@ class _SemesterPageState extends State<SemesterPage> {
       files = fl;
       weekNames = wn;
       weekKinds = wk;
+      readByModule = reads;
+      sessionCount = sittings;
+      nextSessionTopic = firstTopic;
       loading = false;
     });
   }
@@ -274,186 +302,622 @@ subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
               child:
                   Text(message, style: TextStyle(fontSize: 12, color: T.green)),
             ),
-          AppCard(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
-            child: Row(
+          _weekHero(),
+          const SizedBox(height: 18),
+          _sectionLabel('THE SEMESTER'),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: T.card,
+              borderRadius: T.cardRadius,
+              border: Border.all(color: T.border),
+              boxShadow: T.cardShadow,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: _stat('Modules', '${modules.length}')),
-                Expanded(child: _stat('Questions', '${blueprint.questions}')),
-                Expanded(child: _stat('Marks', _fmt(blueprint.marks))),
-                Expanded(
-                    child: _stat('Specs', '$filled of ${modules.length}',
-                        warn: filled < modules.length)),
+                _workRow(
+                  'Weeks',
+                  'Week $_week of $_weeks',
+                  first: true,
+                  open: openRow == 'weeks',
+                  onTap: () => _toggleRow('weeks'),
+                  child: _weeksBody(),
+                ),
+                _workRow(
+                  'Course specification',
+                  '$filled of ${modules.length} written',
+                  open: openRow == 'spec',
+                  onTap: () => _toggleRow('spec'),
+                  child: _specBody(),
+                ),
+                _workRow(
+                  'Blueprint',
+                  '${blueprint.questions} questions · ${_fmt(blueprint.marks)} marks',
+                  open: openRow == 'blueprint',
+                  onTap: () => _toggleRow('blueprint'),
+                  child: _blueprintBody(),
+                ),
+                _workRow(
+                  'Modules',
+                  count(modules.length, 'module'),
+                  open: openRow == 'modules',
+                  onTap: () => _toggleRow('modules'),
+                  child: _modulesBody(),
+                ),
+                _workRow(
+                  'Book',
+                  '$_readTotal of $_chapterTotal read',
+                  open: openRow == 'book',
+                  onTap: () => _toggleRow('book'),
+                  child: _bookBody(),
+                ),
+                _workRow(
+                  'Schedule',
+                  'Week $_week of $_weeks',
+                  open: false,
+                  onTap: () => AppState.I.go(12),
+                ),
+                _workRow(
+                  'Teaching schedule',
+                  sessionCount == 0
+                      ? 'No lessons yet'
+                      : count(sessionCount, 'lesson'),
+                  open: false,
+                  onTap: () => AppState.I.go(15),
+                ),
+                _workRow(
+                  'Mock exams',
+                  count(mockExams.length, 'paper'),
+                  open: openRow == 'mock',
+                  onTap: () => _toggleRow('mock'),
+                  child: _examRows(mockExams),
+                ),
+                _workRow(
+                  'Exams',
+                  count(realExams.length, 'paper'),
+                  open: openRow == 'exams',
+                  onTap: () => _toggleRow('exams'),
+                  child: _examRows(realExams),
+                ),
+                _workRow(
+                  'OSCE stations',
+                  'By module and topic',
+                  open: openRow == 'osce',
+                  onTap: () => _toggleRow('osce'),
+                  child: OsceStationList(),
+                ),
+                _workRow(
+                  'Groups',
+                  groups.isEmpty
+                      ? 'No groups yet'
+                      : '${groups.length} groups · ${groups.fold<int>(0, (a, b) => a + b.studentCount)} students',
+                  open: openRow == 'groups',
+                  onTap: () => _toggleRow('groups'),
+                  child: _groupRows(),
+                ),
+                _workRow(
+                  'Documents',
+                  count(files.length, 'file'),
+                  open: openRow == 'documents',
+                  onTap: () => _toggleRow('documents'),
+                  child: _documentRows(),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          _weeksSection(),
-          const SizedBox(height: 10),
-          _bookSection(),
-          const SizedBox(height: 10),
-          _modulesSection(filled),
-          const SizedBox(height: 10),
-          _blueprintSection(),
-          const SizedBox(height: 10),
-          _documentsSection(),
-          const SizedBox(height: 10),
-          _examSection(
-              'Mock exams', 'Practice exams that do not count', mockExams),
-          const SizedBox(height: 10),
-          _examSection('Exams', 'The exams of this semester', realExams),
-          const SizedBox(height: 10),
-          AppCard(
-            title: 'OSCE stations',
-            subtitle: 'Every station of the semester, by module and topic',
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: OsceStationList(),
-          ),
-          const SizedBox(height: 10),
-          _groupsCard(),
-          const SizedBox(height: 10),
-          AppCard(
-            title: 'Setup',
-            subtitle: 'Everything else the semester needs, one tap away',
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _setup('Import & Export', 5),
-                _setup('Materials', 6),
-                _setup('Schedule', 12),
-                _setup('Practice', 3),
-                _setup('Search', 16),
-                _setup('Review plan', 17),
-                _setup('This week', 19),
-                _setup('Share', 18),
-                if (AppState.I.isAdmin) _setup('Users & roles', 8),
-                if (AppState.I.isAdmin) _setup('Groups', 9),
-              ],
-            ),
+          const SizedBox(height: 18),
+          _sectionLabel('SETUP'),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            children: [
+              _quietLink('Import & Export', 5),
+              _quietLink('Materials', 6),
+              _quietLink('Practice', 3),
+              _quietLink('Search', 16),
+              _quietLink('Review plan', 17),
+              _quietLink('This week', 19),
+              _quietLink('Share', 18),
+              if (AppState.I.isAdmin) _quietLink('Users & roles', 8),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _setup(String label, int index) => OutlinedButton(
+
+
+  // ------------------------------------------------------------- the new hub
+
+  /// The week the semester is in: counted from the start date and never past
+  /// the last week, so the hero always says something true.
+  int get _week {
+    final start = _start;
+    if (start == null) return 1;
+    final now = DateTime.now();
+    final days =
+        DateTime(now.year, now.month, now.day).difference(start).inDays;
+    final w = (days / 7).floor() + 1;
+    if (w < 1) return 1;
+    return w > _weeks ? _weeks : w;
+  }
+
+  int get _chapterTotal =>
+      modules.fold<int>(0, (a, m) => a + (topicsByModule[m.id]?.length ?? 0));
+
+  int get _readTotal => modules.fold<int>(0, (a, m) => a + (readByModule[m.id] ?? 0));
+
+  void _toggleRow(String key) =>
+      setState(() => openRow = openRow == key ? null : key);
+
+  Widget _sectionLabel(String text) => Text(text,
+      style: TextStyle(
+          fontSize: 10.5,
+          letterSpacing: 1.2,
+          fontWeight: FontWeight.w700,
+          color: T.muted));
+
+  Widget _quietLink(String label, int index) => TextButton(
         onPressed: () => AppState.I.go(index),
-        child: Text(label, style: const TextStyle(fontSize: 12)),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(0, 34),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Text(label, style: TextStyle(fontSize: 12, color: T.muted)),
       );
 
-  Widget _stat(String label, String value, {bool warn = false}) {
+  /// One line of the semester: what it is, the number it carries, and a
+  /// chevron. Tapping unfolds the work underneath instead of leaving the page,
+  /// so the hub reads as a list and never as a wall of cards.
+  Widget _workRow(
+    String label,
+    String value, {
+    required bool open,
+    VoidCallback? onTap,
+    Widget? child,
+    bool first = false,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: first ? Colors.transparent : T.borderSoft),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(label,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: T.ink)),
+                  ),
+                  Text(value, style: TextStyle(fontSize: 12, color: T.muted)),
+                  const SizedBox(width: 2),
+                  AnimatedRotation(
+                    turns: open ? 0.25 : 0,
+                    duration: const Duration(milliseconds: 160),
+                    child: Icon(Icons.chevron_right_rounded,
+                        size: 19, color: T.faint),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (open && child != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: child,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The one thing that matters this week: which week it is, what it holds,
+  /// and the only filled button on the page.
+  Widget _weekHero() {
+    final sessions = sessionCount == 0
+        ? 'No sessions on the timetable yet'
+        : '${count(sessionCount, 'lesson')} on the timetable'
+            '${nextSessionTopic.isEmpty ? '' : ' · $nextSessionTopic'}';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: BoxDecoration(
+        color: T.card,
+        borderRadius: T.cardRadius,
+        border: Border.all(color: T.border),
+        boxShadow: T.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('THIS WEEK',
+              style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 1.3,
+                  fontWeight: FontWeight.w700,
+                  color: T.muted)),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('Week $_week',
+                  style: TextStyle(
+                      fontFamily: 'Georgia',
+                      fontSize: 34,
+                      height: 1,
+                      fontWeight: FontWeight.w700,
+                      color: T.indigoDeep)),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('of $_weeks',
+                    style: TextStyle(fontSize: 11.5, color: T.muted)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(sessions, style: TextStyle(fontSize: 12, color: T.muted)),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () => AppState.I.go(12),
+            child: const Text('Open this week'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _weeksBody() {
+    final start = _start;
+    if (start == null) {
+      return Text('No start date yet. Set it in the semester settings.',
+          style: TextStyle(fontSize: 12, color: T.muted));
+    }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: warn ? T.amber : T.ink)),
-        Text(label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10, color: T.muted)),
+        SizedBox(
+          height: 30,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _weeks,
+            separatorBuilder: (_, __) => const SizedBox(width: 5),
+            itemBuilder: (context, i) {
+              final w = i + 1;
+              final kind = weekKinds[w] ?? 'teaching';
+              final (bg, fg) = switch (kind) {
+                'exam' => (T.amberSoft, const Color(0xFFA9701F)),
+                'holiday' => (T.borderSoft, T.faint),
+                _ => (T.greenSoft, T.green),
+              };
+              final now = w == _week;
+              return InkWell(
+                onTap: () => AppState.I.go(12),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  width: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: now ? T.indigo : bg,
+                      borderRadius: BorderRadius.circular(8)),
+                  child: Text('$w',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: now ? Colors.white : fg)),
+                ),
+              );
+            },
+          ),
+        ),
+        if (weekNames.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Named weeks: ${weekNames.entries.map((e) => 'W${e.key} ${e.value}').join(' · ')}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, color: T.muted),
+            ),
+          ),
       ],
     );
   }
 
-  Widget _sectionHeader(String title, String subtitle, {Widget? action}) {
-    return Row(
+  Widget _specBody() {
+    if (modules.isEmpty) {
+      return Text('No modules in this semester yet.',
+          style: TextStyle(fontSize: 12, color: T.muted));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        for (final m in modules)
+          InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) =>
+                    CourseSpecSheet(module: m, spec: specs[m.id] ?? const {}))),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                        color: T.indigoSoft,
+                        borderRadius: BorderRadius.circular(5)),
+                    child: Text(m.code,
+                        style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            color: T.indigo)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(m.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.5, color: T.ink)),
+                  ),
+                  Text(
+                      specHasContent(specs[m.id] ?? const {})
+                          ? 'Written'
+                          : 'Not written',
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: specHasContent(specs[m.id] ?? const {})
+                              ? T.green
+                              : T.amber)),
+                  Icon(Icons.chevron_right, size: 16, color: T.faint),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _blueprintBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final m in modules) _blueprintRow(m),
+        Row(
+          children: [
+            TextButton(
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const BlueprintOverviewPage()));
+                if (mounted) _load();
+              },
+              child: const Text('The full blueprint'),
+            ),
+            TextButton(
+              onPressed: () async {
+                final made = await generateExamFromBlueprint(context);
+                if (made && mounted) _load();
+              },
+              child: const Text('Generate a paper'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _modulesBody() {
+    if (modules.isEmpty) {
+      return Text('No modules in this semester yet.',
+          style: TextStyle(fontSize: 12, color: T.muted));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final columns = width >= 900
+              ? 4
+              : width >= 600
+                  ? 3
+                  : width >= 280
+                      ? 2
+                      : 1;
+          const spacing = 10.0;
+          final cardWidth = (width - spacing * (columns - 1)) / columns;
+          return Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
             children: [
-              Text(title,
-                  style: TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w700, color: T.ink)),
-              if (subtitle.isNotEmpty)
-                Text(subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: T.muted)),
+              for (final m in modules)
+                SizedBox(width: cardWidth, child: _moduleCard(m)),
             ],
+          );
+        }),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => AppState.I.go(1),
+            child: const Text('All modules'),
           ),
         ),
-        if (action != null) action,
+      ],
+    );
+  }
+
+  Widget _bookBody() {
+    if (modules.isEmpty) {
+      return Text('A book is a module with its chapters. Add one to start.',
+          style: TextStyle(fontSize: 12, color: T.muted));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < modules.length; i++)
+          _bookRow(modules[i], i == modules.length - 1),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => AppState.I.go(20),
+            child: const Text('The shelf'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _examRows(List<ExamRow> list) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (list.isEmpty)
+          Text('None yet.', style: TextStyle(fontSize: 12, color: T.muted))
+        else
+          for (final e in list)
+            InkWell(
+              onTap: () => AppState.I.openPaper(e.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(e.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5, color: T.ink)),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                        '${e.questionCount} q · ${e.totalMarks.toStringAsFixed(0)} m · ${e.durationMin} min',
+                        maxLines: 1,
+                        style: TextStyle(fontSize: 10.5, color: T.muted)),
+                    Icon(Icons.chevron_right, size: 16, color: T.faint),
+                  ],
+                ),
+              ),
+            ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => AppState.I.go(4),
+            child: const Text('All exams'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _groupRows() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (groups.isEmpty)
+          Text(
+              'No groups yet. Add Group A and Group B, then a session can be given to one of them.',
+              style: TextStyle(fontSize: 12, color: T.muted, height: 1.45))
+        else
+          for (final g in groups)
+            Row(
+              children: [
+                Icon(Icons.groups_outlined, size: 15, color: T.indigo),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(g.name,
+                        style: TextStyle(fontSize: 12.5, color: T.ink))),
+                if (g.studentCount > 0)
+                  Text('${g.studentCount} students',
+                      style: TextStyle(fontSize: 11, color: T.muted)),
+                IconButton(
+                  tooltip: 'Edit',
+                  onPressed: () => _editGroup(group: g),
+                  icon: Icon(Icons.edit_outlined, size: 15, color: T.muted),
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
+                ),
+                IconButton(
+                  tooltip: 'Delete',
+                  onPressed: () => _deleteGroup(g),
+                  icon: Icon(Icons.delete_outline, size: 15, color: T.faint),
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
+                ),
+              ],
+            ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _editGroup(),
+            icon: const Icon(Icons.add, size: 15),
+            label: const Text('New group'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _documentRows() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (files.isEmpty)
+          Text(
+              'Course specification files and other semester documents live here.',
+              style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.4))
+        else
+          for (final f in files)
+            Row(
+              children: [
+                Icon(Icons.description_outlined, size: 15, color: T.indigo),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('${f['title'] ?? f['filename'] ?? ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: T.ink)),
+                ),
+                IconButton(
+                  tooltip: 'Remove',
+                  onPressed: () async {
+                    await Dao.deleteTermFile(f['id'] as int);
+                    await _load();
+                  },
+                  icon: Icon(Icons.close, size: 14, color: T.faint),
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
+                ),
+              ],
+            ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _addDocument,
+            icon: const Icon(Icons.upload_file, size: 15),
+            label: const Text('Add a document'),
+          ),
+        ),
       ],
     );
   }
 
   // Book -------------------------------------------------------------------
 
-  /// Whether the Book section is folded. Kept in the app's settings so it stays
-  /// the way he left it.
-  bool booksOpen = true;
-  bool _booksLoaded = false;
-
-  Future<void> _loadBooksOpen() async {
-    if (_booksLoaded) return;
-    _booksLoaded = true;
-    final raw = await Dao.setting('book_section_open');
-    if (!mounted) return;
-    setState(() => booksOpen = raw != '0');
-  }
-
-  Future<void> _toggleBooks() async {
-    final next = !booksOpen;
-    setState(() => booksOpen = next);
-    await Dao.setSetting('book_section_open', next ? '1' : '0');
-  }
-
   /// The books of this semester: one per module, each opening its chapters.
-  Widget _bookSection() {
-    _loadBooksOpen();
-    return AppCard(
-      title: 'Book',
-      onHeaderTap: _toggleBooks,
-      headerTrailing: AnimatedRotation(
-        turns: booksOpen ? 0.25 : 0,
-        duration: const Duration(milliseconds: 180),
-        child: Icon(Icons.chevron_right_rounded, size: 20, color: T.muted),
-      ),
-      leading: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-            color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
-        child: Icon(Icons.menu_book_rounded, size: 18, color: T.indigo),
-      ),
-      subtitle: 'The books of this semester, each with its chapters',
-      stackTrailingWhenNarrow: true,
-      trailing: TextButton.icon(
-        onPressed: () => AppState.I.openModule(0),
-        icon: const Icon(Icons.add, size: 15),
-        label: const Text('Add book'),
-      ),
-      child: !booksOpen
-          ? const SizedBox.shrink()
-          : modules.isEmpty
-          ? EmptyState(
-              icon: Icons.menu_book_outlined,
-              title: 'No books yet',
-              message:
-                  'A book is a module with its chapters. Add a book to start one.',
-              action: TextButton.icon(
-                onPressed: () => AppState.I.openModule(0),
-                icon: const Icon(Icons.add, size: 15),
-                label: const Text('Add book'),
-              ),
-            )
-          : Column(
-              children: [
-                for (var i = 0; i < modules.length; i++)
-                  _bookRow(modules[i], i == modules.length - 1),
-              ],
-            ),
-    );
-  }
-
   Widget _bookRow(Module m, bool last) {
     final chapters = topicsByModule[m.id]?.length ?? 0;
     return Container(
@@ -500,155 +964,9 @@ subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
 
   // 1 ------------------------------------------------------------------ weeks
 
-  Widget _weeksSection() {
-    final start = _start;
-    final weeks = _weeks;
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionHeader(
-              'Semester weeks',
-              start == null
-                  ? 'Set the start date in Semester settings'
-                  : 'Marked teaching, exam or holiday',
-              action: TextButton(
-                  onPressed: () => AppState.I.go(12),
-                  child: const Text('Schedule'))),
-          const SizedBox(height: 8),
-          if (start == null)
-            Text('No start date yet.',
-                style: TextStyle(fontSize: 12.5, color: T.muted))
-          else
-            SizedBox(
-              height: 32,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: weeks,
-                separatorBuilder: (_, __) => const SizedBox(width: 5),
-                itemBuilder: (context, i) {
-                  final w = i + 1;
-                  final kind = weekKinds[w] ?? 'teaching';
-                  final (bg, fg) = switch (kind) {
-                    'exam' => (T.amberSoft, const Color(0xFFA9701F)),
-                    'holiday' => (T.borderSoft, T.faint),
-                    _ => (T.greenSoft, T.green),
-                  };
-                  return InkWell(
-                    onTap: () => AppState.I.go(12),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      width: 32,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                          color: bg, borderRadius: BorderRadius.circular(8)),
-                      child: Text('$w',
-                          style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: fg)),
-                    ),
-                  );
-                },
-              ),
-            ),
-          if ((weekNames.length) > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Named weeks: ${weekNames.entries.map((e) => 'W${e.key} ${e.value}').join(' · ')}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.5, color: T.muted),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   // 2 -------------------------------------------------------------- documents
 
-  Widget _documentsSection() {
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionHeader('Semester documents', '',
-              action: TextButton.icon(
-                onPressed: _addDocument,
-                icon: const Icon(Icons.upload_file, size: 15),
-                label: const Text('Add'),
-              )),
-          const SizedBox(height: 4),
-          if (files.isEmpty)
-            Text('Course specification files and other semester documents live here.',
-                style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.4))
-          else
-            for (final f in files)
-              Row(
-                children: [
-                  Icon(Icons.description_outlined, size: 15, color: T.indigo),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text('${f['title'] ?? f['filename'] ?? ''}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: T.ink)),
-                  ),
-                  IconButton(
-                    tooltip: 'Remove',
-                    onPressed: () async {
-                      await Dao.deleteTermFile(f['id'] as int);
-                      await _load();
-                    },
-                    icon: Icon(Icons.close, size: 14, color: T.faint),
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-                  ),
-                ],
-              ),
-        ],
-      ),
-    );
-  }
-
   // 3 --------------------------------------------------------------- blueprint
-
-  Widget _blueprintSection() {
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionHeader('Blueprint',
-              '${blueprint.questions} questions · ${_fmt(blueprint.marks)} marks',
-              action: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton(
-                    onPressed: () async {
-                      await Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => const BlueprintOverviewPage()));
-                      if (mounted) _load();
-                    },
-                    child: const Text('Full'),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      final made = await generateExamFromBlueprint(context);
-                      if (made && mounted) _load();
-                    },
-                    child: const Text('Generate'),
-                  ),
-                ],
-              )),
-          const SizedBox(height: 6),
-          for (final m in modules) _blueprintRow(m),
-        ],
-      ),
-    );
-  }
 
   Widget _blueprintRow(Module m) {
     final questions = blueprint.countByModule[m.id] ?? 0;
@@ -725,36 +1043,6 @@ subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
   }
 
   // 4 ----------------------------------------------------------------- modules
-
-  Widget _modulesSection(int filled) {
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionHeader('Modules', '$filled of ${modules.length} specifications written',
-              action: TextButton(onPressed: () => AppState.I.go(1), child: const Text('All'))),
-          const SizedBox(height: 8),
-          if (modules.isEmpty)
-            Text('No modules in this semester yet.', style: TextStyle(fontSize: 12, color: T.muted))
-          else
-            LayoutBuilder(builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final columns = width >= 900 ? 4 : width >= 600 ? 3 : width >= 280 ? 2 : 1;
-              const spacing = 10.0;
-              final cardWidth = (width - spacing * (columns - 1)) / columns;
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: [
-                  for (final m in modules) SizedBox(width: cardWidth, child: _moduleCard(m)),
-                ],
-              );
-            }),
-        ],
-      ),
-    );
-  }
 
   String? _specFirstLine(Map<String, String> spec) {
     for (final field in const [
@@ -868,103 +1156,4 @@ subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
 
   // 5/6 ----------------------------------------------------------------- exams
 
-  Widget _examSection(String title, String subtitle, List<ExamRow> list) {
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionHeader(title, subtitle,
-              action: TextButton(
-                  onPressed: () => AppState.I.go(4), child: const Text('All'))),
-          const SizedBox(height: 4),
-          if (list.isEmpty)
-            Text('None yet.', style: TextStyle(fontSize: 12, color: T.muted))
-          else
-            for (final e in list)
-              InkWell(
-                onTap: () => AppState.I.openPaper(e.id),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(e.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12.5, color: T.ink)),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                          '${e.questionCount} q · ${e.totalMarks.toStringAsFixed(0)} m · ${e.durationMin} min',
-                          maxLines: 1,
-                          style: TextStyle(fontSize: 10.5, color: T.muted)),
-                      Icon(Icons.chevron_right, size: 16, color: T.faint),
-                    ],
-                  ),
-                ),
-              ),
-        ],
-      ),
-    );
-  }
-
-  Widget _groupsCard() {
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      title: 'Groups',
-      subtitle: groups.isEmpty
-          ? 'Group A, Group B: the groups this semester teaches'
-          : '${groups.length} groups · ${groups.fold<int>(0, (a, b) => a + b.studentCount)} students',
-      trailing: TextButton.icon(
-        onPressed: () => _editGroup(),
-        icon: const Icon(Icons.add, size: 16),
-        label: const Text('Group'),
-      ),
-      child: groups.isEmpty
-          ? Text(
-              'No groups yet. Add Group A and Group B, then a session can be given to one of them.',
-              style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.45))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final g in groups)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        Icon(Icons.groups_outlined, size: 15, color: T.indigo),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: Text(g.name,
-                                style:
-                                    TextStyle(fontSize: 12.5, color: T.ink))),
-                        if (g.studentCount > 0)
-                          Text('${g.studentCount} students',
-                              style: TextStyle(fontSize: 11, color: T.muted)),
-                        IconButton(
-                          tooltip: 'Edit',
-                          onPressed: () => _editGroup(group: g),
-                          icon: Icon(Icons.edit_outlined,
-                              size: 15, color: T.muted),
-                          visualDensity: VisualDensity.compact,
-                          constraints:
-                              const BoxConstraints(minWidth: 40, minHeight: 40),
-                        ),
-                        IconButton(
-                          tooltip: 'Delete',
-                          onPressed: () => _deleteGroup(g),
-                          icon: Icon(Icons.delete_outline,
-                              size: 15, color: T.faint),
-                          visualDensity: VisualDensity.compact,
-                          constraints:
-                              const BoxConstraints(minWidth: 40, minHeight: 40),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-    );
-  }
 }

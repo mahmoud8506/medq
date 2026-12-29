@@ -30,6 +30,7 @@ class _HomePageState extends State<HomePage> {
   String worstTopic = '';
   int worstMissed = 0;
   int reviewTotal = 0;
+  int moduleCount = 0;
 
   Module? book;
   Topic? chapter;
@@ -54,6 +55,7 @@ class _HomePageState extends State<HomePage> {
         }
       }
 
+      final allModules = await Dao.modules_();
       final missed = await Dao.mostMissed(limit: 200);
       final topics = <String, int>{};
       var total = 0;
@@ -104,6 +106,7 @@ class _HomePageState extends State<HomePage> {
         worstTopic = worstName;
         worstMissed = worst;
         reviewTotal = missed.length;
+        moduleCount = allModules.length;
         book = bookMod;
         chapter = chapterTopic;
         chapterIndex = index;
@@ -136,7 +139,7 @@ class _HomePageState extends State<HomePage> {
                   title: 'Welcome${AppState.I.user == null ? '' : ', ${AppState.I.user!.username}'}',
                   subtitle: term == null
                       ? 'No semester open yet'
-                      : '${term.name} · ${count(reviewTotal, 'question')} in the bank',
+                      : '${count(reviewTotal, 'question')} · ${count(moduleCount, 'module')}',
                 ),
                 if (loading)
                   const Padding(
@@ -149,9 +152,16 @@ class _HomePageState extends State<HomePage> {
                         style: const TextStyle(fontSize: 12.5, color: Color(0xFFB3261E))),
                   )
                 else ...[
-                  _examCard(),
-                  _reviewCard(),
-                  _readingCard(),
+                  _examHero(),
+                  const SizedBox(height: 18),
+                  Text('WAITING FOR YOU',
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w700,
+                          color: T.muted)),
+                  const SizedBox(height: 8),
+                  _waitingCard(),
                 ],
               ],
             ),
@@ -161,134 +171,217 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _examCard() {
+  /// The one thing that matters: the next exam, its days left, and the only
+  /// filled button on the page.
+  Widget _examHero() {
     final e = nextExam;
-    return AppCard(
-      title: 'Next exam',
-      subtitle: e == null ? 'No exam day ahead' : null,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: BoxDecoration(
+        color: T.card,
+        borderRadius: T.cardRadius,
+        border: Border.all(color: T.border),
+        boxShadow: T.cardShadow,
+      ),
       child: e == null
-          ? EmptyState(
-              icon: Icons.event_available_outlined,
-              title: 'No exam day ahead',
-              message: 'Add the exam date in the semester and it shows here with the days left.',
-              action: OutlinedButton(
-                onPressed: () => AppState.I.go(14),
-                child: const Text('Open the semester'),
-              ),
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('NEXT EXAM',
+                    style: TextStyle(
+                        fontSize: 10,
+                        letterSpacing: 1.3,
+                        fontWeight: FontWeight.w700,
+                        color: T.muted)),
+                const SizedBox(height: 8),
+                Text('No exam day ahead',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: T.ink)),
+                const SizedBox(height: 4),
+                Text(
+                    'Add the exam date in the semester and the days left show here.',
+                    style: TextStyle(fontSize: 12, color: T.muted)),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => AppState.I.go(14),
+                  child: const Text('Open the semester'),
+                ),
+              ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(e.title,
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
-                const SizedBox(height: 4),
-                Text(e.date,
-                    style: TextStyle(fontSize: 11.5, color: T.muted)),
-                const SizedBox(height: 8),
+                Text('NEXT EXAM',
+                    style: TextStyle(
+                        fontSize: 10,
+                        letterSpacing: 1.3,
+                        fontWeight: FontWeight.w700,
+                        color: T.muted)),
+                const SizedBox(height: 6),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text('${e.daysLeft}',
                         style: TextStyle(
                             fontFamily: 'Georgia',
-                            fontSize: 30,
+                            fontSize: 40,
                             height: 1,
                             fontWeight: FontWeight.w700,
                             color: T.indigoDeep)),
                     const SizedBox(width: 8),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
+                      padding: const EdgeInsets.only(bottom: 5),
                       child: Text(e.daysLeft == 1 ? 'day left' : 'days left',
                           style: TextStyle(fontSize: 11.5, color: T.muted)),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
+                Text(e.title,
+                    style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: T.ink,
+                        height: 1.3)),
+                const SizedBox(height: 4),
+                Text(e.date, style: TextStyle(fontSize: 11.5, color: T.muted)),
+                const SizedBox(height: 12),
                 FilledButton(
                   onPressed: () => AppState.I.go(4),
-                  child: const Text('Open the exams'),
+                  child: const Text('Open the exam'),
                 ),
               ],
             ),
     );
   }
 
-  Widget _reviewCard() {
-    return AppCard(
-      title: 'Questions to review',
-      subtitle: reviewCount == 0 ? null : 'What students get wrong most',
-      child: reviewCount == 0
-          ? EmptyState(
-              icon: Icons.insights_outlined,
-              title: 'Nothing recorded yet',
-              message: 'Sit an exam or a practice run and the questions students miss show up here.',
-              action: OutlinedButton(
-                onPressed: () => AppState.I.go(3),
-                child: const Text('Start practising'),
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${count(reviewCount, 'miss')} across ${count(reviewTotal, 'question')}',
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
-                if (worstTopic.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text('Worst topic: $worstTopic · ${count(worstMissed, 'miss')}',
-                      style: TextStyle(fontSize: 11.5, color: T.muted)),
-                ],
-                const SizedBox(height: 10),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const AnalyticsPage())),
-                  child: const Text('Review them'),
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _readingCard() {
+  /// The two things the work is waiting on, one line each: what needs fixing
+  /// and where the reading stopped.
+  Widget _waitingCard() {
     final b = book;
     final t = chapter;
-    return AppCard(
-      title: 'Continue the chapter',
-      subtitle: b == null ? null : b.name,
-      child: b == null || t == null
-          ? EmptyState(
-              icon: Icons.menu_book_outlined,
-              title: 'No book opened yet',
-              message: 'Open a book and the chapter you stop at waits for you here.',
-              action: OutlinedButton(
-                onPressed: () => AppState.I.go(20),
-                child: const Text('Open the books'),
+    final rows = <Widget>[];
+    if (reviewCount > 0) {
+      rows.add(_waitingRow(
+        badge: '$reviewCount',
+        badgeColor: T.red,
+        badgeSoft: T.redSoft,
+        title: 'Questions to review',
+        line: worstTopic.isEmpty
+            ? '${count(reviewTotal, 'question')} students miss'
+            : 'Worst topic: $worstTopic · ${count(worstMissed, 'miss')}',
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const AnalyticsPage())),
+      ));
+    }
+    if (b != null && t != null) {
+      rows.add(_waitingRow(
+        badge: '${chapterIndex + 1}',
+        badgeColor: T.indigo,
+        badgeSoft: T.indigoSoft,
+        title: 'Continue ${t.name}',
+        line: 'Chapter ${chapterIndex + 1} of $chapterCount · $readCount read',
+        onTap: () => AppState.I.openTopic(t.id),
+      ));
+    }
+    if (rows.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: T.card,
+          borderRadius: T.cardRadius,
+          border: Border.all(color: T.border),
+          boxShadow: T.cardShadow,
+        ),
+        child: EmptyState(
+          icon: Icons.check_circle_outline_rounded,
+          title: 'Nothing waiting',
+          message:
+              'Sit an exam or open a book and what is left to do shows up here.',
+          action: OutlinedButton(
+            onPressed: () => AppState.I.go(3),
+            child: const Text('Start practising'),
+          ),
+        ),
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: T.card,
+        borderRadius: T.cardRadius,
+        border: Border.all(color: T.border),
+        boxShadow: T.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < rows.length; i++)
+            Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                      color: i == 0 ? Colors.transparent : T.borderSoft),
+                ),
               ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${t.name} — Chapter ${chapterIndex + 1} of $chapterCount',
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: T.ink)),
-                const SizedBox(height: 4),
-                Text('${count(readCount, 'chapter')} of $chapterCount read',
-                    style: TextStyle(fontSize: 11.5, color: T.muted)),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: chapterCount == 0 ? 0 : readCount / chapterCount,
-                    minHeight: 6,
-                    backgroundColor: T.borderSoft,
-                    valueColor: AlwaysStoppedAnimation<Color>(T.indigo),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                FilledButton(
-                  onPressed: () => AppState.I.openTopic(t.id),
-                  child: const Text('Continue reading'),
-                ),
-              ],
+              child: rows[i],
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _waitingRow({
+    required String badge,
+    required Color badgeColor,
+    required Color badgeSoft,
+    required String title,
+    required String line,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: badgeSoft, borderRadius: BorderRadius.circular(10)),
+              child: Text(badge,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: badgeColor)),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: T.ink)),
+                  const SizedBox(height: 2),
+                  Text(line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: T.muted)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, size: 19, color: T.faint),
+          ],
+        ),
+      ),
     );
   }
 }
