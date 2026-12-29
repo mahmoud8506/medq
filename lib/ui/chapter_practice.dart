@@ -57,6 +57,15 @@ class _ChapterPracticeCardState extends State<ChapterPracticeCard> {
   }
 
   Future<void> _start() async {
+    if (pool.isEmpty) {
+      // A tap that can do nothing has to say so, or the button reads as dead.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'No practice questions on this chapter yet. Add a choice question to this topic and it closes the chapter here.')));
+      }
+      return;
+    }
     final list = List<Question>.from(pool)..shuffle();
     final take = list.take(10).toList();
     try {
@@ -206,16 +215,19 @@ class _ChapterPracticeCardState extends State<ChapterPracticeCard> {
           style: TextStyle(fontSize: 12.5, height: 1.55, color: T.muted),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: PrimaryAction(
-                label: 'Start practice',
-                icon: Icons.play_arrow_rounded,
-                onTap: _start,
-              ),
+        // The same filled button as every other page - same height, same
+        // radius, same text - but it sits in the reading column instead of
+        // running the full width of it, so it no longer dwarfs the prose.
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: 210,
+            child: PrimaryAction(
+              label: 'Start practice',
+              icon: Icons.play_arrow_rounded,
+              onTap: _start,
             ),
-          ],
+          ),
         ),
       ],
     );

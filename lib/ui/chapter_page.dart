@@ -773,7 +773,14 @@ class _ChapterPageState extends State<ChapterPage> {
                         ],
                         ChapterQuestionsFooter(topic: t, moduleId: book?.id),
                         const SizedBox(height: 16),
-                        ChapterPracticeCard(topic: t, flat: true),
+                        // Its own key: the chapter is a ListView.builder,
+                        // and without it a rebuild could hand the card's
+                        // element to another row, losing the run in progress
+                        // and snapping back to "Start practice".
+                        ChapterPracticeCard(
+                            key: ValueKey('chapter-practice-${t.id}'),
+                            topic: t,
+                            flat: true),
                         const SizedBox(height: 16),
                         ChapterMaterialsCard(
                           materials: materials,
