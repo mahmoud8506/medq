@@ -1,8 +1,8 @@
-name: MedQ APK 0.3.19
+name: MedQ APK 0.3.20
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
-# branch, which is the single build for the Book batch.
+# branch, which is the single build for the approved feature batch.
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.19+31' pubspec.yaml
+          grep -qx 'version: 0.3.20+32' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -63,27 +63,51 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='31' versionName='0.3.19'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='32' versionName='0.3.20'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.19
-          name: MedQ 0.3.19 - Chapter export and chapter materials
+          tag_name: medq-build-0.3.20
+          name: MedQ 0.3.20 - the approved feature batch
           body: |
-            The chapter's PowerPoint export builds a real deck. Every table in the
-            chapter comes out as a native PowerPoint table with a coloured header
-            row and banded rows, a long table splits across slides with its header
-            repeated, and the caption sits above its table instead of taking a
-            slide of its own. The deck opens with a title slide and a contents
-            list, every section starts on its own section slide, the book's
-            running header and page numbers are gone, and the case, questions and
-            MCQs close it with each answer on the slide after its question. Type
-            is larger throughout (body 16-24 pt, tables 12-16 pt) and a slide
-            continues on a second slide rather than shrinking the text.
-            A chapter can now carry its own material: a file from the phone or a
-            link, added at the end of the chapter and opened inside the app.
+            Search: one page searches the questions, the chapter text, the
+            materials and the exams at once, scoped to the open semester, and
+            every hit opens where it lives. The search box in the top bar lands
+            there.
+
+            Review plan: it reads the nearest exam day in the semester, counts
+            the days left, orders the chapters by how many questions each one
+            carries and lays them one day at a time; one button writes the whole
+            plan into the schedule as dated sessions with a reminder.
+
+            Exam mode on a real exam: the exam's own duration counts down,
+            multiple choice and true/false are marked as they are given, essays
+            and cases stay for the teacher, and the sitting is saved so it counts
+            in the performance pages and in the most-missed list. The paper header
+            now prints the subject, the time and the total mark with the examiners
+            and reviewers at the foot, and each question shows its suggested
+            minutes.
+
+            Questions: a suggested time per question in the editor, a mix that
+            takes a set number from the chapters and another from the questions
+            students miss most often, and the weakest-ten list in Performance now
+            says how many times each question was missed and opens it.
+
+            Book: learning objectives at the head of every chapter, the references
+            (WHO, RCOG, ACOG) kept per chapter and printed at the end of the PDF,
+            the Word file and the slides, the chapter in short gathered from its
+            own headings, one footer through the deck with the chapter name beside
+            the slide number, and the chapter's name in the reader bar.
+
+            Sharing: a chapter or an exam travels as a code, gzipped and written
+            in base64, copied between devices with no server; the other device
+            pastes it and picks the book it goes into.
+
+            This week: who sat exams in the last seven days, who stopped, and the
+            share of correct answers per account, from the account now recorded on
+            every attempt.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
