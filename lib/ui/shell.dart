@@ -21,6 +21,8 @@ import 'share_page.dart';
 import 'weekly_report_page.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
+import 'module_topics_page.dart';
+import 'topic_questions_page.dart';
 import 'import_export.dart';
 import 'placeholders.dart';
 import 'semester_page.dart';
@@ -167,6 +169,14 @@ class _AppShellState extends State<AppShell> {
     // stays set underneath and back returns to it.
     if (s.topicPageId != null) {
       return ChapterPage(topicId: s.topicPageId!);
+    }
+    // Modules > Topics > Questions: each step is its own page, and the step
+    // under it stays set, so back walks the path one level at a time.
+    if (s.topicQuestionsId != null) {
+      return TopicQuestionsPage(topicId: s.topicQuestionsId!);
+    }
+    if (s.moduleTopicsId != null) {
+      return ModuleTopicsPage(moduleId: s.moduleTopicsId!);
     }
     // The book's search sits over the book, so a chapter opened from it comes
     // back to the same search.
@@ -768,19 +778,40 @@ class _AppShellState extends State<AppShell> {
 
   Widget _topBar() {
     final s = AppState.I;
-    final crumbs = <String>[];
-    if (s.bookModuleId != null && s.topicPageId == null) {
-      crumbs.addAll(['Semester', 'Book']);
-    } else if (s.moduleEditorId != null) {
-      crumbs.addAll(
-          ['Modules', s.moduleEditorId == 0 ? 'New module' : 'Module details']);
-    } else if (s.questionEditorId != null) {
+    // Each crumb carries the step it goes back to, so a three-level path
+    // (Modules > a module > a topic) reads as a path and every level is a tap.
+    final crumbs = <(String, VoidCallback?)>[];
+    if (s.topicQuestionsId != null) {
+      crumbs.add(('Modules', () => s.go(1)));
+      if (s.moduleTopicsId != null) {
+        crumbs.add(
+            (s.moduleTopicsName ?? 'Module', () => s.closeTopicQuestions()));
+      }
+      crumbs.add((s.topicQuestionsName ?? 'Topic', null));
+    } else if (s.moduleTopicsId != null) {
+      if (s.moduleEditorId != null) {
+        crumbs.add(('Modules', () => s.go(1)));
+        crumbs.add((s.moduleTopicsName ?? 'Module', () => s.closeEditor()));
+        crumbs.add((s.moduleEditorId == 0 ? 'New module' : 'Module details', null));
+      } else {
+        crumbs.add(('Modules', () => s.go(1)));
+        crumbs.add((s.moduleTopicsName ?? 'Module', null));
+      }
+    } else if (s.bookModuleId != null && s.topicPageId == null) {
+      crumbs.addAll([('Semester', null), ('Book', null)]);
+    } else if (s.topicPageId != null) {
       crumbs.addAll([
-        'Question bank',
-        s.questionEditorId == 0 ? 'New question' : 'Edit question'
+        ('Semester', null),
+        ('Book', s.bookModuleId != null ? s.closeTopic : null),
       ]);
+    } else if (s.moduleEditorId != null) {
+      crumbs.add(('Modules', () => s.closeEditor()));
+      crumbs.add((s.moduleEditorId == 0 ? 'New module' : 'Module details', null));
+    } else if (s.questionEditorId != null) {
+      crumbs.add(('Question bank', () => s.closeEditor()));
+      crumbs.add((s.questionEditorId == 0 ? 'New question' : 'Edit question', null));
     } else {
-      crumbs.add(AppState.pageTitle(s.nav));
+      crumbs.add((AppState.pageTitle(s.nav), null));
     }
     return Container(
       height: 60,
@@ -790,23 +821,25 @@ class _AppShellState extends State<AppShell> {
           border: Border(bottom: BorderSide(color: T.border))),
       child: Row(
         children: [
-          if (crumbs.length > 1) ...[
-            InkWell(
-              onTap: s.bookModuleId != null ? s.closeBook : s.closeEditor,
-              child: Text(crumbs.first,
-                  style: TextStyle(fontSize: 12.5, color: T.muted)),
-            ),
-            Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Text('/',
-                    style: TextStyle(fontSize: 12.5, color: T.faint))),
-            Text(crumbs.last,
-                style: TextStyle(
-                    fontSize: 12.5, color: T.ink, fontWeight: FontWeight.w600)),
-          ] else
-            Text(crumbs.first,
-                style: TextStyle(
-                    fontSize: 13, color: T.ink, fontWeight: FontWeight.w600)),
+          for (var i = 0; i < crumbs.length; i++) ...[
+            if (i > 0)
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text('/',
+                      style: TextStyle(fontSize: 12.5, color: T.faint))),
+            if (i == crumbs.length - 1)
+              Text(crumbs[i].$1,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      color: T.ink,
+                      fontWeight: FontWeight.w600))
+            else
+              InkWell(
+                onTap: crumbs[i].$2,
+                child: Text(crumbs[i].$1,
+                    style: TextStyle(fontSize: 12.5, color: T.muted)),
+              ),
+          ],
           const Spacer(),
           if (s.bookImportAction != null)
             IconButton(
@@ -897,6 +930,8 @@ class _AppShellState extends State<AppShell> {
 
   String _barTitle(AppState s) {
     if (!s.inEditor) return _shortBarTitle(AppState.pageTitle(s.nav));
+    if (s.topicQuestionsId != null) return s.topicQuestionsName ?? 'Questions';
+    if (s.moduleTopicsId != null) return s.moduleTopicsName ?? 'Module';
     if (s.topicPageId != null) return s.chapterBook ?? 'Chapter';
     if (s.bookModuleId != null) return 'Book';
     if (s.moduleEditorId != null) return 'Module';

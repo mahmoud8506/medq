@@ -5,6 +5,7 @@ import '../last_read.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'book_questions_page.dart';
 import 'system.dart';
 import 'widgets.dart';
 
@@ -74,7 +75,8 @@ class _BooksPageState extends State<BooksPage> {
               children: [
                 PageHeader(
                   title: 'Book',
-                  subtitle: 'Every module that has chapters, with how far you have read',
+                  subtitle:
+                      'Every module that has chapters: the shelf, then the chapter, then its questions',
                 ),
                 if (loading)
                   const Padding(
@@ -113,7 +115,8 @@ class _BooksPageState extends State<BooksPage> {
     final atChapter = index < 0 ? 0 : index;
     return AppCard(
       title: m.name,
-      subtitle: '${m.code} · ${count(list.length, 'chapter')} · ${count(m.questionCount, 'question')}',
+      subtitle:
+          'Module ${m.code} · ${count(list.length, 'chapter')} · ${count(m.questionCount, 'question')}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -144,6 +147,16 @@ class _BooksPageState extends State<BooksPage> {
               FilledButton(
                 onPressed: () => AppState.I.openBook(m.id),
                 child: Text(lastId == null ? 'Open the book' : 'Continue reading'),
+              ),
+              const SizedBox(width: 6),
+              // The book's questions are one tap from its shelf card, in the
+              // same place on every book.
+              TextButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => BookQuestionsPage(
+                        moduleId: m.id,
+                        title: 'Questions in ${m.name}'))),
+                child: const Text('Questions'),
               ),
             ],
           ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
-import 'book_questions_page.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -63,7 +62,8 @@ class _ModulesPageState extends State<ModulesPage> {
               children: [
                 PageHeader(
                   title: 'Modules',
-                  subtitle: 'Courses, modules and their topics',
+                  subtitle:
+                      'Each module opens on its topics, and each topic on its questions',
                   actions: [
                     ActionTile(
                       _searching
@@ -155,7 +155,9 @@ class _ModulesPageState extends State<ModulesPage> {
   Widget _moduleCard(Module m) {
     final color = _hex(m.color);
     return InkWell(
-      onTap: () => AppState.I.openModule(m.id),
+      // A module opens on its topics: Modules > Topics > Questions is the
+      // path, and the editor is one pencil away.
+      onTap: () => AppState.I.openModuleTopics(m.id),
       borderRadius: T.cardRadius,
       child: Container(
         padding: const EdgeInsets.all(18),
@@ -228,10 +230,9 @@ class _ModulesPageState extends State<ModulesPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                CardAction(Icons.help_outline_rounded,
-                    tooltip: 'Questions in this module',
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => BookQuestionsPage(moduleId: m.id)))),
+                CardAction(Icons.account_tree_outlined,
+                    tooltip: 'Topics and questions',
+                    onTap: () => AppState.I.openModuleTopics(m.id)),
                 CardAction(Icons.edit_outlined,
                     tooltip: 'Edit module', onTap: () => AppState.I.openModule(m.id)),
                 if (AppState.I.canEdit)

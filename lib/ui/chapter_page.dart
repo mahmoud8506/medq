@@ -1633,6 +1633,17 @@ class _ChapterPageState extends State<ChapterPage> {
             constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
           ),
           IconButton(
+            tooltip: 'Questions in this chapter',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => BookQuestionsPage(
+                      moduleId: t.moduleId,
+                      topicId: t.id,
+                      title: t.name,
+                    ))),
+            icon: Icon(Icons.quiz_outlined, size: 21, color: T.inkSoft),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+          ),
+          IconButton(
             tooltip: 'Search the book',
             onPressed: () {
               final b = book;
@@ -1972,6 +1983,19 @@ class _ChapterPageState extends State<ChapterPage> {
             const SizedBox(width: 10),
             counter,
             const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Questions in this chapter',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => BookQuestionsPage(
+                      moduleId: t.moduleId,
+                      topicId: t.id,
+                      title: t.name,
+                    ))),
+            icon: Icon(Icons.quiz_outlined, size: 18, color: T.inkSoft),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+            padding: EdgeInsets.zero,
+          ),
           IconButton(
             tooltip: 'Edit the text',
             onPressed: _editText,

@@ -59,6 +59,8 @@ class AppState extends ChangeNotifier {
     nav = 0;
     moduleEditorId = null;
     topicPageId = null;
+    moduleTopicsId = null;
+    topicQuestionsId = null;
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
@@ -112,6 +114,19 @@ class AppState extends ChangeNotifier {
 
   /// The topic page currently open, if any.
   int? topicPageId;
+
+  /// The module whose topics are open: the second step of
+  /// Modules > Topics > Questions.
+  int? moduleTopicsId;
+
+  /// The name of that module, for the phone's app bar.
+  String? moduleTopicsName;
+
+  /// The topic whose questions are open: the third step of the same path.
+  int? topicQuestionsId;
+
+  /// The name of that topic, for the phone's app bar.
+  String? topicQuestionsName;
 
   /// Practice started from a topic page: limits the questions to that topic.
   int? practiceTopicId;
@@ -193,6 +208,8 @@ class AppState extends ChangeNotifier {
         nav: nav,
         book: bookModuleId,
         topic: topicPageId,
+        moduleTopics: moduleTopicsId,
+        topicQuestions: topicQuestionsId,
         questionEditor: questionEditorId,
         moduleEditor: moduleEditorId,
         examEditor: examEditorId,
@@ -207,6 +224,8 @@ class AppState extends ChangeNotifier {
       a.nav == b.nav &&
       a.book == b.book &&
       a.topic == b.topic &&
+      a.moduleTopics == b.moduleTopics &&
+      a.topicQuestions == b.topicQuestions &&
       a.questionEditor == b.questionEditor &&
       a.moduleEditor == b.moduleEditor &&
       a.examEditor == b.examEditor &&
@@ -228,6 +247,8 @@ class AppState extends ChangeNotifier {
     nav = f.nav;
     bookModuleId = f.book;
     topicPageId = f.topic;
+    moduleTopicsId = f.moduleTopics;
+    topicQuestionsId = f.topicQuestions;
     questionEditorId = f.questionEditor;
     moduleEditorId = f.moduleEditor;
     examEditorId = f.examEditor;
@@ -245,6 +266,8 @@ class AppState extends ChangeNotifier {
     bookModuleId = null;
     moduleEditorId = null;
     topicPageId = null;
+    moduleTopicsId = null;
+    topicQuestionsId = null;
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
@@ -298,6 +321,27 @@ class AppState extends ChangeNotifier {
     moduleEditorId = id;
     notifyListeners();
   }
+
+  /// A module's topics: one step in from the module list, one step out to the
+  /// questions of any topic on it.
+  void openModuleTopics(int id) {
+    _push();
+    moduleTopicsId = id;
+    moduleTopicsName = null;
+    notifyListeners();
+  }
+
+  void closeModuleTopics() => back();
+
+  /// One topic's questions: the last step of the path.
+  void openTopicQuestions(int id) {
+    _push();
+    topicQuestionsId = id;
+    topicQuestionsName = null;
+    notifyListeners();
+  }
+
+  void closeTopicQuestions() => back();
 
   /// The topic page: opened from a module's topic list, the book, search or a
   /// question. Whatever was on screen stays underneath.
@@ -414,6 +458,8 @@ class AppState extends ChangeNotifier {
 
   bool get inEditor =>
       bookModuleId != null ||
+      moduleTopicsId != null ||
+      topicQuestionsId != null ||
       moduleEditorId != null ||
       topicPageId != null ||
       questionEditorId != null ||
@@ -427,6 +473,8 @@ class NavFrame {
   final int nav;
   final int? book;
   final int? topic;
+  final int? moduleTopics;
+  final int? topicQuestions;
   final int? questionEditor;
   final int? moduleEditor;
   final int? examEditor;
@@ -439,6 +487,8 @@ class NavFrame {
     required this.nav,
     this.book,
     this.topic,
+    this.moduleTopics,
+    this.topicQuestions,
     this.questionEditor,
     this.moduleEditor,
     this.examEditor,
