@@ -341,6 +341,7 @@ class _ChapterPageState extends State<ChapterPage> {
         Dao.topicMaterials(t.id),
         Dao.learningObjectives(),
         Dao.chapterReferences(t.id),
+        Dao.questions(QuestionFilter(topicId: t.id, limit: 200)),
       ]);
       if (!mounted || widget.topicId != requestedId) return;
       final imgs = data[0] as List<MaterialItem>;
@@ -349,6 +350,15 @@ class _ChapterPageState extends State<ChapterPage> {
       final mats = data[3] as List<MaterialItem>;
       final allObjectives = data[4] as List<Map<String, Object?>>;
       final references = data[5] as String;
+      final chapterQuestions = data[6] as List<Question>;
+      final words = <String>{};
+      for (final q in chapterQuestions) {
+        for (final raw in (q.tags ?? '').split(',')) {
+          final w = raw.trim();
+          if (w.isNotEmpty) words.add(w);
+        }
+      }
+      final keyWords = words.toList()..sort();
       final objectives = [
         for (final o in allObjectives)
           if ((o['module_id'] as num?)?.toInt() == t.moduleId) o
@@ -364,6 +374,7 @@ class _ChapterPageState extends State<ChapterPage> {
         bookmarked = marks.contains(t.id);
         _objectives = objectives;
         _references = references;
+        _keyWords = keyWords;
         imageBytes
           ..clear()
           ..addEntries([
@@ -387,6 +398,9 @@ class _ChapterPageState extends State<ChapterPage> {
 
   /// The references printed at the end of this chapter.
   String _references = '';
+
+  /// The words this chapter keeps coming back to: the tags on its questions.
+  List<String> _keyWords = const [];
 
   /// The selection menu of the chapter text, with one more action: turn the
   /// chosen passage into a multiple-choice question.
@@ -736,7 +750,7 @@ class _ChapterPageState extends State<ChapterPage> {
                                 : const Color(0xFFD9C3A4)),
                         const SizedBox(height: 18),
                         if (_objectives.isNotEmpty) ...[
-                          _ChapterObjectives(items: _objectives, night: night),
+                          _ChapterObjectives(items: _objectives, night: night, keyWords: _keyWords),
                           const SizedBox(height: 18),
                         ],
                       ];
@@ -2200,7 +2214,8 @@ class _ChapterRecap extends StatelessWidget {
 class _ChapterObjectives extends StatelessWidget {
   final List<Map<String, Object?>> items;
   final bool night;
-  const _ChapterObjectives({required this.items, required this.night});
+  final List<String> keyWords;
+  const _ChapterObjectives({required this.items, required this.night, this.keyWords = const []});
 
   @override
   Widget build(BuildContext context) {
@@ -2244,6 +2259,28 @@ class _ChapterObjectives extends StatelessWidget {
                 ],
               ),
             ),
+          if (keyWords.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text('Key words',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: muted)),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final w in keyWords)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: night ? const Color(0xFF2E2721) : Colors.white,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: night ? const Color(0xFF3A332A) : const Color(0xFFE3D3B8)),
+                    ),
+                    child: Text(w, style: TextStyle(fontSize: 11.5, color: ink)),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

@@ -711,6 +711,10 @@ class MorePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = <(IconData, String, int)>[
+      (Icons.search_rounded, 'Search', 16),
+      (Icons.event_note_outlined, 'Review plan', 17),
+      (Icons.insights_outlined, 'This week', 19),
+      (Icons.ios_share_rounded, 'Share', 18),
       (Icons.description_outlined, 'Exams', 4),
       (Icons.calendar_month_outlined, 'Teaching schedule', 15),
       (Icons.swap_horiz_rounded, 'Import & Export', 5),
