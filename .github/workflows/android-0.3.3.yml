@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.23
+name: MedQ APK 0.3.24
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.23+35' pubspec.yaml
+          grep -qx 'version: 0.3.24+36' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -63,27 +63,17 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='35' versionName='0.3.23'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='36' versionName='0.3.24'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.23
+          tag_name: medq-build-0.3.24
           target_commitish: ${{ github.sha }}
-          name: MedQ 0.3.23 - the new flow
+          name: MedQ 0.3.24
           body: |
-            New flow: the sidebar is five items - Semester, Questions, Exams,
-            Book and Settings - with everything else under MORE, and a Setup
-            strip on the Semester page.
-
-            Home: three cards only - the next exam with the days left, the
-            questions to review with the count and the worst topic, and the
-            chapter to continue with its progress.
-
-            Book: a shelf page with one card per module that has chapters.
-
-            The questions page is named Questions.
+            Build 0.3.24+36.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
