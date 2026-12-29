@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'add_to_exam.dart';
 import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
@@ -35,6 +36,9 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       AppState.I.bankFilter ?? QuestionFilter(query: AppState.I.search);
   final _scroll = ScrollController();
   final Set<int> selected = {};
+
+  /// Which papers each listed question already sits in, named on the card.
+  Map<int, List<(int, String, String)>> papersByQuestion = const {};
   int _tick = 0;
 
   /// 0 shows the questions, 1 shows practice inside the bank.
@@ -96,10 +100,12 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       topics = [];
     }
     final list = await Dao.questions(filter);
+    final papers = await Dao.examPapersFor([for (final q in list) q.id]);
     if (mounted) {
       setState(() {
         dueCount = dueCount;
         rows = list;
+        papersByQuestion = papers;
         selected.removeWhere((id) => !list.any((q) => q.id == id));
       });
       _restoreScroll();
@@ -925,6 +931,24 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               Text(q.usedCount == 0 ? 'Never used' : 'Used ${q.usedCount}x',
                   style: TextStyle(fontSize: 11, color: T.faint)),
               const Spacer(),
+              // The papers this question is already in, named on the question
+              // itself, so he can see at a glance where it has been used.
+              if ((papersByQuestion[q.id] ?? const []).isNotEmpty)
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      paperMark(papersByQuestion[q.id]!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: T.indigoDeep),
+                    ),
+                  ),
+                ),
               if (!q.hasExplanation)
                 Padding(
                   padding: const EdgeInsets.only(right: 4),
@@ -932,6 +956,9 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                       color: T.amber, bg: T.amberSoft, small: true),
                 ),
               // Card actions always sit bottom-right, in the same order.
+              CardAction(Icons.playlist_add,
+                  tooltip: 'Add to an exam',
+                  onTap: () => addQuestionToExamSheet(context, q)),
               CardAction(Icons.edit_outlined,
                   tooltip: 'Edit question', onTap: () => AppState.I.openQuestion(q.id)),
               CardAction(Icons.delete_outline,

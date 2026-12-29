@@ -39,6 +39,14 @@ class _TopicHubPageState extends State<TopicHubPage> {
   Map<String, String> ownSpec = const {};
   int blueprintCount = 0;
   int blueprintTotal = 0;
+
+  /// The papers that carry this topic's questions, mock exams and formal
+  /// exams apart, each with how many of the topic's questions it holds.
+  List<(ExamRow, int)> mockPapers = const [];
+  List<(ExamRow, int)> examPapers = const [];
+
+  /// Which papers each of the topic's questions already sits in.
+  Map<int, List<(int, String, String)>> papersByQuestion = const {};
   int _tick = 0;
 
   @override
@@ -75,6 +83,9 @@ class _TopicHubPageState extends State<TopicHubPage> {
     final index = list.indexWhere((x) => x.id == t.id);
     final readSet = await ReadChapters.get(t.moduleId);
     final qs = await Dao.questions(QuestionFilter(topicId: t.id, limit: 500));
+    final papers = await Dao.examsForTopic(t.id);
+    final byQuestion =
+        await Dao.examPapersFor([for (final q in qs) q.id]);
     final mats = await Dao.materials(moduleId: t.moduleId);
     final termId = AppState.I.currentTermId;
     var s = <String, String>{};
@@ -101,6 +112,9 @@ class _TopicHubPageState extends State<TopicHubPage> {
       ownSpec = own;
       blueprintCount = bp;
       blueprintTotal = bpTotal;
+      mockPapers = [for (final x in papers) if (x.$1.kind == 'mock') x];
+      examPapers = [for (final x in papers) if (x.$1.kind != 'mock') x];
+      papersByQuestion = byQuestion;
       loading = false;
     });
   }
@@ -147,6 +161,14 @@ class _TopicHubPageState extends State<TopicHubPage> {
                 _specBlock(),
                 _section('BLUEPRINT'),
                 _blueprintBlock(),
+                // The papers this topic is actually examined in, mock exams
+                // first: the blueprint says what should be asked, these say
+                // where it was asked.
+                _section(
+                    'MOCK EXAM${mockPapers.isEmpty ? '' : ' · ${mockPapers.length}'}'),
+                _papersBlock(mockPapers, mock: true),
+                _section('EXAM${examPapers.isEmpty ? '' : ' · ${examPapers.length}'}'),
+                _papersBlock(examPapers, mock: false),
               ],
             ),
           ),
@@ -351,6 +373,21 @@ class _TopicHubPageState extends State<TopicHubPage> {
                                       fontSize: 10, color: T.faint)),
                             ],
                           ),
+                          // Which papers this question already sits in, named
+                          // on the question itself.
+                          if ((papersByQuestion[shown[i].id] ?? const []).isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: Text(
+                                paperMark(papersByQuestion[shown[i].id]!),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: T.indigoDeep),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -487,6 +524,77 @@ class _TopicHubPageState extends State<TopicHubPage> {
     await Dao.saveTopicSpec(termId, m.id, t.id, next);
     AppState.I.refresh();
     await _load();
+  }
+
+  /// The papers of one kind that carry this topic's questions. Each row opens
+  /// the paper, so the topic page is a way into the exam itself.
+  Widget _papersBlock(List<(ExamRow, int)> papers, {required bool mock}) {
+    if (papers.isEmpty) {
+      return AppCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Text(
+            mock
+                ? 'No mock exam carries this topic\u2019s questions yet. Add one from a question.'
+                : 'No exam carries this topic\u2019s questions yet. Add one from a question.',
+            style: TextStyle(fontSize: 11.5, color: T.muted, height: 1.4)),
+      );
+    }
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      child: Column(
+        children: [
+          for (final (paper, inTopic) in papers)
+            InkWell(
+              onTap: () => AppState.I.openPaper(paper.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: mock ? T.amberSoft : T.indigoSoft,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(mock ? Icons.science_outlined : Icons.description_outlined,
+                          size: 15, color: mock ? T.amber : T.indigo),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(paper.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: T.ink)),
+                          const SizedBox(height: 1),
+                          Text(
+                              '${count(inTopic, 'question')} from this topic · '
+                              '${count(paper.questionCount, 'question')} in all · '
+                              '${paper.durationMin} min',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 10.5, color: T.muted)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(paper.status,
+                        style: TextStyle(fontSize: 10, color: T.faint)),
+                    Icon(Icons.chevron_right, size: 16, color: T.faint),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _blueprintBlock() {

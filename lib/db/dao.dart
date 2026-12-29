@@ -2711,6 +2711,99 @@ class Dao {
     }
   }
 
+  /// The papers that carry this topic's questions, with how many of the
+  /// topic's own questions each one holds. Mock exams and formal exams come
+  /// back together; the caller splits them by kind.
+  static Future<List<(ExamRow, int)>> examsForTopic(int topicId) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT e.*,
+             (SELECT COUNT(*) FROM exam_questions eq WHERE eq.exam_id = e.id) AS question_count,
+             (SELECT COUNT(*) FROM exam_questions eq2
+                JOIN questions q2 ON q2.id = eq2.question_id
+               WHERE eq2.exam_id = e.id AND q2.topic_id = ?) AS topic_count
+      FROM exams e
+      WHERE EXISTS (
+        SELECT 1 FROM exam_questions eq3
+          JOIN questions q3 ON q3.id = eq3.question_id
+         WHERE eq3.exam_id = e.id AND q3.topic_id = ?)
+      ORDER BY e.id DESC
+    ''', [topicId, topicId]);
+    return [
+      for (final r in rows)
+        (
+          ExamRow(
+            id: r['id'] as int,
+            title: (r['title'] ?? '') as String,
+            code: r['code'] as String?,
+            durationMin: (r['duration_min'] ?? 60) as int,
+            totalMarks: ((r['total_marks'] ?? 0) as num).toDouble(),
+            form: (r['form'] ?? 'A') as String,
+            status: (r['status'] ?? 'draft') as String,
+            questionCount: (r['question_count'] ?? 0) as int,
+            createdAt: (r['created_at'] ?? '') as String,
+            kind: (r['kind'] ?? 'exam') as String,
+          ),
+          (r['topic_count'] ?? 0) as int,
+        ),
+    ];
+  }
+
+  /// The papers each of these questions already sits in: question id to the
+  /// papers' id, title and kind. One query for a whole list, so a question can
+  /// say which papers it is in without asking the database one at a time.
+  static Future<Map<int, List<(int, String, String)>>> examPapersFor(
+      List<int> questionIds) async {
+    if (questionIds.isEmpty) return const {};
+    final db = await _db;
+    final marks = List.filled(questionIds.length, '?').join(',');
+    final rows = await db.rawQuery('''
+      SELECT eq.question_id AS qid, e.id AS eid, e.title AS title, e.kind AS kind
+      FROM exam_questions eq JOIN exams e ON e.id = eq.exam_id
+      WHERE eq.question_id IN ($marks)
+      ORDER BY e.id DESC
+    ''', questionIds);
+    final out = <int, List<(int, String, String)>>{};
+    for (final r in rows) {
+      final qid = r['qid'] as int;
+      final ref = (
+        r['eid'] as int,
+        (r['title'] ?? '') as String,
+        (r['kind'] ?? 'exam') as String,
+      );
+      final list = out.putIfAbsent(qid, () => []);
+      if (!list.any((x) => x.$1 == ref.$1)) list.add(ref);
+    }
+    return out;
+  }
+
+  /// Puts a question at the end of a paper, unless the paper already has it.
+  /// Returns false when it was already there.
+  static Future<bool> addQuestionToExam(int examId, int questionId,
+      {double marks = 1, int? formId}) async {
+    final db = await _db;
+    final already = formId == null
+        ? await db.rawQuery(
+            'SELECT id FROM exam_questions WHERE exam_id = ? AND question_id = ? LIMIT 1',
+            [examId, questionId])
+        : await db.rawQuery(
+            'SELECT id FROM exam_questions WHERE exam_id = ? AND question_id = ? AND form_id = ? LIMIT 1',
+            [examId, questionId, formId]);
+    if (already.isNotEmpty) return false;
+    final last = await db.rawQuery(
+        'SELECT COALESCE(MAX(position), -1) AS p FROM exam_questions WHERE exam_id = ?',
+        [examId]);
+    final position = ((last.first['p'] as num?) ?? -1).toInt() + 1;
+    await db.insert('exam_questions', {
+      'exam_id': examId,
+      'question_id': questionId,
+      'position': position,
+      'marks': marks,
+      'form_id': formId,
+    });
+    return true;
+  }
+
   static Future<void> deleteExam(int id) async {
     final db = await _db;
     await db.delete('exam_questions', where: 'exam_id = ?', whereArgs: [id]);
