@@ -24,6 +24,7 @@ import 'modules_page.dart';
 import 'module_topics_page.dart';
 import 'topic_hub_page.dart';
 import 'week_page.dart';
+import 'weeks_plan_page.dart';
 import 'topic_questions_page.dart';
 import 'import_export.dart';
 import 'placeholders.dart';
@@ -204,6 +205,7 @@ class _AppShellState extends State<AppShell> {
       0 => const HomePage(),
       20 => const BooksPage(),
       21 => const DashboardPage(),
+      22 => const WeeksPlanPage(),
       1 => const ModulesPage(),
       2 => const QuestionBankPage(),
       3 => const PracticePage(),

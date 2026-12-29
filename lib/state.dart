@@ -37,6 +37,7 @@ class AppState extends ChangeNotifier {
     'This week',
     'Book',
     'Overview',
+    'Weeks',
   ];
 
   /// The title for a navigation index. A value that is not a page (an old

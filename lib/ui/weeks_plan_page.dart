@@ -1,0 +1,202 @@
+import 'package:flutter/material.dart';
+
+import '../db/dao.dart';
+import '../state.dart';
+import '../theme.dart';
+import 'system.dart';
+import 'widgets.dart';
+
+/// Every week of the term, from the first to the last: the plan in full, with
+/// what each week holds and where he is in it.
+class WeeksPlanPage extends StatefulWidget {
+  const WeeksPlanPage({super.key});
+
+  @override
+  State<WeeksPlanPage> createState() => _WeeksPlanPageState();
+}
+
+class _WeeksPlanPageState extends State<WeeksPlanPage> {
+  bool loading = true;
+  int weeks = 18;
+  int current = 1;
+  Map<int, WeekSummary> plan = const {};
+  Map<int, String> names = const {};
+  Map<int, String> kinds = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) {
+      if (mounted) setState(() => loading = false);
+      return;
+    }
+    var total = 18;
+    final planned = await Dao.planWeekCount(termId);
+    if (planned != null && planned > 0) total = planned;
+    final header = await Dao.termHeader(termId);
+    final start = header['start_date'] == null
+        ? null
+        : DateTime.tryParse(header['start_date']!);
+    var now = 1;
+    if (start != null) {
+      final today = DateTime.now();
+      final days =
+          DateTime(today.year, today.month, today.day).difference(start).inDays;
+      final w = (days / 7).floor() + 1;
+      now = w < 1 ? 1 : (w > total ? total : w);
+    }
+    final summaries = await Dao.weekSummaries(termId);
+    final weekNames = await Dao.weekNames(termId);
+    final weekKinds = await Dao.weekKinds(termId);
+    if (!mounted) return;
+    setState(() {
+      weeks = total;
+      current = now;
+      plan = summaries;
+      names = weekNames;
+      kinds = weekKinds;
+      loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            key: const PageStorageKey('weeks-plan-scroll'),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PageHeader(
+                  title: 'The weeks',
+                  subtitle:
+                      'Every week of the semester, the current one marked; open any week to see its modules',
+                  actions: [
+                    ActionTile(Icons.grid_view_rounded,
+                        tooltip: 'The timetable',
+                        onTap: () => AppState.I.go(12)),
+                  ],
+                ),
+                if (loading)
+                  const Padding(
+                      padding: EdgeInsets.all(40),
+                      child: Center(child: CircularProgressIndicator()))
+                else
+                  Container(
+                    decoration: BoxDecoration(
+                      color: T.card,
+                      borderRadius: T.cardRadius,
+                      border: Border.all(color: T.border),
+                      boxShadow: T.cardShadow,
+                    ),
+                    child: Column(
+                      children: [
+                        for (var w = 1; w <= weeks; w++) _weekRow(w),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _weekRow(int w) {
+    final s = plan[w];
+    final done = w < current;
+    final now = w == current;
+    final kind = kinds[w] ?? 'teaching';
+    final name = names[w] ?? '';
+    final bg = now ? T.indigo : (done ? T.greenSoft : T.indigoSoft);
+    final fg = now ? Colors.white : (done ? T.green : T.indigo);
+    return Container(
+      decoration: BoxDecoration(
+        color: now ? const Color(0xFFFDF7EC) : null,
+        border: Border(top: BorderSide(color: w == 1 ? Colors.transparent : T.borderSoft)),
+      ),
+      child: InkWell(
+        onTap: () => AppState.I.openWeek(w),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: bg, borderRadius: BorderRadius.circular(9)),
+                child: Text('$w',
+                    style: TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.w700, color: fg)),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                              name.isNotEmpty
+                                  ? 'Week $w · $name'
+                                  : (s?.firstModule == null
+                                      ? 'Week $w'
+                                      : 'Week $w · ${s!.firstModule}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: s?.firstModule == null ? T.muted : T.ink)),
+                        ),
+                        if (kind == 'exam')
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Pill('Exam week',
+                                color: const Color(0xFFA9701F), bg: T.amberSoft, small: true),
+                          ),
+                        if (kind == 'holiday')
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Pill('Holiday', color: T.muted, bg: T.borderSoft, small: true),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                        s == null
+                            ? 'Not planned yet'
+                            : '${count(s.modules, 'module')} · ${count(s.topics, 'topic')} · ${count(s.questions, 'question')}',
+                        style: TextStyle(fontSize: 10, color: T.muted)),
+                  ],
+                ),
+              ),
+              if (now)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Text('this week',
+                      style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: T.indigoDeep)),
+                ),
+              Icon(Icons.chevron_right, size: 16, color: T.faint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -189,7 +189,7 @@ class _WeekPageState extends State<WeekPage> {
                   actions: [
                     ActionTile(Icons.grid_view_rounded,
                         tooltip: 'The whole plan',
-                        onTap: () => AppState.I.go(0)),
+                        onTap: () => AppState.I.go(22)),
                     ActionTile(Icons.calendar_month_outlined,
                         tooltip: 'The timetable',
                         onTap: () => AppState.I.go(12)),

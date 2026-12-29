@@ -311,7 +311,7 @@ class _HomePageState extends State<HomePage> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              onPressed: () => AppState.I.go(12),
+              onPressed: () => AppState.I.go(22),
               child: Text('All $weeks weeks'),
             ),
           ),
