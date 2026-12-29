@@ -71,9 +71,21 @@ jobs:
         with:
           tag_name: medq-build-0.3.24
           target_commitish: ${{ github.sha }}
-          name: MedQ 0.3.24
+          name: MedQ 0.3.24 - the week flow
           body: |
-            Build 0.3.24+36.
+            Home: the week he is in, the weeks plan, the book he is on, the term
+            at a glance, the next exam.
+
+            The week page: its modules, one or two, with the part split for a
+            module that runs over two weeks, its topics and its sessions.
+
+            The topic page: its chapter, material, its questions, its own course
+            specification and its blueprint.
+
+            The plan is as long as he makes it: add a week or remove the last one
+            from the plan itself.
+
+            Exams list and results page from the design pass.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
