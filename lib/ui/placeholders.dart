@@ -21,6 +21,7 @@ import 'groups.dart';
 import 'material_viewer.dart';
 import 'save_file.dart';
 import 'widgets.dart';
+import 'system.dart';
 
 class ExamsPage extends StatefulWidget {
   const ExamsPage({super.key});
@@ -123,35 +124,32 @@ class _ExamsPageState extends State<ExamsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
           const PageHeader(
             title: 'Exams',
             subtitle: 'Build a paper, send it, and export it',
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _questionsToExcel,
-                icon: const Icon(Icons.grid_on_outlined, size: 16),
-                label: const Text('Questions to Excel',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  side: BorderSide(color: T.border),
-                  foregroundColor: T.inkSoft,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _questionsToExcel,
+              icon: const Icon(Icons.grid_on_outlined, size: 15),
+              label: const Text('Questions to Excel',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: T.muted,
               ),
-            ],
+            ),
           ),
           const SizedBox(height: 12),
           FutureBuilder<List<ExamRow>>(
@@ -183,24 +181,23 @@ class _ExamsPageState extends State<ExamsPage> {
                   ),
                   const SizedBox(height: 16),
                   AssignmentsCard(key: ValueKey('assignments-$tick-$assignTick')),
-                  const SizedBox(height: 16),
-                  if (AppState.I.canEdit)
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: FilledButton.icon(
-                        onPressed: () => AppState.I.newExam(),
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('New exam',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                      ),
-                    ),
                 ],
               );
             },
           ),
-        ],
-      ),
+              ],
+            ),
+          ),
+        ),
+        if (AppState.I.canEdit)
+          PrimaryBar(
+            child: PrimaryAction(
+              label: 'New exam',
+              icon: Icons.add,
+              onTap: () => AppState.I.newExam(),
+            ),
+          ),
+      ],
     );
   }
 
