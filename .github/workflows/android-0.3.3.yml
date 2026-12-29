@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.16
+name: MedQ APK 0.3.17
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.16+28' pubspec.yaml
+          grep -qx 'version: 0.3.17+29' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -60,14 +60,14 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='28' versionName='0.3.16'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='29' versionName='0.3.17'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.16
-          name: MedQ 0.3.16 - Chapter reader navigation and typography
+          tag_name: medq-build-0.3.17
+          name: MedQ 0.3.17 - Chapter reader navigation and typography
           body: |
             The chapter reader now has a headings menu that follows the current
             section and jumps to a selected heading. The app-bar text is bold.
