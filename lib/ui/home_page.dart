@@ -20,10 +20,9 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-/// The combined table of the whole term. It is drawn and approved with him
-/// first, so it stays off until he says yes: flipping this one flag is the
-/// whole change.
-const bool _showTermTable = false;
+/// The combined table of the whole term: books, modules, topics, the
+/// specification and the blueprint in one view under the weeks plan.
+const bool _showTermTable = true;
 
 class _HomePageState extends State<HomePage> {
   bool loading = true;
@@ -36,6 +35,7 @@ class _HomePageState extends State<HomePage> {
   List<Module> modules = const [];
   Map<int, bool> specWritten = const {};
   Map<int, int> blueprintByModule = const {};
+  Map<int, int> readByModule = const {};
   int blueprintTotal = 0;
 
   Module? book;
@@ -84,6 +84,7 @@ class _HomePageState extends State<HomePage> {
       var mods = <Module>[];
       var specs = <int, bool>{};
       var bpByModule = <int, int>{};
+      var readMap = <int, int>{};
       var bpTotal = 0;
 
       if (termId != null) {
@@ -102,10 +103,14 @@ class _HomePageState extends State<HomePage> {
         }
         summaries = await Dao.weekSummaries(termId);
         mods = await Dao.modules_();
+        final reads = <int, int>{};
         for (final m in mods) {
           final spec = await Dao.courseSpec(termId, m.id);
           specs[m.id] = specHasContent(spec);
+          final readSet = await ReadChapters.get(m.id);
+          reads[m.id] = readSet.length;
         }
+        readMap = reads;
         final bp = await BlueprintData.load();
         bpByModule = bp.countByModule;
         bpTotal = bp.questions;
@@ -143,6 +148,7 @@ class _HomePageState extends State<HomePage> {
         modules = mods;
         specWritten = specs;
         blueprintByModule = bpByModule;
+        readByModule = readMap;
         blueprintTotal = bpTotal;
         book = bookMod;
         chapter = chapterTopic;
@@ -495,7 +501,7 @@ class _HomePageState extends State<HomePage> {
         '${m.questionCount}',
         specWritten[m.id] == true ? '\u2713' : '\u2013',
         bp == 0 ? '\u2013' : '$bp',
-        '\u2013',
+        '${readByModule[m.id] ?? 0}/${m.topicCount}',
       ], warn: specWritten[m.id] != true, warnIndex: 3));
     }
     final totalTopics = modules.fold<int>(0, (a, m) => a + m.topicCount);
@@ -507,7 +513,7 @@ class _HomePageState extends State<HomePage> {
       '$totalQuestions',
       '$written of ${modules.length}',
       '$blueprintTotal',
-      '\u2013',
+      '${readByModule.values.fold<int>(0, (a, b) => a + b)}/${modules.fold<int>(0, (a, m) => a + m.topicCount)}',
     ], total: true));
 
     return Column(
