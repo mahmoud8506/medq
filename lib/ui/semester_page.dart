@@ -72,6 +72,7 @@ class _SemesterPageState extends State<SemesterPage> {
     final ex = await Dao.exams();
     final fl =
         termId == null ? <Map<String, Object?>>[] : await Dao.termFiles(termId);
+    final plannedWeeks = termId == null ? null : await Dao.planWeekCount(termId);
     final wn = termId == null ? <int, String>{} : await Dao.weekNames(termId);
     final wk = termId == null ? <int, String>{} : await Dao.weekKinds(termId);
     final reads = <int, int>{};
@@ -100,6 +101,7 @@ class _SemesterPageState extends State<SemesterPage> {
       files = fl;
       weekNames = wn;
       weekKinds = wk;
+      planWeeks = plannedWeeks == null || plannedWeeks <= 0 ? 18 : plannedWeeks;
       readByModule = reads;
       sessionCount = sittings;
       nextSessionTopic = firstTopic;
@@ -137,10 +139,14 @@ class _SemesterPageState extends State<SemesterPage> {
     return DateTime(d.year, d.month, d.day);
   }
 
+  /// The number of weeks the plan holds: he sets it, and it changes when he
+  /// adds or removes a week from the plan.
+  int planWeeks = 18;
+
   int get _weeks {
     final start = _start;
     if (start == null) return 0;
-    return 18;
+    return planWeeks;
   }
 
   // ------------------------------------------------------------------ groups

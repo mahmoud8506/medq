@@ -80,6 +80,9 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
                   subtitle:
                       'Every week of the semester, the current one marked; open any week to see its modules',
                   actions: [
+                    ActionTile(Icons.add,
+                        tooltip: 'Add a week',
+                        onTap: AppState.I.canEdit ? _addWeek : null),
                     ActionTile(Icons.grid_view_rounded,
                         tooltip: 'The timetable',
                         onTap: () => AppState.I.go(12)),
@@ -103,12 +106,64 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
                       ],
                     ),
                   ),
+                if (!loading) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: AppState.I.canEdit ? _addWeek : null,
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add a week'),
+                      ),
+                      const SizedBox(width: 6),
+                      TextButton.icon(
+                        onPressed: AppState.I.canEdit ? _removeWeek : null,
+                        icon: const Icon(Icons.remove, size: 16),
+                        label: const Text('Remove the last week'),
+                      ),
+                    ],
+                  ),
+                  Text(
+                      'The plan is $weeks weeks long. Adding a week makes room for another '
+                      'module; removing the last one is refused while a module still runs in it.',
+                      style: TextStyle(fontSize: 10.5, color: T.faint, height: 1.4)),
+                ],
               ],
             ),
           ),
         ),
       ],
     );
+  }
+
+  Future<void> _addWeek() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null) return;
+    await Dao.setPlanWeekCount(termId, weeks + 1);
+    AppState.I.refresh();
+    await _load();
+  }
+
+  /// Removing the last week is refused while a module still runs in it: the
+  /// plan never silently drops a module that was placed there.
+  Future<void> _removeWeek() async {
+    final termId = AppState.I.currentTermId;
+    if (termId == null || weeks <= 1) return;
+    final mods = await Dao.modules_();
+    final busy = [
+      for (final m in mods)
+        if ((m.weekEnd ?? m.weekStart ?? 0) >= weeks) m
+    ];
+    if (busy.isNotEmpty && mounted) {
+      final names = busy.take(3).map((m) => m.name).join(', ');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'Week $weeks still holds ${busy.length == 1 ? 'a module' : 'modules'}: $names. Move ${busy.length == 1 ? 'it' : 'them'} first.')));
+      return;
+    }
+    await Dao.setPlanWeekCount(termId, weeks - 1);
+    AppState.I.refresh();
+    await _load();
   }
 
   Widget _weekRow(int w) {
