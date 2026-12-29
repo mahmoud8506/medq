@@ -1192,7 +1192,11 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
         children: [
           _label('Module'),
           DropdownButtonFormField<int>(
-            initialValue: moduleId,
+            // A question opened from a list may carry a module that is not in
+            // this semester's list (or none at all). The dropdown asserts when
+            // its value has no item, which left the editor blank, so the value
+            // is only used when the list really has it.
+            initialValue: modules.any((m) => m.id == moduleId) ? moduleId : null,
             decoration: const InputDecoration(hintText: 'Choose a module'),
             items: [for (final m in modules) DropdownMenuItem(value: m.id, child: Text(m.name, style: const TextStyle(fontSize: 13)))],
             onChanged: (v) async {
@@ -1207,7 +1211,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
           const SizedBox(height: 14),
           _label('Topic'),
           DropdownButtonFormField<int>(
-            initialValue: topicId,
+            initialValue: topics.any((t) => t.id == topicId) ? topicId : null,
             decoration: const InputDecoration(hintText: 'Choose a topic'),
             items: [for (final t in topics) DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontSize: 13)))],
             onChanged: (v) => setState(() => topicId = v),
@@ -1223,7 +1227,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             )
           else
             DropdownButtonFormField<int>(
-              initialValue: loId,
+              initialValue: loOptions.any((o) => o.id == loId) ? loId : null,
               isExpanded: true,
               decoration: const InputDecoration(hintText: 'No objective'),
               items: [

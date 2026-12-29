@@ -6,6 +6,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../xlsx.dart';
 import 'save_file.dart';
+import 'system.dart';
 import 'widgets.dart';
 import 'export_actions.dart';
 
@@ -134,7 +135,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                               InkWell(
                                 onTap: () {
                                   final id = r['id'];
-                                  if (id is num) AppState.I.openQuestion(id.toInt());
+                                  if (id is num) openQuestionFrom(context, id.toInt());
                                 },
                                 child: Padding(
                                 padding: const EdgeInsets.only(bottom: 10),

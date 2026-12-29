@@ -90,7 +90,7 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
                         padding: const EdgeInsets.only(bottom: 8),
                         child: AppCard(
                           child: InkWell(
-                            onTap: () => AppState.I.openQuestion(q.id),
+                            onTap: () => openQuestionFrom(context, q.id),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
