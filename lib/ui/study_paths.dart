@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../models.dart';
+import '../state.dart';
 import '../theme.dart';
 import 'widgets.dart';
 
@@ -362,7 +363,10 @@ class _SimulationPageState extends State<SimulationPage> {
       }
       return;
     }
-    attemptId = await Dao.startAttempt(mode: 'simulation', questionIds: picked.map((q) => q.id).toList());
+    attemptId = await Dao.startAttempt(
+        mode: 'simulation',
+        questionIds: picked.map((q) => q.id).toList(),
+        userId: AppState.I.user?.id);
     timer?.cancel();
     setState(() {
       questions = picked;

@@ -118,6 +118,7 @@ class Db {
       'ALTER TABLE week_names ADD COLUMN start_date TEXT',
       'ALTER TABLE topics ADD COLUMN body TEXT',
       'ALTER TABLE questions ADD COLUMN suggested_min REAL NOT NULL DEFAULT 0',
+      'ALTER TABLE attempts ADD COLUMN user_id INTEGER',
     ]) {
       try {
         await b.execute(ddl);
@@ -368,6 +369,7 @@ class Db {
     '''CREATE TABLE IF NOT EXISTS attempts(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       exam_id INTEGER REFERENCES exams(id) ON DELETE SET NULL,
+      user_id INTEGER,
       mode TEXT NOT NULL DEFAULT 'practice',
       started_at TEXT NOT NULL,
       finished_at TEXT,

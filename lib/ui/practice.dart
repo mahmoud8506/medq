@@ -112,7 +112,10 @@ class _PracticePageState extends State<PracticePage> {
       }
       return;
     }
-    attemptId = await Dao.startAttempt(mode: 'practice', questionIds: list.map((q) => q.id).toList());
+    attemptId = await Dao.startAttempt(
+        mode: 'practice',
+        questionIds: list.map((q) => q.id).toList(),
+        userId: AppState.I.user?.id);
     setState(() {
       questions = list;
       index = 0;

@@ -2613,14 +2613,40 @@ class Dao {
     return (rows.first['n'] as num).toInt();
   }
 
-  static Future<int> startAttempt({int? examId, required String mode, required List<int> questionIds}) async {
+  static Future<int> startAttempt({
+    int? examId,
+    required String mode,
+    required List<int> questionIds,
+    int? userId,
+  }) async {
     final db = await _db;
     return db.insert('attempts', {
       'exam_id': examId,
+      'user_id': userId,
       'mode': mode,
       'started_at': DateTime.now().toIso8601String(),
       'question_ids': questionIds.join(','),
     });
+  }
+
+  /// The last seven days, account by account: how many sittings each one
+  /// finished, the share of correct answers, and when they last sat anything.
+  /// An account with no sittings this week is the one who stopped.
+  static Future<List<Map<String, Object?>>> weeklyReport({int days = 7}) async {
+    final db = await _db;
+    final from = DateTime.now().subtract(Duration(days: days)).toIso8601String();
+    return db.rawQuery('''
+      SELECT u.id AS id, u.username AS who, u.role AS role,
+             (SELECT COUNT(*) FROM attempts a
+               WHERE a.user_id = u.id AND a.finished_at IS NOT NULL AND a.finished_at >= ?) AS attempts,
+             (SELECT AVG(a.score * 100.0 / NULLIF(a.total, 0)) FROM attempts a
+               WHERE a.user_id = u.id AND a.finished_at IS NOT NULL AND a.finished_at >= ?) AS average,
+             (SELECT SUM(a.total) FROM attempts a
+               WHERE a.user_id = u.id AND a.finished_at IS NOT NULL AND a.finished_at >= ?) AS marks,
+             (SELECT MAX(a.finished_at) FROM attempts a WHERE a.user_id = u.id) AS last_at
+      FROM users u
+      ORDER BY attempts DESC, u.username ASC
+    ''', [from, from, from]);
   }
 
   static Future<void> finishAttempt(int attemptId, {required double score, required double total}) async {

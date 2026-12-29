@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../models.dart';
+import '../state.dart';
 import '../theme.dart';
 import 'widgets.dart';
 
@@ -122,6 +123,7 @@ class _ExamRunPageState extends State<ExamRunPage> {
         examId: widget.examId,
         mode: 'exam',
         questionIds: [for (final q in questions) q.id],
+        userId: AppState.I.user?.id,
       );
       for (final r in rows) {
         final q = r['q'] as Question;
