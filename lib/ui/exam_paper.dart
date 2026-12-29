@@ -13,6 +13,7 @@ import '../pdf.dart';
 import '../theme.dart';
 import '../xlsx.dart';
 import '../slides_export.dart';
+import 'exam_run_page.dart';
 import 'item_analysis.dart';
 import 'save_file.dart';
 import 'medq_dialog.dart';
@@ -260,12 +261,16 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     if (termLine.isNotEmpty) doc.text(termLine, size: 10);
     doc.space(6);
     doc.heading(exam?.title ?? 'Exam', size: 16);
-    doc.text('${exam?.code ?? ''} - ${questions.length} questions - '
-        '${questions.fold<double>(0, (s, q) => s + q.marks).toStringAsFixed(0)} marks - ${exam?.durationMin ?? 0} min');
+    doc.text('Subject: ${exam?.title ?? 'Exam'}');
+    doc.text('Code: ${exam?.code ?? '-'}   ·   Questions: ${questions.length}   ·   '
+        'Time: ${exam?.durationMin ?? 0} minutes   ·   '
+        'Total: ${questions.fold<double>(0, (s, q) => s + q.marks).toStringAsFixed(0)} marks');
     doc.space(10);
     for (var i = 0; i < questions.length; i++) {
       final q = questions[i];
-      doc.entry('Q${i + 1}  (${q.marks.toStringAsFixed(0)} mark${q.marks == 1 ? '' : 's'})', q.typeLabel);
+      final suggested = q.suggestedMin > 0 ? ' · ${q.suggestedMin.toStringAsFixed(0)} min' : '';
+      doc.entry('Q${i + 1}  (${q.marks.toStringAsFixed(0)} mark${q.marks == 1 ? '' : 's'}$suggested)',
+          q.typeLabel);
       doc.text(q.text, size: 11);
       if ((q.caseText ?? '').trim().isNotEmpty) doc.text(q.caseText!, size: 10);
       for (final o in q.options) {
@@ -275,7 +280,7 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
     }
     if (doctors.trim().isNotEmpty) {
       doc.space(14);
-      doc.text('Examiners', size: 10);
+      doc.text('Examiners and reviewers', size: 10);
       for (final line in doctors.split('\n')) {
         if (line.trim().isNotEmpty) doc.text(line.trim(), size: 10);
       }
@@ -323,7 +328,13 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
         ),
       DocBlock(e.title, bold: true, size: 28, align: DocAlign.center, spaceAfter: 60),
       DocBlock(
-        '${e.code ?? ''}   ·   Form ${e.form}   ·   ${e.durationMin} minutes   ·   ${totalMarks.toStringAsFixed(0)} marks',
+        'Subject: ${e.title}   ·   Code: ${e.code ?? '-'}   ·   Form ${e.form}',
+        size: 20,
+        align: DocAlign.center,
+        spaceAfter: 60,
+      ),
+      DocBlock(
+        'Time: ${e.durationMin} minutes   ·   Total: ${totalMarks.toStringAsFixed(0)} marks',
         size: 20,
         align: DocAlign.center,
         spaceAfter: 200,
@@ -494,6 +505,17 @@ class _ExamPaperPageState extends State<ExamPaperPage> {
                     onPressed: _editHeader,
                     icon: const Icon(Icons.edit_note, size: 17),
                     label: const Text('Edit header'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: questions.isEmpty
+                        ? null
+                        : () {
+                            Navigator.of(context).push(MaterialPageRoute(
+                              builder: (_) => ExamRunPage(examId: widget.examId, formId: formId),
+                            ));
+                          },
+                    icon: const Icon(Icons.play_arrow_rounded, size: 17),
+                    label: const Text('Take the exam'),
                   ),
                   PdfAction(items: [
                     (label: 'PDF paper', onSelected: _exportPdf),
