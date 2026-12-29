@@ -326,10 +326,10 @@ class AppState extends ChangeNotifier {
     importTopicId = topicId;
     importTopicName = topicName;
     nav = 5;
-    bookModuleId = null;
-    topicPageId = null;
-    moduleEditorId = null;
-    questionEditorId = null;
+    // The same trap as the practice button: the shell checks the pages over
+    // the tab before the tab itself, so the topic page's "Link the book
+    // chapter" did nothing until every one of them was cleared.
+    _clearPages();
     notifyListeners();
   }
 
