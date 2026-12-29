@@ -252,6 +252,90 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
     }
   }
 
+  /// A mix by specification: so many from the chapters picked above, and so
+  /// many from the questions students miss most often.
+  Future<void> _addMix() async {
+    final fromChapters = TextEditingController(text: '20');
+    final fromMissed = TextEditingController(text: '5');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => MedqAlertDialog(
+        title: const Text('Pick a mix'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Take a set number from the chapters chosen above, and another set from the questions students get wrong most often. The exam keeps both, in the order they are added.',
+                style: TextStyle(fontSize: 12.5, color: T.muted, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: fromChapters,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'From the chapters'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: fromMissed,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'From the most missed'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add them')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final a = int.tryParse(fromChapters.text.trim()) ?? 0;
+    final b = int.tryParse(fromMissed.text.trim()) ?? 0;
+    var added = 0;
+    if (a > 0) {
+      final list = await Dao.randomQuestions(
+        moduleIds: pickedModules.toList(),
+        count: a,
+        type: type == 'all' ? null : type,
+        difficulty: difficulty == 'any' ? null : difficulty,
+      );
+      for (final q in list) {
+        if (!chosen.any((c) => c.id == q.id)) {
+          chosen.add(q);
+          added++;
+        }
+      }
+    }
+    if (b > 0) {
+      final rows = await Dao.mostMissed(limit: b);
+      for (final r in rows) {
+        final id = (r['id'] as num?)?.toInt();
+        if (id == null) continue;
+        if (chosen.any((c) => c.id == id)) continue;
+        final full = await Dao.question(id);
+        if (full == null) continue;
+        chosen.add(full);
+        added++;
+      }
+    }
+    if (!mounted) return;
+    setState(() => message = added == 0
+        ? 'Nothing to add yet: answer some questions first, or pick more chapters.'
+        : 'Added $added questions: $a from the chapters, up to $b from the most missed.');
+  }
+
   Future<void> _addRandom() async {
     final n = int.tryParse(count.text.trim()) ?? 10;
     final list = await Dao.randomQuestions(
@@ -632,6 +716,11 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
                       onPressed: _fillFromBlueprint,
                       icon: const Icon(Icons.playlist_add_check, size: 16),
                       label: const Text('Fill from blueprint'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _addMix,
+                      icon: const Icon(Icons.tune, size: 16),
+                      label: const Text('Pick a mix'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () async {

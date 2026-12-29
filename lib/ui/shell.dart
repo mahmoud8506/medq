@@ -15,6 +15,7 @@ import 'book_page.dart';
 import 'book_search_page.dart';
 import 'search_all_page.dart';
 import 'review_plan_page.dart';
+import 'share_page.dart';
 import 'module_editor.dart';
 import 'modules_page.dart';
 import 'import_export.dart';
@@ -193,6 +194,7 @@ class _AppShellState extends State<AppShell> {
       15 => const TeachingSchedulePage(),
       16 => const SearchAllPage(),
       17 => const ReviewPlanPage(),
+      18 => const SharePage(),
       _ => const MorePage(),
     };
   }
@@ -273,6 +275,8 @@ class _AppShellState extends State<AppShell> {
                     icon: Icons.search_rounded, label: 'Search', index: 16),
                 _NavItem(
                     icon: Icons.event_note_outlined, label: 'Review plan', index: 17),
+                _NavItem(
+                    icon: Icons.ios_share_rounded, label: 'Share', index: 18),
                 _NavItem(
                     icon: Icons.track_changes_outlined,
                     label: 'Practice',

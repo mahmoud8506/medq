@@ -979,6 +979,43 @@ class Dao {
     """, [t, t]);
   }
 
+  /// The questions students get wrong most often, with how many times each was
+  /// answered and how many of those were wrong. This is what an exam draws on
+  /// when it takes a few from the ones that are missed.
+  static Future<List<Map<String, Object?>>> mostMissed({int limit = 20, int? moduleId, int? topicId}) async {
+    final db = await _db;
+    final t = activeTermId;
+    final where = <String>['aa.is_correct IS NOT NULL'];
+    final args = <Object?>[];
+    if (moduleId != null) {
+      where.add('q.module_id = ?');
+      args.add(moduleId);
+    }
+    if (topicId != null) {
+      where.add('q.topic_id = ?');
+      args.add(topicId);
+    }
+    if (t != null) {
+      where.add('q.term_id = ?');
+      args.add(t);
+    }
+    return db.rawQuery("""
+      SELECT q.id AS id, q.text AS text, COALESCE(m.name,'') AS module_name,
+             COALESCE(tp.name,'') AS topic_name,
+             COUNT(*) AS seen,
+             SUM(CASE WHEN aa.is_correct = 0 THEN 1 ELSE 0 END) AS missed
+      FROM attempt_answers aa
+      JOIN questions q ON q.id = aa.question_id
+      LEFT JOIN modules m ON m.id = q.module_id
+      LEFT JOIN topics tp ON tp.id = q.topic_id
+      WHERE ${where.join(' AND ')}
+      GROUP BY q.id
+      HAVING SUM(CASE WHEN aa.is_correct = 0 THEN 1 ELSE 0 END) > 0
+      ORDER BY missed DESC, seen DESC
+      LIMIT $limit
+    """, args);
+  }
+
   /// Accuracy per module, per question type and the ten weakest questions,
   /// all from the recorded answers and scoped to the active term.
   static Future<Map<String, Object?>> analytics() async {
