@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../models.dart';
+import '../pdf.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'save_file.dart';
 import 'system.dart';
 import 'widgets.dart';
 
@@ -84,6 +86,9 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
                   subtitle:
                       'Every week of the semester, the current one marked; open any week to see its modules',
                   actions: [
+                    ActionTile(Icons.picture_as_pdf_outlined,
+                        tooltip: 'Export the plan as a PDF',
+                        onTap: _exportPdf),
                     ActionTile(Icons.auto_awesome_motion_outlined,
                         tooltip: 'Plan the weeks',
                         onTap: AppState.I.canEdit ? _planInOrder : null),
@@ -95,6 +100,16 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
                         onTap: () => AppState.I.go(12)),
                   ],
                 ),
+                if (!loading) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(_paceLine(),
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: T.indigoDeep)),
+                  ),
+                ],
                 if (loading)
                   const Padding(
                       padding: EdgeInsets.all(40),
@@ -209,6 +224,62 @@ class _WeeksPlanPageState extends State<WeeksPlanPage> {
       ],
     );
   }
+
+  /// Where the plan stands against the calendar: the week he is in against the
+  /// first week that still has work in it.
+  String _paceLine() {
+    var planWeek = current;
+    for (var w = 1; w <= weeks; w++) {
+      final s = plan[w];
+      if (s == null || s.modules == 0) continue;
+      if (kinds[w] == 'done') continue;
+      if (s.done >= s.topics && s.topics > 0) continue;
+      planWeek = w;
+      break;
+    }
+    if (planWeek == current) {
+      return 'You are in week $current, and the plan is at week $planWeek - on time.';
+    }
+    if (planWeek < current) {
+      return 'You are in week $current, the plan is at week $planWeek - ahead by ${current - planWeek}.';
+    }
+    return 'You are in week $current, the plan is at week $planWeek - behind by ${planWeek - current}.';
+  }
+
+  /// The whole plan as a PDF he can print or send on.
+  Future<void> _exportPdf() async {
+    final term = AppState.I.currentTerm;
+    final doc = PdfDoc(title: 'MedQ weeks plan', landscape: true);
+    doc.heading(term?.name ?? 'The semester', size: 16);
+    doc.text('$_paceLineText', size: 10);
+    doc.space(8);
+    final rows = <List<String>>[];
+    for (var w = 1; w <= weeks; w++) {
+      final s = plan[w];
+      rows.add([
+        'Week $w',
+        names[w] ?? (s?.firstModule ?? ''),
+        s == null ? '0' : '${s.modules}',
+        s == null ? '0' : '${s.topics}',
+        s == null ? '0' : '${s.questions}',
+        s == null ? 'No module' : s.progress,
+        kinds[w] == 'exam'
+            ? 'Exam week'
+            : (kinds[w] == 'holiday' ? 'Holiday' : ''),
+      ]);
+    }
+    doc.table(
+        ['Week', 'Module', 'Modules', 'Topics', 'Questions', 'Done', 'Note'], rows,
+        flex: const [2, 7, 2, 2, 2, 4, 3]);
+    final saved = await saveBytes(
+        'MedQ weeks plan.pdf', await doc.build(),
+        folders: [term?.name ?? 'Semester', 'Plan']);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Saved to $saved')));
+  }
+
+  String get _paceLineText => _paceLine();
 
   int _nextFreeWeek() {
     for (var w = 1; w <= weeks; w++) {

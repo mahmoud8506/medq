@@ -125,6 +125,8 @@ class _WeekPageState extends State<WeekPage> {
   int get _questions =>
       modules.fold<int>(0, (a, m) => a + m.questionCount);
 
+  int get _doneCount => doneTopics.length;
+
   Future<void> _markDone() async {
     final termId = AppState.I.currentTermId;
     if (termId == null) return;
@@ -212,7 +214,7 @@ class _WeekPageState extends State<WeekPage> {
                 PageHeader(
                   title: 'Week ${widget.week}',
                   subtitle:
-                      '${count(modules.length, 'module')} · ${count(_topics, 'topic')} · ${count(_questions, 'question')} · ${count(sessions.length, 'session')}',
+                      '${count(modules.length, 'module')} · ${count(_topics, 'topic')} · ${count(_questions, 'question')} · ${count(sessions.length, 'session')} · $_doneCount of $_topics topics done',
                   actions: [
                     ActionTile(Icons.grid_view_rounded,
                         tooltip: 'The whole plan',
@@ -252,6 +254,28 @@ class _WeekPageState extends State<WeekPage> {
                   )
                 else
                   for (final wm in modules) _moduleBlock(wm),
+                if (_questions > 0) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: PrimaryAction(
+                          label: 'Start the week\u2019s review',
+                          icon: Icons.play_arrow_rounded,
+                          onTap: () => AppState.I.practiceWeek(
+                              widget.week, 'Week ${widget.week}'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      TextButton(
+                        onPressed: _reviewWrong,
+                        child: const Text('Review what you got wrong'),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                _weekReport(),
                 if (sessions.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Text('SESSIONS',
@@ -335,6 +359,59 @@ class _WeekPageState extends State<WeekPage> {
                 ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Only the week's questions he answered wrong, in one run.
+  Future<void> _reviewWrong() async {
+    final ids = <int>[
+      for (final wm in modules)
+        for (final t in wm.topics) t.id
+    ];
+    final wrong = await Dao.wrongQuestionIds(ids);
+    if (!mounted) return;
+    if (wrong.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Nothing wrong in this week yet: answer some of it first.')));
+      return;
+    }
+    AppState.I.practiceWrong(widget.week, 'Week ${widget.week}', wrong);
+  }
+
+  /// The end of the week in three lines: what is finished, what is left, and
+  /// how long until the next exam.
+  Widget _weekReport() {
+    final left = _topics - _doneCount;
+    final nextDays = examDays.isEmpty ? null : examDays.first.daysLeft;
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('THE WEEK SO FAR',
+              style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: T.muted)),
+          const SizedBox(height: 6),
+          Text('$_doneCount of $_topics topics done',
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w700, color: T.ink)),
+          const SizedBox(height: 2),
+          Text(
+              left == 0
+                  ? 'Nothing left in this week.'
+                  : '$left ${left == 1 ? 'topic' : 'topics'} still to go.',
+              style: TextStyle(fontSize: 11.5, color: T.muted)),
+          const SizedBox(height: 2),
+          Text(
+              nextDays == null
+                  ? 'No exam day in this week.'
+                  : '$nextDays ${nextDays == 1 ? 'day' : 'days'} to the next exam.',
+              style: TextStyle(fontSize: 11.5, color: T.muted)),
+        ],
       ),
     );
   }

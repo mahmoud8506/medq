@@ -1738,6 +1738,9 @@ class Dao {
         s.modules += 1;
         s.topics += inWeek.length;
         s.questions += inWeek.fold<int>(0, (a, t) => a + t.questionCount);
+        for (final t in inWeek) {
+          if (await topicDone(t.id)) s.done += 1;
+        }
         if (s.firstModule == null) s.firstModule = m.name;
       }
     }
@@ -1814,6 +1817,18 @@ class Dao {
     } else {
       await b.update('course_specs', data, where: 'id = ?', whereArgs: [rows.first['id']]);
     }
+  }
+
+  /// The questions of these topics that he has answered wrong at least once:
+  /// what "review what you got wrong" runs on.
+  static Future<List<int>> wrongQuestionIds(List<int> topicIds) async {
+    if (topicIds.isEmpty) return const [];
+    final b = await _db;
+    final rows = await b.rawQuery(
+        'SELECT DISTINCT aa.question_id AS id FROM attempt_answers aa '
+        'JOIN questions q ON q.id = aa.question_id '
+        'WHERE aa.is_correct = 0 AND q.topic_id IN (${topicIds.join(',')})');
+    return [for (final r in rows) (r['id'] as num).toInt()];
   }
 
   /// Whether he has finished a topic: set when a practice run on it ends.
@@ -2704,6 +2719,7 @@ class Dao {
 
   /// Random questions for practice: filters by module, type and difficulty.
   static Future<List<Question>> randomQuestions({
+    List<int>? topicIds,
     List<int> moduleIds = const [],
     int? topicId,
     int count = 20,
@@ -2719,6 +2735,9 @@ class Dao {
     if (activeTermId != null) {
       where.add('q.term_id = ?');
       args.add(activeTermId);
+    }
+    if (topicIds != null && topicIds.isNotEmpty) {
+      where.add('q.topic_id IN (${topicIds.join(',')})');
     }
     if (topicId != null) {
       where.add('q.topic_id = ?');
@@ -2755,13 +2774,21 @@ class Dao {
     return list;
   }
 
-  static Future<int> countQuestions({List<int> moduleIds = const [], int? topicId, String? type, String? difficulty}) async {
+  static Future<int> countQuestions(
+      {List<int> moduleIds = const [],
+      int? topicId,
+      List<int>? topicIds,
+      String? type,
+      String? difficulty}) async {
     final db = await _db;
     final where = <String>[];
     final args = <Object?>[];
     if (activeTermId != null) {
       where.add('term_id = ?');
       args.add(activeTermId);
+    }
+    if (topicIds != null && topicIds.isNotEmpty) {
+      where.add('q.topic_id IN (${topicIds.join(',')})');
     }
     if (topicId != null) {
       where.add('topic_id = ?');
@@ -2948,5 +2975,9 @@ class WeekSummary {
   int modules = 0;
   int topics = 0;
   int questions = 0;
+  int done = 0;
   String? firstModule;
+
+  /// "3 of 6 topics done", the week's own progress.
+  String get progress => '$done of $topics topics done';
 }

@@ -141,6 +141,13 @@ class AppState extends ChangeNotifier {
 
   /// Practice started from a topic page: limits the questions to that topic.
   int? practiceTopicId;
+
+  /// Practice started from a week: every question of that week's topics.
+  int? practiceWeekNo;
+  String? practiceWeekName;
+
+  /// The week's questions he got wrong, when the run is the review of them.
+  List<int> practiceWrongIds = const [];
   String? practiceTopicName;
 
   int tick = 0;
@@ -424,6 +431,39 @@ class AppState extends ChangeNotifier {
     questionEditorId = null;
     examEditorId = null;
     paperExamId = null;
+    notifyListeners();
+  }
+
+  /// The week's review: one run over every question of the week's topics.
+  void practiceWeek(int week, String label) {
+    _push();
+    practiceWeekNo = week;
+    practiceWeekName = label;
+    practiceTopicId = null;
+    practiceTopicName = null;
+    nav = 3;
+    bookModuleId = null;
+    moduleEditorId = null;
+    topicPageId = null;
+    topicHubId = null;
+    weekPageNo = null;
+    questionEditorId = null;
+    examEditorId = null;
+    paperExamId = null;
+    notifyListeners();
+  }
+
+  /// Only the week's questions he answered wrong.
+  void practiceWrong(int week, String label, List<int> ids) {
+    practiceWeek(week, label);
+    practiceWrongIds = ids;
+    notifyListeners();
+  }
+
+  void clearPracticeWeek() {
+    practiceWeekNo = null;
+    practiceWeekName = null;
+    practiceWrongIds = const [];
     notifyListeners();
   }
 

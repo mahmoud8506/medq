@@ -53,6 +53,8 @@ class _PracticePageState extends State<PracticePage> {
   /// Started from a topic page: practice that topic only.
   int? _topicId;
   int? _scopeTopicId;
+  int? _weekNo;
+  List<int> _weekTopicIds = const [];
   String? _scopeTopicName;
 
   void _onAppState() {
@@ -83,6 +85,19 @@ class _PracticePageState extends State<PracticePage> {
   }
 
   Future<void> _load() async {
+    _weekNo = AppState.I.practiceWeekNo;
+    if (_weekNo != null) {
+      final termId = AppState.I.currentTermId;
+      final mods = termId == null
+          ? <WeekModule>[]
+          : await Dao.weekModules(termId, _weekNo!);
+      _weekTopicIds = [
+        for (final wm in mods)
+          for (final t in wm.topics) t.id
+      ];
+    } else {
+      _weekTopicIds = const [];
+    }
     modules = await Dao.modules_();
     await _refreshAvailable();
     if (mounted) setState(() => loading = false);
@@ -92,6 +107,7 @@ class _PracticePageState extends State<PracticePage> {
     available = await Dao.countQuestions(
       moduleIds: picked.toList(),
       topicId: _topicId,
+      topicIds: _weekTopicIds.isEmpty ? null : _weekTopicIds,
       type: type == 'all' ? null : type,
       difficulty: difficulty == 'all' ? null : difficulty,
     );
@@ -99,9 +115,39 @@ class _PracticePageState extends State<PracticePage> {
   }
 
   Future<void> _start() async {
+    final only = AppState.I.practiceWrongIds;
+    if (only.isNotEmpty) {
+      final all = await Dao.questions(QuestionFilter(limit: 600));
+      final picked = [
+        for (final q in all)
+          if (only.contains(q.id)) q
+      ]..shuffle();
+      final list = picked.take(count).toList();
+      if (list.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Nothing to review: none of these are wrong yet.')));
+        }
+        return;
+      }
+      attemptId = await Dao.startAttempt(
+          mode: 'practice',
+          questionIds: list.map((q) => q.id).toList(),
+          userId: AppState.I.user?.id);
+      setState(() {
+        questions = list;
+        index = 0;
+        answers.clear();
+        caseAnswers.clear();
+        answered = false;
+        finished = false;
+      });
+      return;
+    }
     final list = await Dao.randomQuestions(
       moduleIds: picked.toList(),
       topicId: _topicId,
+      topicIds: _weekTopicIds.isEmpty ? null : _weekTopicIds,
       count: count,
       type: type == 'all' ? null : type,
       difficulty: difficulty == 'all' ? null : difficulty,
@@ -466,7 +512,9 @@ class _PracticePageState extends State<PracticePage> {
                     child: FilledButton.icon(
                       onPressed: _start,
                       icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: Text('Start $count questions'),
+                      label: Text(_weekNo == null
+                          ? 'Start $count questions'
+                          : 'Start the week\u2019s review'),
                     ),
                   ),
                   const SizedBox(height: 10),
