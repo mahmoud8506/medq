@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.18
+name: MedQ APK 0.3.19
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.18+30' pubspec.yaml
+          grep -qx 'version: 0.3.19+31' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -63,19 +63,27 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='30' versionName='0.3.18'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='31' versionName='0.3.19'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.18
-          name: MedQ 0.3.18 - Faster chapter reader and headings outline
+          tag_name: medq-build-0.3.19
+          name: MedQ 0.3.19 - Chapter export and chapter materials
           body: |
-            The reader shows chapter metadata before the chapter body is fetched,
-            parses the selected body off the UI isolate, and builds visible blocks lazily.
-            The headings outline works with Word heading styles and short numbered,
-            lettered, and title-like standalone headings in plain Word documents.
+            The chapter's PowerPoint export builds a real deck. Every table in the
+            chapter comes out as a native PowerPoint table with a coloured header
+            row and banded rows, a long table splits across slides with its header
+            repeated, and the caption sits above its table instead of taking a
+            slide of its own. The deck opens with a title slide and a contents
+            list, every section starts on its own section slide, the book's
+            running header and page numbers are gone, and the case, questions and
+            MCQs close it with each answer on the slide after its question. Type
+            is larger throughout (body 16-24 pt, tables 12-16 pt) and a slide
+            continues on a second slide rather than shrinking the text.
+            A chapter can now carry its own material: a file from the phone or a
+            link, added at the end of the chapter and opened inside the app.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
