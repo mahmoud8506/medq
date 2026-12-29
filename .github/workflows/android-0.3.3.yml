@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.17
+name: MedQ APK 0.3.18
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.17+29' pubspec.yaml
+          grep -qx 'version: 0.3.18+30' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -53,6 +53,9 @@ jobs:
       - name: Packages
         run: flutter pub get
 
+      - name: Run tests before building
+        run: flutter test
+
       - name: Build signed ARM64 APK
         run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
 
@@ -60,20 +63,19 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='29' versionName='0.3.17'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='30' versionName='0.3.18'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.17
-          name: MedQ 0.3.17 - Chapter reader navigation and typography
+          tag_name: medq-build-0.3.18
+          name: MedQ 0.3.18 - Faster chapter reader and headings outline
           body: |
-            The chapter reader now has a headings menu that follows the current
-            section and jumps to a selected heading. The app-bar text is bold.
-            Reader text appears before chapter images and tables finish loading;
-            paragraph justification and the existing heading/list alignment are
-            preserved.
+            The reader shows chapter metadata before the chapter body is fetched,
+            parses the selected body off the UI isolate, and builds visible blocks lazily.
+            The headings outline works with Word heading styles and short numbered,
+            lettered, and title-like standalone headings in plain Word documents.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

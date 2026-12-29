@@ -48,6 +48,88 @@ class ChapterBlock {
       this.para = 0});
 }
 
+/// A plain paragraph is a heading only when its shape strongly suggests a
+/// standalone label. Numbered/lettered headings need a short title after the
+/// marker; unmarked lines need a short, capitalized title-like phrase. Sentence
+/// punctuation, long lines and common sentence openings are deliberately
+/// excluded to avoid turning prose or numbered learning objectives into TOC
+/// entries.
+int _fallbackHeadingLevel(String text) {
+  final value = text.trim();
+  if (value.isEmpty ||
+      value.length > 100 ||
+      RegExp(r'[.!?;,:]$').hasMatch(value) ||
+      value.contains(',') ||
+      value.contains('&') ||
+      value.contains('·') ||
+      RegExp(r'^(table|box)\s+\d+\b', caseSensitive: false).hasMatch(value)) {
+    return 0;
+  }
+  final words = value.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.length > 12) return 0;
+
+  const sentenceVerbs = {
+    'is', 'are', 'was', 'were', 'be', 'been', 'being', 'has', 'have', 'had',
+    'can', 'could', 'may', 'might', 'must', 'shall', 'should', 'will', 'would',
+    'do', 'does', 'did', 'causes', 'occurs', 'affects', 'increases', 'reduces',
+    'explains', 'describes', 'includes', 'means', 'shows', 'demonstrates',
+    'provides', 'requires', 'allows', 'ensures', 'develops', 'presents',
+    'classify', 'apply', 'state', 'deliver', 'set', 'plan', 'recognise',
+    'recognize', 'list', 'describe', 'explain', 'compare', 'identify', 'use',
+    'consider', 'choose', 'begin', 'monitor', 'assess', 'start', 'stop',
+    'measure', 'screen', 'usually', 'often',
+  };
+  const sentenceStarts = {
+    'the', 'a', 'an', 'this', 'these', 'those', 'it', 'they', 'we', 'i', 'you',
+    'he', 'she', 'patients', 'women', 'because', 'while', 'although', 'since',
+    'if', 'when', 'after', 'before',
+  };
+
+  final numbered = RegExp(r'^(\d{1,2}(?:\.\d{1,2})*\.?)\s+(.+)$')
+      .firstMatch(value);
+  if (numbered != null) {
+    final title = numbered.group(2)!.trim();
+    final titleWords = title.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (title.length > 80 || titleWords.length > 9) return 0;
+    final first = titleWords.first.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+    if (sentenceVerbs.contains(first) ||
+        titleWords.skip(1).take(3).any((word) =>
+            sentenceVerbs.contains(word.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '')))) {
+      return 0;
+    }
+    return numbered.group(1)!.split('.').where((part) => part.isNotEmpty).length > 1
+        ? 2
+        : 1;
+  }
+
+  final lettered = RegExp(r'^([A-Z])[.)]\s+(.+)$').firstMatch(value);
+  if (lettered != null) {
+    final title = lettered.group(2)!.trim();
+    final titleWords = title.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (title.length > 80 || titleWords.length > 9) return 0;
+    final first = titleWords.first.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+    if (sentenceVerbs.contains(first) ||
+        titleWords.skip(1).take(3).any((word) =>
+            sentenceVerbs.contains(word.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '')))) {
+      return 0;
+    }
+    return 2;
+  }
+
+  if (value.contains(',') || value.contains('&') || value.contains('·')) return 0;
+  final first = words.first.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  if (sentenceStarts.contains(first) ||
+      words.skip(1).take(4).any((word) =>
+          sentenceVerbs.contains(word.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '')))) {
+    return 0;
+  }
+  final initial = words.first.runes.first;
+  if (initial < 65 || initial > 90) return 0;
+  // A short single-word label is a heading. Multiword labels must remain short.
+  if (words.length > 9) return 0;
+  return 2;
+}
+
 /// Split a chapter body into blocks: blank lines separate them, and a heading,
 /// a bullet, a numbered item or an alignment mark is a block of its own.
 List<ChapterBlock> chapterBlocks(String body) {
@@ -57,6 +139,17 @@ List<ChapterBlock> chapterBlocks(String body) {
       .map((p) => p.trim())
       .where((p) => p.isNotEmpty);
   var paraId = 0;
+  var inAssessment = false;
+  const assessmentTitles = {
+    'questions',
+    'answers',
+    'multiple choice questions',
+  };
+  const assessmentHeadings = {
+    ...assessmentTitles,
+    'sources and further reading',
+  };
+
   for (final para in paragraphs) {
     paraId++;
     final lines = para.split(RegExp(r'\r?\n'));
@@ -71,13 +164,13 @@ List<ChapterBlock> chapterBlocks(String body) {
             .toList();
         if (cells.isNotEmpty && cells.first.isEmpty) cells.removeAt(0);
         if (cells.isNotEmpty && cells.last.isEmpty) cells.removeLast();
-        // | --- | --- | is the markdown rule under a header, not a row of data.
         final rule = cells.every((c) => RegExp(r'^:?-{2,}:?$').hasMatch(c));
         if (!rule && cells.any((c) => c.isNotEmpty)) rows.add(cells);
       }
       if (rows.isNotEmpty) out.add(ChapterBlock('', table: rows, para: paraId));
       continue;
     }
+
     for (final raw in lines) {
       var line = raw.trim();
       if (line.isEmpty) continue;
@@ -91,13 +184,38 @@ List<ChapterBlock> chapterBlocks(String body) {
       }
       if (line.startsWith('! ')) {
         out.add(ChapterBlock(line.substring(2).trim(), note: true, align: align, para: paraId));
-      } else if (line.startsWith('## ')) {
-        out.add(ChapterBlock(line.substring(3).trim(),
-            heading: true, level: 2, align: align, para: paraId));
+        continue;
+      }
+
+      String? heading;
+      var level = 0;
+      if (line.startsWith('## ')) {
+        heading = line.substring(3).trim();
+        level = 2;
       } else if (line.startsWith('# ')) {
-        out.add(ChapterBlock(line.substring(2).trim(),
-            heading: true, level: 1, align: align, para: paraId));
-      } else if (line.startsWith('- ') || line.startsWith('• ')) {
+        heading = line.substring(2).trim();
+        level = 1;
+      } else {
+        final normalized = plainText(line).toLowerCase().trim();
+        final metaHeading = assessmentHeadings.contains(normalized);
+        if (lines.length == 1 && (!inAssessment || metaHeading)) {
+          level = _fallbackHeadingLevel(line);
+          if (level > 0) heading = line;
+        }
+      }
+      if (heading != null) {
+        out.add(ChapterBlock(heading,
+            heading: true, level: level, align: align, para: paraId));
+        final normalized = plainText(heading).toLowerCase().trim();
+        if (assessmentTitles.contains(normalized)) {
+          inAssessment = true;
+        } else if (normalized == 'sources and further reading') {
+          inAssessment = false;
+        }
+        continue;
+      }
+
+      if (line.startsWith('- ') || line.startsWith('• ')) {
         out.add(ChapterBlock(line.substring(2).trim(), bullet: true, align: align, para: paraId));
       } else {
         final numbered = RegExp(r'^(\d{1,3})\.\s+(.*)$').firstMatch(line);
@@ -111,6 +229,36 @@ List<ChapterBlock> chapterBlocks(String body) {
     }
   }
   return out;
+}
+
+/// Parse and join wrapped prose paragraphs away from the UI isolate. The reader
+/// then builds only the visible block widgets from this lightweight model.
+List<ChapterBlock> readerChapterBlocks(String body) {
+  final raw = chapterBlocks(body.trim());
+  final blocks = <ChapterBlock>[];
+  for (final block in raw) {
+    final isProse = !block.heading &&
+        !block.bullet &&
+        block.number == null &&
+        !block.note &&
+        block.table == null;
+    if (isProse &&
+        blocks.isNotEmpty &&
+        blocks.last.para == block.para &&
+        !blocks.last.heading &&
+        !blocks.last.bullet &&
+        blocks.last.number == null &&
+        !blocks.last.note &&
+        blocks.last.table == null) {
+      final last = blocks.removeLast();
+      blocks.add(ChapterBlock('${last.text} ${block.text}',
+          align: last.align != 0 ? last.align : block.align,
+          para: block.para));
+    } else {
+      blocks.add(block);
+    }
+  }
+  return blocks;
 }
 
 /// One run of text with its weight: the pieces between the markers.

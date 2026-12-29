@@ -43,6 +43,10 @@ class Topic {
   /// is what the teacher writes inside it.
   final String? body;
 
+  /// Character count for reader-only chapter summaries, where [body] was not
+  /// selected from the database.
+  final int? bodyLength;
+
   const Topic({
     required this.id,
     required this.moduleId,
@@ -50,6 +54,7 @@ class Topic {
     this.position = 0,
     this.questionCount = 0,
     this.body,
+    this.bodyLength,
   });
 }
 

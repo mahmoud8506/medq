@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -21,11 +21,18 @@ import 'book_search_page.dart';
 import 'chapter_export.dart';
 import 'chapter_import.dart';
 import 'chapter_practice.dart';
-import 'justified_text.dart';
 import 'chapter_quiz_page.dart';
 import 'material_actions.dart';
 import 'medq_dialog.dart';
 import 'system.dart';
+
+class _ReaderEntry {
+  final int? blockIndex;
+  final MaterialItem? image;
+  final ChapterTable? table;
+
+  const _ReaderEntry({this.blockIndex, this.image, this.table});
+}
 
 /// A chapter read as a book page: one continuous column of prose with the
 /// pictures and tables set inside it, the chapter number and title above, the
@@ -42,6 +49,13 @@ class ChapterPage extends StatefulWidget {
 
 class _ChapterPageState extends State<ChapterPage> {
   bool loading = true;
+  bool bodyLoading = true;
+  bool chapterLengthsLoading = true;
+  List<ChapterBlock> _parsedBlocks = const [];
+  List<_ReaderEntry> _readerEntries = const [];
+  List<int> _blockSections = const [];
+  List<int> _sectionBlockIndexes = const [];
+  int _pullQuoteBlock = -1;
   /// The sections the reader folded shut, by their order in the chapter. It
   /// lives on the page, so scrolling or a rebuild never loses it.
   final Set<int> _folded = {};
@@ -108,6 +122,8 @@ class _ChapterPageState extends State<ChapterPage> {
     if (old.topicId != widget.topicId) {
       setState(() {
         loading = true;
+        bodyLoading = true;
+        chapterLengthsLoading = true;
         topic = null;
         book = null;
         chapters = const [];
@@ -116,11 +132,17 @@ class _ChapterPageState extends State<ChapterPage> {
         imageBytes.clear();
         bookmarked = false;
         _outlineOpen = false;
+        _parsedBlocks = const [];
+        _readerEntries = const [];
+        _blockSections = const [];
+        _sectionBlockIndexes = const [];
+        _pullQuoteBlock = -1;
         _sectionTitles.clear();
         _sectionLevels.clear();
         _headingKeys.clear();
         _folded.clear();
       });
+      if (_scroll.hasClients) _scroll.jumpTo(0);
       _load();
     }
   }
@@ -130,7 +152,7 @@ class _ChapterPageState extends State<ChapterPage> {
     final firstFrame = Stopwatch()..start();
     _currentSection = _lastSection[requestedId] ?? 0;
     try {
-      final t = await Dao.topic(requestedId);
+      final t = await Dao.readerTopic(requestedId);
       if (!mounted || widget.topicId != requestedId) return;
       if (t == null) {
         AppState.I.chapterBook = null;
@@ -144,16 +166,17 @@ class _ChapterPageState extends State<ChapterPage> {
           imageBytes.clear();
           bookmarked = false;
           loading = false;
+          bodyLoading = false;
+          chapterLengthsLoading = false;
           _outlineOpen = false;
         });
         return;
       }
-      // The chapter text and the small amount of book metadata needed for its
-      // first frame are fetched together. Images, tables and bookmark state
-      // are deliberately deferred until after that frame.
+      // Read only book metadata before the first reader frame. The selected
+      // chapter body and the secondary content are fetched after that frame.
       final ready = await Future.wait<Object?>([
         Dao.modules_(),
-        Dao.topics(t.moduleId),
+        Dao.readerChapterSummaries(t.moduleId),
         ReaderSettings.fontScale(),
         ReaderSettings.night(),
       ]);
@@ -173,6 +196,16 @@ class _ChapterPageState extends State<ChapterPage> {
         bookmarked = false;
         fontScale = ready[2] as double;
         night = ready[3] as bool;
+        _parsedBlocks = const [];
+        _readerEntries = const [];
+        _blockSections = const [];
+        _sectionBlockIndexes = const [];
+        _sectionTitles.clear();
+        _sectionLevels.clear();
+        _headingKeys.clear();
+        _folded.clear();
+        bodyLoading = true;
+        chapterLengthsLoading = true;
         loading = false;
         _outlineOpen = false;
       });
@@ -183,6 +216,8 @@ class _ChapterPageState extends State<ChapterPage> {
           debugPrint('MedQ chapter first frame: ${firstFrame.elapsedMilliseconds} ms');
           return true;
         }());
+        unawaited(_loadReaderBody(requestedId, t));
+        unawaited(_loadReaderLengths(requestedId, t.moduleId));
         unawaited(_loadReaderExtras(requestedId, t));
       });
     } catch (_) {
@@ -190,7 +225,107 @@ class _ChapterPageState extends State<ChapterPage> {
       setState(() {
         topic = null;
         loading = false;
+        bodyLoading = false;
+        chapterLengthsLoading = false;
       });
+    }
+  }
+
+  Future<void> _loadReaderBody(int requestedId, Topic summary) async {
+    try {
+      final body = await Dao.topicBody(summary.id) ?? '';
+      final parsed = await compute(readerChapterBlocks, body);
+      if (!mounted || widget.topicId != requestedId) return;
+      final loaded = Topic(
+        id: summary.id,
+        moduleId: summary.moduleId,
+        name: summary.name,
+        position: summary.position,
+        questionCount: summary.questionCount,
+        body: body,
+        bodyLength: summary.bodyLength ?? body.trim().length,
+      );
+      setState(() {
+        topic = loaded;
+        bodyLoading = false;
+        _prepareParsedBlocks(parsed);
+      });
+    } catch (_) {
+      if (!mounted || widget.topicId != requestedId) return;
+      setState(() => bodyLoading = false);
+    }
+  }
+
+  void _prepareParsedBlocks(List<ChapterBlock> blocks) {
+    _parsedBlocks = blocks;
+    _sectionTitles.clear();
+    _sectionLevels.clear();
+    _headingKeys.clear();
+    final blockSections = <int>[];
+    final sectionBlockIndexes = <int>[];
+    var section = -1;
+    var sawHeading = false;
+    var foundPullQuote = false;
+    _pullQuoteBlock = -1;
+    for (var i = 0; i < blocks.length; i++) {
+      final block = blocks[i];
+      if (block.heading) {
+        sawHeading = true;
+        section++;
+        _sectionTitles.add(plainText(block.text));
+        _sectionLevels.add(block.level);
+        _headingKeys.putIfAbsent(section, () => GlobalKey());
+        sectionBlockIndexes.add(i);
+      } else if (sawHeading && !foundPullQuote &&
+          !block.bullet && block.number == null && !block.note && block.table == null) {
+        foundPullQuote = true;
+        _pullQuoteBlock = i;
+      }
+      blockSections.add(section);
+    }
+    _blockSections = blockSections;
+    _sectionBlockIndexes = sectionBlockIndexes;
+    if (_sectionTitles.isEmpty) {
+      _currentSection = 0;
+    } else {
+      _currentSection = _currentSection.clamp(0, _sectionTitles.length - 1);
+    }
+    _refreshReaderEntries();
+  }
+
+  void _refreshReaderEntries() {
+    final media = <_ReaderEntry>[
+      for (final image in images) _ReaderEntry(image: image),
+      for (final table in tables) _ReaderEntry(table: table),
+    ];
+    final entries = <_ReaderEntry>[];
+    final blocks = _parsedBlocks;
+    final gaps = blocks.isEmpty ? 1 : blocks.length + 1;
+    var itemIndex = 0;
+    for (var i = 0; i < blocks.length; i++) {
+      entries.add(_ReaderEntry(blockIndex: i));
+      final due = ((itemIndex + 1) * gaps / (media.length + 1)).floor();
+      if (media.isNotEmpty && due <= i + 1 && itemIndex < media.length) {
+        entries.add(media[itemIndex++]);
+      }
+    }
+    while (itemIndex < media.length) {
+      entries.add(media[itemIndex++]);
+    }
+    _readerEntries = entries;
+  }
+
+  Future<void> _loadReaderLengths(int requestedId, int moduleId) async {
+    try {
+      final loaded = await Dao.readerChapters(moduleId);
+      if (!mounted || widget.topicId != requestedId) return;
+      setState(() {
+        chapters = loaded;
+        chapterLengthsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || widget.topicId != requestedId) return;
+      setState(() => chapterLengthsLoading = false);
     }
   }
 
@@ -220,6 +355,7 @@ class _ChapterPageState extends State<ChapterPage> {
               if (entry.value != null && entry.value!.isNotEmpty)
                 MapEntry(entry.key, Uint8List.fromList(entry.value!)),
           ]);
+        _refreshReaderEntries();
       });
     } catch (_) {
       // The chapter text is already visible; secondary content must not
@@ -270,6 +406,7 @@ class _ChapterPageState extends State<ChapterPage> {
   }
 
   Future<void> _editText() async {
+    if (bodyLoading) return;
     final t = topic;
     if (t == null) return;
     final result = await editChapterText(context, t.body);
@@ -365,11 +502,8 @@ class _ChapterPageState extends State<ChapterPage> {
     if (loading) return const Center(child: CircularProgressIndicator());
     final t = topic;
     if (t == null) {
-      return Center(
-        child: EmptyStateText('This chapter is no longer here.'),
-      );
+      return Center(child: EmptyStateText('This chapter is no longer here.'));
     }
-    final blocks = _blocks(t);
     final index = _index;
     final pages = bookPagination(chapters);
     final page = pages.pageOf(index);
@@ -377,156 +511,204 @@ class _ChapterPageState extends State<ChapterPage> {
       fit: StackFit.expand,
       children: [
         Column(
-      children: [
-        _readerHeader(t, index),
-        _progressStrip(pages, page),
-        Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragEnd: (d) {
-              final v = d.primaryVelocity ?? 0;
-              if (v < -220) {
-                _turn(1);
-              } else if (v > 220) {
-                _turn(-1);
-              }
-            },
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Color(_rt.paper),
-                      borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(22)),
-                    ),
-                  ),
-                ),
-                LayoutBuilder(builder: (context, c) {
-                  final pages = bookPagination(chapters);
-                  final words = (t.body ?? '')
-                      .split(RegExp(r'\s+'))
-                      .where((w) => w.isNotEmpty)
-                      .length;
-                  final minutes = words == 0 ? 0 : (words / 200).ceil();
-                  final head = <Widget>[
-                    Text(t.name,
-                        style: TextStyle(
-                            fontFamily: 'Georgia',
-                            fontSize: 29 * fontScale,
-                            color: Color(_rt.ink),
-                            height: 1.15,
-                            fontWeight: FontWeight.w700)),
-                    if ((book?.name ?? '').isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                          '${book!.name} · Chapter ${index < 0 ? 1 : index + 1} of ${chapters.length}',
-                          style: TextStyle(
-                              fontSize: 12.5,
-                              height: 1.5,
-                              color: Color(_rt.muted))),
-                    ],
-                    const SizedBox(height: 2),
-                    Text(
-                        [
-                          count(pages.pages[index < 0 ? 0 : index], 'page'),
-                          if (minutes > 0) '$minutes min read',
-                        ].join(' · '),
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.5,
-                            color: Color(_rt.muted))),
-                    const SizedBox(height: 14),
-                    Container(
-                        height: 1,
-                        color: night
-                            ? const Color(0xFF3A332A)
-                            : const Color(0xFFD9C3A4)),
-                    const SizedBox(height: 18),
-                  ];
-                  final tail = <Widget>[
-                    const SizedBox(height: 18),
-                    Container(height: 1, color: T.border),
-                    const SizedBox(height: 10),
-                    ChapterQuestionsFooter(topic: t, moduleId: book?.id),
-                    const SizedBox(height: 16),
-                    ChapterPracticeCard(topic: t, flat: true),
-                  ];
-                  // A wide screen reads as an open book: two pages side by side,
-                  // the header on the left page and the practice closing the right.
-                  final wide = c.maxWidth >= 720;
-                  if (!wide) {
-                    // The magazine page: the chapter number runs up a copper
-                    // rail on the left, the title and the text sit beside it.
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _rail(index),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            controller: _scroll,
-                            padding: const EdgeInsets.fromLTRB(6, 22, 18, 34),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [...head, ...blocks, ...tail],
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
+          children: [
+            _readerHeader(t, index),
+            _progressStrip(pages, page),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragEnd: (d) {
+                  final v = d.primaryVelocity ?? 0;
+                  if (v < -220) {
+                    _turn(1);
+                  } else if (v > 220) {
+                    _turn(-1);
                   }
-                  final split = (blocks.length / 2).ceil();
-                  final left = [...head, ...blocks.take(split)];
-                  final right = [...blocks.skip(split), ...tail];
-                  return SingleChildScrollView(
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(40, 26, 40, 40),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: left,
-                          ),
+                },
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Color(_rt.paper),
+                          borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(22)),
                         ),
-                        Container(
-                          width: 1,
-                          margin: const EdgeInsets.symmetric(horizontal: 32),
-                          color: T.border,
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: right,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  );
-                }),
-                if (index > 0)
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(child: _edgeChevron(false)),
-                  ),
-                if (index >= 0 && index < chapters.length - 1)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(child: _edgeChevron(true)),
-                  ),
-              ],
+                    LayoutBuilder(builder: (context, constraints) {
+                      final bodyLength = t.bodyLength ?? 0;
+                      final minutes = bodyLength == 0 ? 0 : (bodyLength / 1000).ceil();
+                      final head = <Widget>[
+                        Text(t.name,
+                            style: TextStyle(
+                                fontFamily: 'Georgia',
+                                fontSize: 29 * fontScale,
+                                color: Color(_rt.ink),
+                                height: 1.15,
+                                fontWeight: FontWeight.w700)),
+                        if ((book?.name ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                              '${book!.name} · Chapter ${index < 0 ? 1 : index + 1} of ${chapters.length}',
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.5,
+                                  color: Color(_rt.muted))),
+                        ],
+                        const SizedBox(height: 2),
+                        if (!chapterLengthsLoading || minutes > 0)
+                          Text(
+                              [
+                                if (!chapterLengthsLoading)
+                                  count(pages.pages[index < 0 ? 0 : index], 'page'),
+                                if (minutes > 0) '$minutes min read',
+                              ].join(' · '),
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.5,
+                                  color: Color(_rt.muted))),
+                        const SizedBox(height: 14),
+                        Container(
+                            height: 1,
+                            color: night
+                                ? const Color(0xFF3A332A)
+                                : const Color(0xFFD9C3A4)),
+                        const SizedBox(height: 18),
+                      ];
+                      final tail = <Widget>[
+                        const SizedBox(height: 18),
+                        Container(height: 1, color: T.border),
+                        const SizedBox(height: 10),
+                        ChapterQuestionsFooter(topic: t, moduleId: book?.id),
+                        const SizedBox(height: 16),
+                        ChapterPracticeCard(topic: t, flat: true),
+                      ];
+                      final wide = constraints.maxWidth >= 720;
+                      final showEmpty = !bodyLoading && _readerEntries.isEmpty;
+                      final stateCount = bodyLoading || showEmpty ? 1 : 0;
+                      if (!wide) {
+                        final total = head.length + _readerEntries.length +
+                            stateCount + tail.length;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _rail(index),
+                            Expanded(
+                              child: ListView.builder(
+                                controller: _scroll,
+                                padding: const EdgeInsets.fromLTRB(6, 22, 18, 34),
+                                itemCount: total,
+                                itemBuilder: (context, i) {
+                                  if (i < head.length) return head[i];
+                                  final bodyStart = head.length;
+                                  final bodyEnd = bodyStart + _readerEntries.length;
+                                  if (i < bodyEnd) {
+                                    return _readerEntry(i - bodyStart);
+                                  }
+                                  if (stateCount == 1 && i == bodyEnd) {
+                                    return _bodyStateWidget();
+                                  }
+                                  final tailIndex = i - bodyEnd - stateCount;
+                                  return tail[tailIndex];
+                                },
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+
+                      final pairCount = (_readerEntries.length / 2).ceil();
+                      final total = 1 + pairCount + stateCount + 1;
+                      return ListView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.fromLTRB(40, 26, 40, 40),
+                        itemCount: total,
+                        itemBuilder: (context, row) {
+                          if (row == 0) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: head),
+                                ),
+                                Container(
+                                  width: 1,
+                                  margin: const EdgeInsets.symmetric(horizontal: 32),
+                                  height: 80,
+                                  color: T.border,
+                                ),
+                                const Expanded(child: SizedBox.shrink()),
+                              ],
+                            );
+                          }
+                          final bodyRow = row - 1;
+                          if (bodyRow < pairCount) {
+                            final left = bodyRow * 2;
+                            final right = left + 1;
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: _readerEntry(left)),
+                                Container(
+                                  width: 1,
+                                  margin: const EdgeInsets.symmetric(horizontal: 32),
+                                  height: 80,
+                                  color: T.border,
+                                ),
+                                Expanded(
+                                    child: right < _readerEntries.length
+                                        ? _readerEntry(right)
+                                        : const SizedBox.shrink()),
+                              ],
+                            );
+                          }
+                          if (stateCount == 1 && bodyRow == pairCount) {
+                            return _bodyStateWidget();
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Expanded(child: SizedBox.shrink()),
+                              Container(
+                                width: 1,
+                                margin: const EdgeInsets.symmetric(horizontal: 32),
+                                height: 80,
+                                color: T.border,
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: tail,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    }),
+                    if (index > 0)
+                      Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          child: Center(child: _edgeChevron(false))),
+                    if (index >= 0 && index < chapters.length - 1)
+                      Positioned(
+                          right: 0,
+                          top: 0,
+                          bottom: 0,
+                          child: Center(child: _edgeChevron(true))),
+                  ],
+                ),
+              ),
             ),
-          ),
+            _sectionBar(),
+            _readerBar(t, index),
+          ],
         ),
-        _sectionBar(),
-        _readerBar(t, index),
-      ],
-    ),
         if (_outlineOpen && _sectionTitles.isNotEmpty)
           Positioned.fill(
             top: 59,
@@ -545,6 +727,28 @@ class _ChapterPageState extends State<ChapterPage> {
             child: _outline(),
           ),
       ],
+    );
+  }
+
+  Widget _bodyStateWidget() {
+    if (bodyLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return GestureDetector(
+      onTap: _editText,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Text('This chapter has no text yet. Tap to write it.',
+            style: TextStyle(
+                fontFamily: 'Georgia',
+                fontSize: 14,
+                height: 1.7,
+                fontStyle: FontStyle.italic,
+                color: T.muted)),
+      ),
     );
   }
 
@@ -582,6 +786,32 @@ class _ChapterPageState extends State<ChapterPage> {
       _currentSection = section;
       _outlineOpen = false;
     });
+    final blockIndex = _sectionBlockIndexes[section];
+    final entryIndex = _readerEntries.indexWhere((entry) => entry.blockIndex == blockIndex);
+    if (entryIndex < 0 || !_scroll.hasClients) return;
+
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final wide = screenWidth >= 720;
+    final width = (wide ? (screenWidth - 120) / 2 : screenWidth - 120)
+        .clamp(240.0, 900.0)
+        .toDouble();
+    final font = 15.5 * fontScale;
+    var estimate = 150.0;
+    if (wide) {
+      for (var i = 0; i < entryIndex; i += 2) {
+        final left = _estimateEntryHeight(_readerEntries[i], width, font);
+        final right = i + 1 < entryIndex
+            ? _estimateEntryHeight(_readerEntries[i + 1], width, font)
+            : 0.0;
+        estimate += left > right ? left : right;
+      }
+    } else {
+      for (var i = 0; i < entryIndex; i++) {
+        estimate += _estimateEntryHeight(_readerEntries[i], width, font);
+      }
+    }
+    final target = estimate.clamp(0.0, _scroll.position.maxScrollExtent);
+    _scroll.jumpTo(target.toDouble());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _headingKeys[section]?.currentContext;
       if (ctx != null) {
@@ -591,77 +821,76 @@ class _ChapterPageState extends State<ChapterPage> {
     });
   }
 
+  double _estimateEntryHeight(_ReaderEntry entry, double width, double font) {
+    if (entry.image != null) return 180;
+    if (entry.table != null) return 220;
+    final blockIndex = entry.blockIndex;
+    if (blockIndex == null || blockIndex < 0 || blockIndex >= _parsedBlocks.length) {
+      return 12;
+    }
+    final block = _parsedBlocks[blockIndex];
+    if (block.heading) return 58;
+    if (block.table != null) return 180;
+    if (block.note) return 110;
+    final charsPerLine = width / (font * .55);
+    final lines = (plainText(block.text).length / charsPerLine)
+        .ceil()
+        .clamp(1, 10000)
+        .toInt();
+    return lines * font * (block.bullet || block.number != null ? 1.7 : 1.85) + 16;
+  }
+
   void _stepSection(int step) {
     final next = (_currentSection + step)
         .clamp(0, _sectionTitles.isEmpty ? 0 : _sectionTitles.length - 1);
     _jumpTo(next);
   }
 
-  List<Widget> _blocks(Topic t) {
-    final rt = _rt;
-    final body = 15.5 * fontScale;
-    // Prose written one sentence per line is set as one flowing paragraph:
-    // justification then evens both edges without stretching short lines.
-    final raw = chapterBlocks((t.body ?? '').trim());
-    final blocks = <ChapterBlock>[];
-    for (final b in raw) {
-      final isProse = !b.heading &&
-          !b.bullet &&
-          b.number == null &&
-          !b.note &&
-          b.table == null;
-      if (isProse &&
-          blocks.isNotEmpty &&
-          blocks.last.para == b.para &&
-          !blocks.last.heading &&
-          !blocks.last.bullet &&
-          blocks.last.number == null &&
-          !blocks.last.note &&
-          blocks.last.table == null) {
-        final last = blocks.removeLast();
-        blocks.add(ChapterBlock('${last.text} ${b.text}',
-            align: last.align != 0 ? last.align : b.align, para: b.para));
-      } else {
-        blocks.add(b);
-      }
+  Widget _readerEntry(int entryIndex) {
+    final entry = _readerEntries[entryIndex];
+    if (entry.image != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: _figure(entry.image!),
+      );
     }
-    final items = <Widget>[
-      for (final m in images)
-        _figure(m),
-      for (final table in tables) _table(table),
-    ];
-    final out = <Widget>[];
-    final gaps = blocks.isEmpty ? 1 : blocks.length + 1;
-    var itemIndex = 0;
-    var sawHeading = false;
-    var quoteDone = false;
-    var section = -1;
-    var foldedNow = false;
-    _sectionTitles.clear();
-    _sectionLevels.clear();
-    for (var i = 0; i < blocks.length; i++) {
-      final block = blocks[i];
-      if (block.table != null) {
-        out.add(Container(
-          margin: const EdgeInsets.only(bottom: 12),
+    if (entry.table != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: _table(entry.table!),
+      );
+    }
+    final blockIndex = entry.blockIndex;
+    if (blockIndex == null || blockIndex < 0 || blockIndex >= _parsedBlocks.length) {
+      return const SizedBox.shrink();
+    }
+    final block = _parsedBlocks[blockIndex];
+    final section = _blockSections[blockIndex];
+    if (!block.heading && section >= 0 && _folded.contains(section)) {
+      return const SizedBox.shrink();
+    }
+
+    if (block.table != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Container(
           decoration: BoxDecoration(
               border: Border.all(color: T.border),
               borderRadius: BorderRadius.circular(10)),
           clipBehavior: Clip.antiAlias,
-          child: _tableGrid(block.table!,
-              headerRow: true, ink: Color(_rt.ink)),
-        ));
-        continue;
-      }
-      if (block.note) {
-        out.add(Container(
-          margin: const EdgeInsets.only(bottom: 12),
+          child: _tableGrid(block.table!, headerRow: true, ink: Color(_rt.ink)),
+        ),
+      );
+    }
+    if (block.note) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           decoration: BoxDecoration(
               color: night ? const Color(0xFF2A241C) : T.amberSoft,
               borderRadius: BorderRadius.circular(12),
-              border: Border(
-                  left: BorderSide(color: T.indigo, width: 3))),
+              border: Border(left: BorderSide(color: T.indigo, width: 3))),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -677,18 +906,14 @@ class _ChapterPageState extends State<ChapterPage> {
               ),
             ],
           ),
-        ));
-        continue;
-      }
-      if (block.heading) {
-        sawHeading = true;
-        section++;
-        final folded = _folded.contains(section);
-        foldedNow = folded;
-        _sectionTitles.add(plainText(block.text));
-        _sectionLevels.add(block.level);
-        _headingKeys.putIfAbsent(section, () => GlobalKey());
-        out.add(InkWell(
+        ),
+      );
+    }
+    if (block.heading) {
+      final folded = _folded.contains(section);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: InkWell(
           key: _headingKeys[section],
           onTap: () => setState(() {
             if (folded) {
@@ -701,36 +926,35 @@ class _ChapterPageState extends State<ChapterPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                    _isSectionLabel(block)
-                        ? plainText(block.text).toUpperCase()
-                        : plainText(block.text),
-                    style: TextStyle(
-                        fontFamily: 'Georgia',
-                        fontSize: (block.level == 2 ? 16.5 : 19) * fontScale,
-                        height: 1.4,
-                        letterSpacing: _isSectionLabel(block) ? 1.6 : 0,
-                        fontWeight: FontWeight.w700,
-                        color: _isSectionLabel(block)
-                            ? (night ? const Color(0xFFD9A46B) : T.indigo)
-                            : Color(rt.ink))),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      _isSectionLabel(block)
+                          ? plainText(block.text).toUpperCase()
+                          : plainText(block.text),
+                      style: TextStyle(
+                          fontFamily: 'Georgia',
+                          fontSize: (block.level == 2 ? 16.5 : 19) * fontScale,
+                          height: 1.4,
+                          letterSpacing: _isSectionLabel(block) ? 1.6 : 0,
+                          fontWeight: FontWeight.w700,
+                          color: _isSectionLabel(block)
+                              ? (night ? const Color(0xFFD9A46B) : T.indigo)
+                              : Color(_rt.ink)),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8, top: 3),
+                    child: Icon(
+                        folded
+                            ? Icons.keyboard_arrow_right_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: folded ? T.indigo : T.muted),
+                  ),
+                ],
               ),
-              Padding(
-                padding: const EdgeInsets.only(left: 8, top: 3),
-                child: Icon(
-                    folded
-                        ? Icons.keyboard_arrow_right_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 20,
-                    color: folded ? T.indigo : T.muted),
-              ),
-            ],
-          ),
-              // A folded section says so, so it never reads as a heading whose
-              // body went missing.
               if (folded)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -739,13 +963,15 @@ class _ChapterPageState extends State<ChapterPage> {
                 ),
             ],
           ),
-        ));
-        out.add(const SizedBox(height: 2));
-        continue;
-      }
-      if (foldedNow) continue;
-      if (block.bullet || block.number != null) {
-        out.add(Row(
+        ),
+      );
+    }
+
+    final body = 15.5 * fontScale;
+    if (block.bullet || block.number != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
@@ -757,101 +983,57 @@ class _ChapterPageState extends State<ChapterPage> {
                       fontWeight: FontWeight.w700,
                       color: block.number == null
                           ? (night ? const Color(0xFFD9A46B) : T.indigo)
-                          : Color(rt.ink))),
+                          : Color(_rt.ink))),
             ),
             Expanded(
               child: SelectableText.rich(
                 contextMenuBuilder: _selectionMenu,
-                TextSpan(
-                    children: [for (final r in inlineRuns(block.text)) _span(r)]),
+                TextSpan(children: [for (final r in inlineRuns(block.text)) _span(r)]),
                 style: TextStyle(
                     fontFamily: 'Georgia',
                     fontSize: body,
                     height: 1.7,
-                    color: Color(rt.ink)),
+                    color: Color(_rt.ink)),
               ),
             ),
           ],
-        ));
-        out.add(const SizedBox(height: 8));
-      } else {
-        // The paragraph wraps freely, the way a book sets it: no forced break
-        // after every sentence. Every paragraph is justified on both edges, as
-        // asked, short lead-in lines included.
-        // The opening sentence of the first paragraph after the first heading
-        // is set as a pull-quote, and the paragraph carries on after it, so the
-        // same words are never printed twice.
-        var paraText = block.text;
-        if (sawHeading && !quoteDone) {
-          quoteDone = true;
-          final plain = plainText(block.text).trim();
-          final cut = plain.indexOf('. ');
-          if (cut >= 40 && cut <= 160) {
-            out.add(_pullQuote(plain.substring(0, cut + 1)));
-            final after = plain.substring(cut + 1).trim();
-            if (after.isEmpty) continue;
-            paraText = after;
-          } else if (plain.isNotEmpty && plain.length <= 110) {
-            out.add(_pullQuote(plain));
-            continue;
-          }
-        }
-        final spans = <TextSpan>[];
-        for (final r in inlineRuns(paraText)) {
-          spans.add(_span(r));
-        }
-        final justify = block.align == 0;
-        final plain = !RegExp(r'\*\*|__|==|\[|\^|\|').hasMatch(paraText);
-        if (justify && plain) {
-          out.add(JustifiedText(paraText,
-              style: TextStyle(
-                  fontFamily: 'Georgia',
-                  fontSize: body,
-                  height: 1.85,
-                  color: Color(rt.ink))));
-          out.add(const SizedBox(height: 16));
-          continue;
-        }
-        out.add(SelectableText.rich(
-          contextMenuBuilder: _selectionMenu,
-          TextSpan(children: spans),
-          textAlign: block.align != 0
-              ? _alignOf(block)
-              : (justify ? TextAlign.justify : TextAlign.left),
-          style: TextStyle(
-              fontFamily: 'Georgia',
-              fontSize: body,
-              height: 1.85,
-              color: Color(rt.ink)),
-        ));
-        // The gap that makes a paragraph break visible at reading size.
-        out.add(const SizedBox(height: 16));
-      }
-      // Spread the pictures and tables through the text, one after each
-      // stretch of prose, so nothing is stacked at the end.
-      final due = ((itemIndex + 1) * gaps / (items.length + 1)).floor();
-      if (items.isNotEmpty && due <= i + 1 && itemIndex < items.length) {
-        out.add(items[itemIndex++]);
-        out.add(const SizedBox(height: 12));
+        ),
+      );
+    }
+
+    var paraText = block.text;
+    Widget? quote;
+    if (blockIndex == _pullQuoteBlock) {
+      final plain = plainText(block.text).trim();
+      final cut = plain.indexOf('. ');
+      if (cut >= 40 && cut <= 160) {
+        quote = _pullQuote(plain.substring(0, cut + 1));
+        final after = plain.substring(cut + 1).trim();
+        if (after.isEmpty) return quote!;
+        paraText = after;
+      } else if (plain.isNotEmpty && plain.length <= 110) {
+        return _pullQuote(plain);
       }
     }
-    while (itemIndex < items.length) {
-      out.add(items[itemIndex++]);
-      out.add(const SizedBox(height: 12));
-    }
-    if (blocks.isEmpty && items.isEmpty) {
-      out.add(GestureDetector(
-        onTap: _editText,
-        child: Text('This chapter has no text yet. Tap to write it.',
-            style: TextStyle(
-                fontFamily: 'Georgia',
-                fontSize: 14,
-                height: 1.7,
-                fontStyle: FontStyle.italic,
-                color: T.muted)),
-      ));
-    }
-    return out;
+    final spans = <TextSpan>[
+      for (final run in inlineRuns(paraText)) _span(run),
+    ];
+    final text = SelectableText.rich(
+      contextMenuBuilder: _selectionMenu,
+      TextSpan(children: spans),
+      textAlign: block.align != 0 ? _alignOf(block) : TextAlign.justify,
+      style: TextStyle(
+          fontFamily: 'Georgia',
+          fontSize: body,
+          height: 1.85,
+          color: Color(_rt.ink)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: quote == null
+          ? text
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [quote, text]),
+    );
   }
 
   Widget _figure(MaterialItem m) {
@@ -1354,6 +1536,16 @@ class _ChapterPageState extends State<ChapterPage> {
 
   /// The thin copper line under the header: how far into the book he is.
   Widget _progressStrip(BookPages pages, int page) {
+    if (chapterLengthsLoading) {
+      return SizedBox(
+        height: 3,
+        child: LinearProgressIndicator(
+          backgroundColor: night ? const Color(0xFF3A332A) : const Color(0xFFEFE3D0),
+          valueColor: AlwaysStoppedAnimation<Color>(
+              night ? const Color(0xFFD9A46B) : T.indigo),
+        ),
+      );
+    }
     final value = pages.total <= 1 ? 1.0 : (page - 1) / pages.total;
     return SizedBox(
       height: 3,

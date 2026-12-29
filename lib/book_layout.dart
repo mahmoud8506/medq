@@ -32,11 +32,11 @@ BookPages bookPagination(List<Topic> chapters) {
   final pages = <int>[];
   var page = 1;
   for (final t in chapters) {
-    final body = (t.body ?? '').trim();
-    final n = body.isEmpty ? 1 : (body.length / charsPerPage).ceil();
+    final length = t.bodyLength ?? (t.body ?? '').trim().length;
+    final count = length == 0 ? 1 : (length / charsPerPage).ceil();
     start.add(page);
-    pages.add(n);
-    page += n;
+    pages.add(count);
+    page += count;
   }
   return BookPages(start, pages, page - 1);
 }

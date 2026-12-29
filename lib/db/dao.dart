@@ -743,6 +743,71 @@ class Dao {
         )).toList();
   }
 
+  static Future<List<Topic>> readerChapterSummaries(int moduleId) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT t.id, t.module_id, t.name, t.position,
+        (SELECT COUNT(*) FROM questions q WHERE q.topic_id = t.id) AS question_count
+      FROM topics t WHERE t.module_id = ? ORDER BY t.position ASC, t.id ASC
+    ''', [moduleId]);
+    return rows
+        .map((r) => Topic(
+              id: r['id'] as int,
+              moduleId: r['module_id'] as int,
+              name: (r['name'] ?? '') as String,
+              position: (r['position'] ?? 0) as int,
+              questionCount: (r['question_count'] ?? 0) as int,
+            ))
+        .toList();
+  }
+
+  /// Summaries with body lengths for pagination. Bodies are never returned.
+  static Future<List<Topic>> readerChapters(int moduleId) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT t.id, t.module_id, t.name, t.position,
+        length(trim(coalesce(t.body, ''))) AS body_length,
+        (SELECT COUNT(*) FROM questions q WHERE q.topic_id = t.id) AS question_count
+      FROM topics t WHERE t.module_id = ? ORDER BY t.position ASC, t.id ASC
+    ''', [moduleId]);
+    return rows
+        .map((r) => Topic(
+              id: r['id'] as int,
+              moduleId: r['module_id'] as int,
+              name: (r['name'] ?? '') as String,
+              position: (r['position'] ?? 0) as int,
+              questionCount: (r['question_count'] ?? 0) as int,
+              bodyLength: (r['body_length'] ?? 0) as int,
+            ))
+        .toList();
+  }
+
+  /// Metadata for one chapter, without reading its body.
+  static Future<Topic?> readerTopic(int id) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT t.id, t.module_id, t.name, t.position,
+        (SELECT COUNT(*) FROM questions q WHERE q.topic_id = t.id) AS question_count
+      FROM topics t WHERE t.id = ?
+    ''', [id]);
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    return Topic(
+      id: r['id'] as int,
+      moduleId: r['module_id'] as int,
+      name: (r['name'] ?? '') as String,
+      position: (r['position'] ?? 0) as int,
+      questionCount: (r['question_count'] ?? 0) as int,
+    );
+  }
+
+  /// Read the selected chapter's text after the reader metadata frame appears.
+  static Future<String?> topicBody(int id) async {
+    final db = await _db;
+    final rows = await db.rawQuery('SELECT body FROM topics WHERE id = ?', [id]);
+    return rows.isEmpty ? null : rows.first['body'] as String?;
+  }
+
   static Future<List<Topic>> topics(int moduleId) async {
     final db = await _db;
     final rows = await db.rawQuery('''

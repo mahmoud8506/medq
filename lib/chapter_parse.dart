@@ -42,6 +42,57 @@ bool _looksLikeHeading(String text, {bool bold = false}) {
   return false;
 }
 
+bool _shortTitleLike(String text) {
+  final t = text.trim();
+  if (t.isEmpty || t.length > 90 || RegExp(r'[.!?;,:]$').hasMatch(t)) {
+    return false;
+  }
+  if (t.contains(',') || t.contains('&') || t.contains('·')) return false;
+  final words = t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.length > 9) return false;
+  const sentenceStarts = {
+    'the', 'a', 'an', 'this', 'these', 'those', 'it', 'they', 'we', 'i', 'you',
+    'he', 'she', 'patients', 'women', 'because', 'while', 'although', 'since',
+    'if', 'when', 'after', 'before',
+  };
+  const sentenceVerbs = {
+    'is', 'are', 'was', 'were', 'be', 'been', 'being', 'has', 'have', 'had',
+    'can', 'could', 'may', 'might', 'must', 'shall', 'should', 'will', 'would',
+    'do', 'does', 'did', 'causes', 'occurs', 'affects', 'increases', 'reduces',
+    'explains', 'describes', 'includes', 'means', 'shows', 'demonstrates',
+    'provides', 'requires', 'allows', 'ensures', 'develops', 'presents',
+    'classify', 'apply', 'state', 'deliver', 'set', 'plan', 'recognise',
+    'recognize', 'list', 'describe', 'explain', 'compare', 'identify', 'use',
+    'consider', 'choose', 'begin', 'monitor', 'assess', 'start', 'stop',
+    'measure', 'screen', 'usually', 'often',
+  };
+  final first = words.first.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  if (sentenceStarts.contains(first) ||
+      words.skip(1).take(4).any((word) =>
+          sentenceVerbs.contains(word.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '')))) {
+    return false;
+  }
+  final initial = words.first.runes.first;
+  return initial >= 65 && initial <= 90;
+}
+
+bool _isBoldOnlyHeading(XmlElement paragraph, String text) {
+  if (!_shortTitleLike(text) && !_sectionHeading(text)) return false;
+  final title = text.trim().toLowerCase();
+  if (RegExp(r'^(table|box)\s+\d+\b').hasMatch(title)) return false;
+  var hasText = false;
+  for (final run in paragraph.findAllElements('w:r')) {
+    final runText = run.findAllElements('w:t').map((t) => t.innerText).join();
+    if (runText.trim().isEmpty) continue;
+    hasText = true;
+    final bold = run.findAllElements('w:b').firstOrNull;
+    if (bold == null) return false;
+    final value = (bold.getAttribute('w:val') ?? '').toLowerCase();
+    if (value == '0' || value == 'false' || value == 'off') return false;
+  }
+  return hasText;
+}
+
 /// A numbered section heading in a Word file that carries no heading styles:
 /// "8.3 Nutrition, exercise and weight", "1. Definitions", or a short line set
 /// in capitals. It has to be short, it must not be a finished sentence, and it
@@ -49,7 +100,7 @@ bool _looksLikeHeading(String text, {bool bold = false}) {
 bool _sectionHeading(String text) {
   final t = text.trim();
   if (t.isEmpty || t.length > 90) return false;
-  if (t.endsWith('.') || t.endsWith(',') || t.endsWith(';')) return false;
+  if (RegExp(r'[.!?;,:]$').hasMatch(t)) return false;
   final words = t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   if (words.isEmpty) return false;
   // 8.3 Title, 8. Title, 1.2.3 Title
@@ -61,7 +112,9 @@ bool _sectionHeading(String text) {
   if (words.length >= 2 &&
       letters.length >= 6 &&
       t == t.toUpperCase() &&
-      words.length <= 10) {
+      words.length <= 10 &&
+      !t.contains('&') &&
+      !t.contains('·')) {
     return true;
   }
   return false;
@@ -97,6 +150,23 @@ List<ChapterDraft> _fromDocx(Uint8List bytes) {
   String? title;
   final lines = <String>[];
   var tables = 0;
+  var inAssessment = false;
+
+  void updateOutlineContext(String text) {
+    final key = text.trim().toLowerCase();
+    if (const {'questions', 'answers', 'multiple choice questions'}.contains(key)) {
+      inAssessment = true;
+    } else if (key == 'sources and further reading') {
+      inAssessment = false;
+    }
+  }
+
+  bool isAssessmentHeading(String text) => const {
+        'questions',
+        'answers',
+        'multiple choice questions',
+        'sources and further reading',
+      }.contains(text.trim().toLowerCase());
 
   void flush() {
     if (title == null && lines.isEmpty && tables == 0) return;
@@ -144,13 +214,27 @@ List<ChapterDraft> _fromDocx(Uint8List bytes) {
       final level = headingLevel(p);
       if (level == 1) {
         // Only a chapter-level heading starts a new chapter: a section
-        // heading belongs inside the chapter it is in.
+        // heading belongs inside the chapter it is in. Keep the title as a
+        // marked body heading too, so it is available in the reader outline.
         flush();
         title = text;
+        lines.add('# $text');
+        inAssessment = false;
         return;
       }
       if (level >= 2) {
         lines.add('## $text');
+        updateOutlineContext(text);
+        return;
+      }
+      if (!inAssessment && _isBoldOnlyHeading(p, text)) {
+        lines.add('## $text');
+        updateOutlineContext(text);
+        return;
+      }
+      if (inAssessment && isAssessmentHeading(text)) {
+        lines.add('## $text');
+        updateOutlineContext(text);
         return;
       }
       lines.add(text);
@@ -164,11 +248,16 @@ List<ChapterDraft> _fromDocx(Uint8List bytes) {
         .hasMatch(text)) {
       flush();
       title = text;
-    } else if (_sectionHeading(text)) {
-      // A style-less file still says where its sections begin. Storing the
-      // line as a heading is the import's job: the reader then breaks the
-      // line and sets it like every other section heading.
+      inAssessment = false;
+    } else if (inAssessment && isAssessmentHeading(text)) {
       lines.add('## $text');
+      updateOutlineContext(text);
+    } else if (!inAssessment &&
+        (_sectionHeading(text) || _isBoldOnlyHeading(p, text))) {
+      // Store actual section headings in the same small markup the reader
+      // uses. This covers style-less Word files with bold-only headings.
+      lines.add('## $text');
+      updateOutlineContext(text);
     } else {
       lines.add(text);
     }
