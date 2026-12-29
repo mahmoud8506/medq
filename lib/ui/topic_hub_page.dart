@@ -8,8 +8,8 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'book_questions_page.dart';
-import 'course_spec.dart';
 import 'material_viewer.dart';
+import 'medq_dialog.dart';
 import 'system.dart';
 import 'widgets.dart';
 
@@ -33,6 +33,10 @@ class _TopicHubPageState extends State<TopicHubPage> {
   List<Question> questions = const [];
   List<MaterialItem> materials = const [];
   Map<String, String> spec = const {};
+
+  /// The topic's own specification row, before the module's values are mixed
+  /// in. Empty fields fall back to the module.
+  Map<String, String> ownSpec = const {};
   int blueprintCount = 0;
   int blueprintTotal = 0;
   int _tick = 0;
@@ -74,10 +78,12 @@ class _TopicHubPageState extends State<TopicHubPage> {
     final mats = await Dao.materials(moduleId: t.moduleId);
     final termId = AppState.I.currentTermId;
     var s = <String, String>{};
+    var own = <String, String>{};
     var bp = 0;
     var bpTotal = 0;
     if (termId != null) {
       s = await Dao.specForTopic(termId, t.moduleId, t.id);
+      own = await Dao.topicSpecRaw(termId, t.id);
       bp = await Dao.blueprintTargetFor(termId, t.id);
       final all = await Dao.blueprintTargets(termId);
       bpTotal = all.values.fold<int>(0, (a, b) => a + b);
@@ -92,6 +98,7 @@ class _TopicHubPageState extends State<TopicHubPage> {
       questions = qs;
       materials = [for (final x in mats) if (x.topicId == t.id) x];
       spec = s;
+      ownSpec = own;
       blueprintCount = bp;
       blueprintTotal = bpTotal;
       loading = false;
@@ -371,7 +378,6 @@ class _TopicHubPageState extends State<TopicHubPage> {
   }
 
   Widget _specBlock() {
-    final m = module;
     const fields = [
       ('Content', 'content'),
       ('Intended learning outcomes', 'ilos'),
@@ -384,26 +390,40 @@ class _TopicHubPageState extends State<TopicHubPage> {
         children: [
           for (final f in fields)
             InkWell(
-              onTap: m == null
-                  ? null
-                  : () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) =>
-                          CourseSpecSheet(module: m, spec: spec))),
+              onTap: AppState.I.canEdit ? () => _editSpecField(f.$1, f.$2) : null,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(f.$1,
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: T.ink)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(f.$1,
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: T.ink)),
+                          const SizedBox(height: 1),
+                          Text(
+                              (ownSpec[f.$2] ?? '').trim().isNotEmpty
+                                  ? 'Written for this topic'
+                                  : ((spec[f.$2] ?? '').trim().isNotEmpty
+                                      ? 'From the module'
+                                      : 'Not written'),
+                              style: TextStyle(
+                                  fontSize: 9.5,
+                                  color: (spec[f.$2] ?? '').trim().isEmpty
+                                      ? T.amber
+                                      : T.faint)),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                           (spec[f.$2] ?? '').trim().isEmpty
-                              ? 'Not written'
+                              ? 'Empty'
                               : (spec[f.$2]!).trim().split('\n').first,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -422,6 +442,51 @@ class _TopicHubPageState extends State<TopicHubPage> {
         ],
       ),
     );
+  }
+
+  /// Writes one specification field for this topic. Leaving it empty drops the
+  /// topic's own row for that field and the module's value shows through
+  /// again, so nothing is ever silently lost.
+  Future<void> _editSpecField(String label, String field) async {
+    final t = topic;
+    final m = module;
+    final termId = AppState.I.currentTermId;
+    if (t == null || m == null || termId == null) return;
+    final moduleValue = (spec[field] ?? '').trim();
+    final controller = TextEditingController(text: ownSpec[field] ?? '');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => MedqDialog(
+        title: label,
+        subtitle: 'Written for ${t.name}. Leave it empty to use the module\u2019s row instead.',
+        saveLabel: 'Save',
+        onCancel: () => Navigator.pop(ctx, false),
+        onSave: () => Navigator.pop(ctx, true),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: controller,
+              maxLines: 5,
+              minLines: 3,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: moduleValue.isEmpty
+                    ? 'Write it for this topic'
+                    : 'Empty uses: $moduleValue',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    final next = Map<String, String>.from(ownSpec);
+    next[field] = controller.text.trim();
+    await Dao.saveTopicSpec(termId, m.id, t.id, next);
+    AppState.I.refresh();
+    await _load();
   }
 
   Widget _blueprintBlock() {

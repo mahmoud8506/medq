@@ -1778,6 +1778,21 @@ class Dao {
     return merged;
   }
 
+  /// The specification row written for the topic itself, without the module's
+  /// values mixed in: this is what the topic editor shows and writes back.
+  static Future<Map<String, String>> topicSpecRaw(
+      int termId, int topicId) async {
+    final b = await _db;
+    final rows = await b.select('course_specs',
+        where: 'term_id = ? AND topic_id = ?', whereArgs: [termId, topicId]);
+    if (rows.isEmpty) return <String, String>{};
+    final r = rows.first;
+    return {
+      for (final f in const ['objectives', 'ilos', 'content', 'methods', 'assessment'])
+        f: ((r[f] ?? '') as String?) ?? '',
+    };
+  }
+
   /// Saves the specification rows of one topic.
   static Future<void> saveTopicSpec(
       int termId, int moduleId, int topicId, Map<String, String> values) async {
