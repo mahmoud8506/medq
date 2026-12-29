@@ -687,6 +687,10 @@ class _ChapterPageState extends State<ChapterPage> {
                         const SizedBox(height: 18),
                         Container(height: 1, color: T.border),
                         const SizedBox(height: 10),
+                        if (_sectionTitles.isNotEmpty) ...[
+                          _ChapterRecap(titles: _sectionTitles),
+                          const SizedBox(height: 16),
+                        ],
                         ChapterQuestionsFooter(topic: t, moduleId: book?.id),
                         const SizedBox(height: 16),
                         ChapterPracticeCard(topic: t, flat: true),
@@ -2075,3 +2079,54 @@ String? _ownNumber(String title) =>
 /// number in their own column, so it is never shown twice.
 String _outlineLabel(String title) =>
     title.replaceFirst(RegExp(r'^\s*\d+(?:\.\d+)*\.?\s+'), '').trim();
+
+/// The chapter in short: its own headings, in order, at the end of the page.
+/// It is built from what the chapter already says, not written by hand, so a
+/// chapter edited later still gives a true summary.
+class _ChapterRecap extends StatelessWidget {
+  final List<String> titles;
+  const _ChapterRecap({required this.titles});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: T.canvas,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: T.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.summarize_outlined, size: 15, color: T.indigo),
+              const SizedBox(width: 8),
+              Text('In short',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: T.ink)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final t in titles)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5, right: 8),
+                    child: Icon(Icons.circle, size: 5, color: T.indigo),
+                  ),
+                  Expanded(
+                    child: Text(t,
+                        style: TextStyle(fontSize: 12.5, color: T.inkSoft, height: 1.45)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
