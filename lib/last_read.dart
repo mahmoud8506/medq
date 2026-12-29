@@ -13,3 +13,27 @@ class LastRead {
   static Future<void> set(int bookId, int topicId) =>
       Dao.setSetting(_key(bookId), '$topicId');
 }
+
+/// The chapters of a book that have actually been opened, so the book can say
+/// how much of it has been read. The page estimate is a guess about length; a
+/// chapter that was opened is a fact.
+class ReadChapters {
+  static String _key(int bookId) => 'book_read_$bookId';
+
+  static Future<Set<int>> get(int bookId) async {
+    final raw = await Dao.setting(_key(bookId));
+    if (raw == null || raw.trim().isEmpty) return <int>{};
+    return {
+      for (final part in raw.split(','))
+        if (int.tryParse(part.trim()) != null) int.parse(part.trim()),
+    };
+  }
+
+  static Future<void> mark(int bookId, int topicId) async {
+    final read = await get(bookId);
+    if (read.add(topicId)) {
+      final list = read.toList()..sort();
+      await Dao.setSetting(_key(bookId), list.join(','));
+    }
+  }
+}

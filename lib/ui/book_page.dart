@@ -5,7 +5,6 @@ import '../material_store.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
-import '../book_layout.dart';
 import '../bookmarks.dart';
 import '../last_read.dart';
 import 'book_bookmarks_page.dart';
@@ -39,6 +38,7 @@ class _BookPageState extends State<BookPage> {
   final Map<int, int> images = {};
   final Map<int, int> tables = {};
   int? lastRead;
+  Set<int> readChapters = <int>{};
   int marks = 0;
 
   @override
@@ -92,12 +92,14 @@ class _BookPageState extends State<BookPage> {
       tab[t.id] = (await Dao.chapterTables(t.id)).length;
     }
     final read = await LastRead.get(widget.moduleId);
+    final readSet = await ReadChapters.get(widget.moduleId);
     final marked = await Bookmarks.load();
     if (!mounted) return;
     setState(() {
       book = mod;
       chapters = list;
       lastRead = read;
+      readChapters = readSet;
       marks = marked.where((id) => list.any((t) => t.id == id)).length;
       images..clear()..addAll(img);
       tables..clear()..addAll(tab);
@@ -375,11 +377,13 @@ class _BookPageState extends State<BookPage> {
   }
 
   Widget _cover(Module mod) {
-    final pages = bookPagination(chapters);
     final at = chapters.indexWhere((t) => t.id == lastRead);
     final index = at < 0 ? 0 : at;
-    final page = pages.pageOf(index);
-    final percent = pages.total <= 1 ? 0 : ((page - 1) * 100 / pages.total).round();
+    // Progress is the chapters actually opened, not a guess about page length:
+    // the old page estimate could say 11% while the reader stood on the last
+    // chapter, because the last chapter was the only long one.
+    final readCount = chapters.where((t) => readChapters.contains(t.id)).length;
+    final percent = chapters.isEmpty ? 0 : (readCount * 100 / chapters.length).round();
     final next = chapters.isEmpty ? null : chapters[index];
     return Container(
       decoration: BoxDecoration(
@@ -432,7 +436,7 @@ class _BookPageState extends State<BookPage> {
           ClipRRect(
             borderRadius: BorderRadius.circular(99),
             child: LinearProgressIndicator(
-              value: pages.total <= 1 ? 1 : (page - 1) / pages.total,
+              value: chapters.isEmpty ? 0 : readCount / chapters.length,
               minHeight: 6,
               backgroundColor: const Color(0xFFEFE3D0),
               valueColor: AlwaysStoppedAnimation<Color>(T.indigo),
@@ -440,7 +444,10 @@ class _BookPageState extends State<BookPage> {
           ),
           const SizedBox(height: 6),
           Text(
-              '$percent% read · ${chapters.isEmpty ? 'no chapters yet' : 'Chapter ${index + 1} of ${chapters.length}'}',
+              chapters.isEmpty
+                  ? 'no chapters yet'
+                  : '${count(readCount, 'chapter')} of ${chapters.length} read · $percent%'
+                      '${readCount < chapters.length && lastRead != null ? ' · at chapter ${index + 1}' : ''}',
               style: TextStyle(fontSize: 11.5, color: T.muted)),
           const SizedBox(height: 12),
           SizedBox(

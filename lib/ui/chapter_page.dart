@@ -187,6 +187,9 @@ class _ChapterPageState extends State<ChapterPage> {
       final mod = modules.where((m) => m.id == t.moduleId).firstOrNull;
       final list = ready[1] as List<Topic>;
       AppState.I.chapterBook = mod?.name;
+      // Opened is read: the book's progress is built from this, not from a
+      // guess about how long the chapters are.
+      unawaited(ReadChapters.mark(t.moduleId, t.id));
       // The bar carries the chapter itself, the same name the head shows, so
       // every chapter is labelled the same way while it is read.
       AppState.headerTitle.value = t.name;
@@ -2126,11 +2129,11 @@ class _ChapterPageState extends State<ChapterPage> {
           const SizedBox(height: 6),
           Row(
             children: [
-              Text('$percent% of the book',
+              Text('page $page of ${pages.total}',
                   style: TextStyle(fontSize: 10.5, color: T.muted)),
               const Spacer(),
               Text(
-                  'Chapter ${index < 0 ? 1 : index + 1} of ${chapters.length} · page $page',
+                  'Chapter ${index < 0 ? 1 : index + 1} of ${chapters.length}',
                   style: TextStyle(fontSize: 10.5, color: T.muted)),
             ],
           ),
