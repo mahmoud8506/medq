@@ -159,7 +159,7 @@ class _ChapterPracticeCardState extends State<ChapterPracticeCard> {
       title: 'Practice this chapter',
       subtitle: loading
           ? 'Loading the questions of this topic'
-          : '${total == 0 ? pool.length : total} questions on ${widget.topic.name}',
+          : '${count(total == 0 ? pool.length : total, 'question')} on ${widget.topic.name}',
       stackTrailingWhenNarrow: true,
       trailing: loading || pool.isEmpty
           ? null

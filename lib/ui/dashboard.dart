@@ -107,7 +107,9 @@ class _DashboardPageState extends State<DashboardPage> {
                   title: 'Dashboard',
                   subtitle: s == null
                       ? 'Loading your bank...'
-                      : '${formatCount(s.questions)} questions · ${s.modules} modules · ${s.exams} exams',
+                      : '${countFormatted(formatCount(s.questions), s.questions, 'question')}'
+                          ' · ${countFormatted('${s.modules}', s.modules, 'module')}'
+                          ' · ${countFormatted('${s.exams}', s.exams, 'exam')}',
                   actions: [
                     ActionTile(
                       Icons.insights_outlined,
@@ -147,7 +149,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       StatCard(
                         label: 'Modules',
                         value: '${s.modules}',
-                        sub: '${s.topics} topics',
+                        sub: count(s.topics, 'topic'),
                         icon: Icons.layers_outlined,
                         accent: T.teal,
                         accentBg: T.tealSoft,
@@ -231,7 +233,7 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
         subtitle: books.isEmpty
             ? 'A book is a module with its chapters'
-            : '${books.length} books · tap one to read its chapters',
+            : '${count(books.length, 'book')} · tap one to read its chapters',
         stackTrailingWhenNarrow: true,
         trailing: TextButton(
           onPressed: () => AppState.I.go(14),
@@ -287,7 +289,7 @@ class _DashboardPageState extends State<DashboardPage> {
                             fontWeight: FontWeight.w700,
                             color: T.ink)),
                     const SizedBox(height: 2),
-                    Text('${m.code} · ${m.topicCount} chapters',
+                    Text('${m.code} · ${count(m.topicCount, 'chapter')}',
                         style: TextStyle(fontSize: 10.5, color: T.muted)),
                   ],
                 ),

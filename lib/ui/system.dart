@@ -19,6 +19,15 @@ const double kCardTile = 36;
 const double kCardIcon = 19;
 const double kPrimaryHeight = 52;
 
+/// Opens a chapter from a page that sits on top of the shell as its own route
+/// (the book search opened from a chapter, a contents page). The reader is a
+/// shell page, so the route is closed first, or the chapter opens underneath
+/// it and the tap looks as if it did nothing.
+void openTopicFrom(BuildContext context, int id) {
+  Navigator.of(context).popUntil((r) => r.isFirst);
+  AppState.I.openTopic(id);
+}
+
 /// Opens a question from a list that sits on top of the shell as its own
 /// route (the questions of a book, the weakest ten, a quiz result). The editor
 /// is a shell page, so the route is closed first: without that, the editor
@@ -31,6 +40,11 @@ void openQuestionFrom(BuildContext context, int id) {
 /// "1 question" / "2 questions": a count never reads as a plural when it is one.
 String count(int n, String singular, [String? plural]) =>
     '$n ${n == 1 ? singular : (plural ?? '${singular}s')}';
+
+/// [count] for a number that is already written out, such as one with
+/// thousands separators.
+String countFormatted(String number, int n, String singular, [String? plural]) =>
+    '$number ${n == 1 ? singular : (plural ?? '${singular}s')}';
 
 /// The 40 dp tile look, for menus and buttons that supply their own child.
 Widget tileVisual(IconData icon, {bool active = false}) {

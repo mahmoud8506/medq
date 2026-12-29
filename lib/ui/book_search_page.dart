@@ -122,7 +122,9 @@ class _BookSearchPageState extends State<BookSearchPage> {
   void _open(Topic t) {
     // The chapter opens over the search, so back returns to these results with
     // the query still in place.
-    AppState.I.openTopic(t.id);
+    // This page is a route when it is opened from a chapter, so it closes
+    // itself first and the reader shows the chapter that was chosen.
+    openTopicFrom(context, t.id);
   }
 
   Widget _scopeChip(String label, bool active, VoidCallback onTap) {

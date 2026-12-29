@@ -10,6 +10,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'medq_dialog.dart';
+import 'system.dart';
 
 export '../chapter_parse.dart' show ChapterDraft, parseChapters;
 
@@ -116,7 +117,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
     final tables = widget.drafts.fold<int>(0, (a, d) => a + d.tables);
     return MedqDialog(
       title: 'Import chapters',
-      saveLabel: 'Add $_kept chapters',
+      saveLabel: 'Add ${count(_kept, 'chapter')}',
       onCancel: () => Navigator.pop(context),
       onSave: _kept == 0
           ? null
@@ -158,7 +159,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
                               fontWeight: FontWeight.w700,
                               color: T.ink)),
                       Text(
-                        '${widget.drafts.length} chapters found'
+                        '${count(widget.drafts.length, 'chapter')} found'
                         '${tables > 0 ? ' · $tables tables' : ''} · saved as chapters of ${widget.book.name}',
                         style: TextStyle(fontSize: 11, color: T.muted),
                       ),

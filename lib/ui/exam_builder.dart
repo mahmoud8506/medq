@@ -248,7 +248,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
       }
     }
     if (mounted) {
-      setState(() => message = 'Added $added questions from the blueprint.');
+      setState(() => message = 'Added ${added == 1 ? '1 question' : '$added questions'} from the blueprint.');
     }
   }
 
@@ -348,7 +348,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
       for (final q in list) {
         if (!chosen.any((c) => c.id == q.id)) chosen.add(q);
       }
-      message = 'Added ${list.length} questions';
+      message = 'Added ${list.length == 1 ? '1 question' : '${list.length} questions'}';
     });
   }
 
@@ -786,7 +786,7 @@ class _ExamBuilderPageState extends State<ExamBuilderPage> {
           const SizedBox(height: 16),
           AppCard(
             title: 'Questions in this paper',
-            subtitle: '${chosen.length} questions · ${totalMarks.toStringAsFixed(0)} marks',
+            subtitle: '${chosen.length == 1 ? '1 question' : '${chosen.length} questions'} · ${totalMarks.toStringAsFixed(0)} marks',
             child: chosen.isEmpty
                 ? const EmptyState(
                     icon: Icons.playlist_add,

@@ -188,7 +188,10 @@ class _SessionDialogState extends State<SessionDialog> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<int>(
-            initialValue: topicId,
+            // The topic may have been deleted since the session was written;
+            // a value with no item makes the dropdown assert and the dialog
+            // comes up blank.
+            initialValue: widget.topics.any((t) => t.id == topicId) ? topicId : null,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Topic'),
             items: [
@@ -216,7 +219,7 @@ class _SessionDialogState extends State<SessionDialog> {
           if (widget.groups.isNotEmpty) ...[
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
-              initialValue: groupId,
+              initialValue: widget.groups.any((g) => g.id == groupId) ? groupId : null,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Students group'),
               items: [
