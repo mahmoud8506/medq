@@ -575,9 +575,8 @@ class _TopicHubPageState extends State<TopicHubPage> {
                                   color: T.ink)),
                           const SizedBox(height: 1),
                           Text(
-                              '${count(inTopic, 'question')} from this topic · '
-                              '${count(paper.questionCount, 'question')} in all · '
-                              '${paper.durationMin} min',
+                              '$inTopic of ${count(paper.questionCount, 'question')} '
+                              'from this topic · ${paper.durationMin} min',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: 10.5, color: T.muted)),
