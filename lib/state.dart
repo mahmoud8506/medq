@@ -35,6 +35,8 @@ class AppState extends ChangeNotifier {
     'Review plan',
     'Share',
     'This week',
+    'Book',
+    'Overview',
   ];
 
   /// The title for a navigation index. A value that is not a page (an old

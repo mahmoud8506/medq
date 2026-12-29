@@ -9,6 +9,8 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'dashboard.dart';
+import 'home_page.dart';
+import 'books_page.dart';
 import 'exam_builder.dart';
 import 'exam_paper.dart';
 import 'book_page.dart';
@@ -178,7 +180,9 @@ class _AppShellState extends State<AppShell> {
       return LessonPage(session: s.lessonSession!);
     }
     return switch (s.nav) {
-      0 => const DashboardPage(),
+      0 => const HomePage(),
+      20 => const BooksPage(),
+      21 => const DashboardPage(),
       1 => const ModulesPage(),
       2 => const QuestionBankPage(),
       3 => const PracticePage(),
@@ -257,38 +261,34 @@ class _AppShellState extends State<AppShell> {
               children: [
                 const _SectionLabel('WORKSPACE'),
                 _NavItem(
-                    icon: Icons.grid_view_rounded,
-                    label: 'Dashboard',
-                    index: 0),
-                _NavItem(
                     icon: Icons.school_outlined, label: 'Semester', index: 14),
+                _NavItem(
+                    icon: Icons.help_outline_rounded,
+                    label: 'Questions',
+                    index: 2,
+                    count: counts['questions']),
+                _NavItem(
+                    icon: Icons.description_outlined,
+                    label: 'Exams',
+                    index: 4,
+                    count: counts['exams']),
+                _NavItem(
+                    icon: Icons.menu_book_outlined, label: 'Book', index: 20),
+                _NavItem(
+                    icon: Icons.settings_outlined, label: 'Settings', index: 7),
+                const SizedBox(height: 14),
+                const _SectionLabel('MORE'),
+                _NavItem(
+                    icon: Icons.grid_view_rounded, label: 'Overview', index: 21),
                 _NavItem(
                     icon: Icons.layers_outlined,
                     label: 'Modules',
                     index: 1,
                     count: counts['modules']),
                 _NavItem(
-                    icon: Icons.help_outline_rounded,
-                    label: 'Question bank',
-                    index: 2,
-                    count: counts['questions']),
-                _NavItem(
-                    icon: Icons.search_rounded, label: 'Search', index: 16),
-                _NavItem(
-                    icon: Icons.event_note_outlined, label: 'Review plan', index: 17),
-                _NavItem(
-                    icon: Icons.ios_share_rounded, label: 'Share', index: 18),
-                _NavItem(
-                    icon: Icons.insights_outlined, label: 'This week', index: 19),
-                _NavItem(
                     icon: Icons.track_changes_outlined,
                     label: 'Practice',
                     index: 3),
-                _NavItem(
-                    icon: Icons.description_outlined,
-                    label: 'Exams',
-                    index: 4,
-                    count: counts['exams']),
                 _NavItem(
                     icon: Icons.swap_horiz_rounded,
                     label: 'Import & Export',
@@ -302,10 +302,14 @@ class _AppShellState extends State<AppShell> {
                     icon: Icons.event_note_outlined,
                     label: 'Schedule',
                     index: 12),
-                const SizedBox(height: 14),
-                const _SectionLabel('SYSTEM'),
                 _NavItem(
-                    icon: Icons.settings_outlined, label: 'Settings', index: 7),
+                    icon: Icons.search_rounded, label: 'Search', index: 16),
+                _NavItem(
+                    icon: Icons.event_note_outlined, label: 'Review plan', index: 17),
+                _NavItem(
+                    icon: Icons.insights_outlined, label: 'This week', index: 19),
+                _NavItem(
+                    icon: Icons.ios_share_rounded, label: 'Share', index: 18),
                 if (AppState.I.isAdmin)
                   _NavItem(
                       icon: Icons.people_outline_rounded,
@@ -313,7 +317,9 @@ class _AppShellState extends State<AppShell> {
                       index: 8),
                 if (AppState.I.isAdmin)
                   _NavItem(
-                      icon: Icons.groups_outlined, label: 'Groups', index: 9),
+                      icon: Icons.groups_outlined,
+                      label: 'Groups',
+                      index: 9),
               ],
             ),
           ),

@@ -311,10 +311,36 @@ subtitle: dates.isEmpty ? 'Weeks, modules, blueprint and documents' : dates,
           ),
           const SizedBox(height: 10),
           _groupsCard(),
+          const SizedBox(height: 10),
+          AppCard(
+            title: 'Setup',
+            subtitle: 'Everything else the semester needs, one tap away',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _setup('Import & Export', 5),
+                _setup('Materials', 6),
+                _setup('Schedule', 12),
+                _setup('Practice', 3),
+                _setup('Search', 16),
+                _setup('Review plan', 17),
+                _setup('This week', 19),
+                _setup('Share', 18),
+                if (AppState.I.isAdmin) _setup('Users & roles', 8),
+                if (AppState.I.isAdmin) _setup('Groups', 9),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
+
+  Widget _setup(String label, int index) => OutlinedButton(
+        onPressed: () => AppState.I.go(index),
+        child: Text(label, style: const TextStyle(fontSize: 12)),
+      );
 
   Widget _stat(String label, String value, {bool warn = false}) {
     return Column(

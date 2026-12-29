@@ -294,7 +294,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 PageHeader(
-                  title: 'Question bank',
+                  title: 'Questions',
                   tabs: const ['Questions', 'Practice', 'OSCE'],
                   tabIndex: _tab,
                   onTabChanged: (i) => setState(() => _tab = i),

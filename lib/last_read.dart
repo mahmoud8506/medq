@@ -37,3 +37,16 @@ class ReadChapters {
     }
   }
 }
+
+/// The book the teacher was last inside, whichever chapter. The home page uses
+/// it to offer the chapter that was left open.
+class LastBook {
+  static const _key = 'book_last_book';
+
+  static Future<int?> get() async {
+    final raw = await Dao.setting(_key);
+    return raw == null ? null : int.tryParse(raw);
+  }
+
+  static Future<void> set(int bookId) => Dao.setSetting(_key, '$bookId');
+}

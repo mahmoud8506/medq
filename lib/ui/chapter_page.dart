@@ -190,6 +190,7 @@ class _ChapterPageState extends State<ChapterPage> {
       // Opened is read: the book's progress is built from this, not from a
       // guess about how long the chapters are.
       unawaited(ReadChapters.mark(t.moduleId, t.id));
+      unawaited(LastBook.set(t.moduleId));
       // The bar carries the chapter itself, the same name the head shows, so
       // every chapter is labelled the same way while it is read.
       AppState.headerTitle.value = t.name;
