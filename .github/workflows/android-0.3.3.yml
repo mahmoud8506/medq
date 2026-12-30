@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.26
+name: MedQ APK 0.3.27
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.26+38' pubspec.yaml
+          grep -qx 'version: 0.3.27+39' pubspec.yaml
 
       - name: Set up the release signing key
         env:
@@ -63,22 +63,19 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='38' versionName='0.3.26'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='39' versionName='0.3.27'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.26
+          tag_name: medq-build-0.3.27
           target_commitish: ${{ github.sha }}
-          name: MedQ 0.3.26 - the topic page's buttons
+          name: MedQ 0.3.27 - the bank and the menu
           body: |
-            MedQ 0.3.26 — the topic page's buttons
-            
-            - Practice these questions now starts: the topic page no longer stays on screen over the practice run.
-            - "Open the module" on the same page had the same fault and is fixed with it.
-            - A topic with no mock exam or exam yet no longer shows a dead line: each empty block has a button that picks one of the topic's questions and opens the add-to-a-paper sheet already set to Mock exam or Exam.
-            - One question in a topic is fine — practice starts and runs that single question.
+            - بنك الأسئلة: زرار «أضف لامتحان» في شريط التحديد، بيضيف كل الأسئلة المعلّمة مرة واحدة، والقايمة بتتحدث فورًا فتظهر علامة «in Midterm · Mock final» على السؤال.
+            - القائمة على التابلت والديسكتوب بقت شريط أكورديون فوق الشاشة (52 مقفول) بيقفل لوحده بعد الاختيار؛ الموبايل زي ما هو.
+            - تحسينات صفحات الموضوع من 0.3.26 زي ما هي.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
