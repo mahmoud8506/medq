@@ -53,9 +53,14 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   Stats? stats;
 
-  /// The side menu, full width or the icon rail. Null until the stored choice
-  /// is read: then the screen decides, which is the icon rail on a tablet and
-  /// the full menu on a desktop.
+  /// The menu across the top of a tablet or a desktop screen: which of its two
+  /// sections is open, if either. One at a time, and it closes itself as soon
+  /// as something is picked.
+  String? _openSection;
+
+  /// The side menu, full width or the icon rail. Kept in the code, not used:
+  /// the menu on a wide screen is the accordion above the page.
+  // ignore: unused_field
   bool? _rail;
   static const _railKey = 'side_rail';
 
@@ -122,7 +127,6 @@ class _AppShellState extends State<AppShell> {
           // A tablet keeps the menu as a rail of icons so the page has the
           // width; a desktop has room for the full menu. His own choice, once
           // he makes one, is used instead.
-          final rail = _rail ?? c.maxWidth < 1000;
           final page = _buildPage();
           if (!wide) {
             // The phone's own back button steps back inside MedQ instead of
@@ -153,10 +157,12 @@ class _AppShellState extends State<AppShell> {
           }
           return Scaffold(
             backgroundColor: T.canvas,
-            body: Row(
+            body: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _sidebar(rail: rail, onToggle: () => _setRail(!rail)),
+                // The menu is a strip across the top, so the page underneath
+                // keeps the whole width instead of losing a column to it.
+                _menuStrip(context),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -254,6 +260,7 @@ class _AppShellState extends State<AppShell> {
 
   // ---------------------------------------------------------------- sidebar
 
+  // ignore: unused_element
   Widget _sidebar({required bool rail, required VoidCallback onToggle}) {
     final s = AppState.I;
     final counts = {
@@ -523,8 +530,193 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  // ------------------------------------------------------------- menu strip
+
+  /// The menu on a tablet or a desktop: a strip across the top with the two
+  /// sections on it, and under it the items of the one that is open. Closed it
+  /// is 52 high; with a section open it is 52 plus the row of its items.
+  Widget _menuStrip(BuildContext context) {
+    final open = _openSection;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [T.sidebarTop, T.sidebarBottom]),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 52,
+            child: Row(
+              children: [
+                const SizedBox(width: 16),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: Image.asset('assets/icon/medq.png',
+                      width: 28, height: 28, fit: BoxFit.cover),
+                ),
+                const SizedBox(width: 9),
+                const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('MedQ',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2)),
+                    Text('QUESTION BANK',
+                        style: TextStyle(
+                            color: Color(0x8CFFFFFF),
+                            fontSize: 7.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.1)),
+                  ],
+                ),
+                const SizedBox(width: 18),
+                _sectionButton('Workspace', 'workspace'),
+                const SizedBox(width: 6),
+                _sectionButton('More', 'more'),
+                const Spacer(),
+              ],
+            ),
+          ),
+          if (open != null) _menuPanel(open),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionButton(String label, String key) {
+    final on = _openSection == key;
+    return Material(
+      color: on ? T.sidebarItem : const Color(0x14FFFFFF),
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: () => setState(() => _openSection = on ? null : key),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: on ? Colors.white : const Color(0xCCFFFFFF))),
+              const SizedBox(width: 6),
+              Icon(on ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                  size: 15, color: on ? Colors.white : const Color(0x99FFFFFF)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The items of the open section, in one row that wraps when the screen is
+  /// narrow. Picking one goes there and folds the menu shut again.
+  Widget _menuPanel(String section) {
+    final items = section == 'workspace'
+        ? <(IconData, String, int, int?)>[
+            (Icons.school_outlined, 'Semester', 14, null),
+            (Icons.quiz_outlined, 'Questions', 2, stats?.questions),
+            (Icons.assignment_outlined, 'Exams', 4, stats?.exams),
+            (Icons.menu_book_outlined, 'Book', 20, null),
+            (Icons.settings_outlined, 'Settings', 7, null),
+          ]
+        : <(IconData, String, int, int?)>[
+            (Icons.dashboard_outlined, 'Overview', 21, null),
+            (Icons.view_module_outlined, 'Modules', 1, stats?.modules),
+            (Icons.play_circle_outline, 'Practice', 3, null),
+            (Icons.import_export, 'Import & Export', 5, null),
+            (Icons.folder_outlined, 'Materials', 6, stats?.materials),
+            (Icons.event_note_outlined, 'Schedule', 12, null),
+            (Icons.search_rounded, 'Search', 16, null),
+            (Icons.fact_check_outlined, 'Review plan', 17, null),
+            (Icons.summarize_outlined, 'This week', 19, null),
+            (Icons.share_outlined, 'Share', 18, null),
+            if (AppState.I.isAdmin) (Icons.people_outline, 'Users & roles', 8, null),
+            if (AppState.I.isAdmin) (Icons.groups_outlined, 'Groups', 9, null),
+          ];
+    return Container(
+      decoration: const BoxDecoration(
+          color: Color(0xFF2B1F15),
+          border: Border(top: BorderSide(color: Color(0x14FFFFFF)))),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 150),
+        child: SingleChildScrollView(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (icon, label, index, count) in items)
+                _menuChip(icon: icon, label: label, index: index, count: count),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _menuChip(
+      {required IconData icon,
+      required String label,
+      required int index,
+      int? count}) {
+    final s = AppState.I;
+    final active = s.nav == index && !s.inEditor;
+    return Material(
+      color: active ? T.sidebarItem : const Color(0x14FFFFFF),
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: () {
+          // Picking anything folds the menu shut: the page is what he wants
+          // next, not the menu.
+          setState(() => _openSection = null);
+          s.go(index);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon,
+                  size: 15,
+                  color: active ? Colors.white : const Color(0xB3FFFFFF)),
+              const SizedBox(width: 7),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                      color: active ? Colors.white : const Color(0xCCFFFFFF))),
+              if (count != null) ...[
+                const SizedBox(width: 6),
+                Text(formatCount(count),
+                    style: TextStyle(
+                        fontSize: 10,
+                        color: active
+                            ? const Color(0xCCFFFFFF)
+                            : const Color(0x66FFFFFF),
+                        fontWeight: FontWeight.w600)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The button that folds the menu into its rail of icons and back. It sits
   /// at the top of the menu in both states, so it is always in the same place.
+  // ignore: unused_element
   Widget _railToggle({required bool rail, required VoidCallback onToggle}) {
     return Tooltip(
       message: rail ? 'Open the menu' : 'Collapse the menu',
