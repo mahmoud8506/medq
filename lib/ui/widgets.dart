@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../page_bar.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'system.dart';
@@ -291,7 +292,7 @@ class CoverageBar extends StatelessWidget {
   }
 }
 
-class PageHeader extends StatelessWidget {
+class PageHeader extends StatefulWidget {
   final String title;
   final String? subtitle;
 
@@ -324,7 +325,59 @@ class PageHeader extends StatelessWidget {
   });
 
   @override
+  State<PageHeader> createState() => _PageHeaderState();
+}
+
+class _PageHeaderState extends State<PageHeader> {
+  /// What this page put in the bar, so it can take it away when it leaves.
+  List<PageBarAction> _posted = const [];
+
+  @override
+  void dispose() {
+    // Leaving the page takes its buttons out of the bar, or the next page
+    // would inherit them.
+    final mine = _posted;
+    if (mine.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (samePageBarActions(pageBarActions.value, mine)) {
+          pageBarActions.value = const [];
+        }
+      });
+    }
+    super.dispose();
+  }
+
+  /// On a wide screen the bar at the top carries the page's buttons and the
+  /// path on one line; the page's own header row steps aside. A page with a
+  /// "···" menu or tabs keeps its row, so nothing goes missing.
+  bool _postsToBar(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= 600 &&
+      widget.menu.isEmpty &&
+      widget.tabs == null &&
+      // Only the standard tiles travel to the bar. A page that puts anything
+      // else up there keeps its own row, so no button can go missing.
+      widget.actions.every((a) => a is ActionTile);
+
+  void _post() {
+    final tiles = widget.actions.take(3).toList();
+    final specs = <PageBarAction>[
+      for (final t in tiles)
+        if (t is ActionTile)
+          PageBarAction(
+            icon: t.icon,
+            tooltip: t.tooltip,
+            onTap: t.onTap,
+            active: t.active,
+            badge: t.badge,
+          ),
+    ];
+    if (samePageBarActions(pageBarActions.value, specs)) return;
+    pageBarActions.value = specs;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final title = widget.title;
     // The app bar shows this title, so the page has exactly one title and it
     // is never truncated.
     if (AppState.headerTitle.value != title) {
@@ -333,7 +386,30 @@ class PageHeader extends StatelessWidget {
           AppState.headerTitle.value = title;
       });
     }
-    final tiles = actions.take(3).toList();
+    if (_postsToBar(context)) {
+      _posted = [
+        for (final t in widget.actions.take(3))
+          if (t is ActionTile)
+            PageBarAction(
+                icon: t.icon,
+                tooltip: t.tooltip,
+                onTap: t.onTap,
+                active: t.active,
+                badge: t.badge),
+      ];
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _post();
+      });
+      // The row is in the bar now. The subtitle stays: it is the page's own
+      // count of what is on it, and the bar has no room for it.
+      final sub = widget.subtitle;
+      if (sub == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(sub, style: TextStyle(fontSize: 12.5, color: T.muted)),
+      );
+    }
+    final tiles = widget.actions.take(3).toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -341,30 +417,32 @@ class PageHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (showTerm) ...[
+              if (widget.showTerm) ...[
                 const TermChip(),
                 const SizedBox(width: 8),
               ],
               const Spacer(),
               for (final t in tiles)
                 Padding(padding: const EdgeInsets.only(left: 4), child: t),
-              if (menu.isNotEmpty)
+              if (widget.menu.isNotEmpty)
                 Padding(
                     padding: const EdgeInsets.only(left: 4),
-                    child: ActionMenu(menu)),
+                    child: ActionMenu(widget.menu)),
             ],
           ),
-          if (subtitle != null)
+          if (widget.subtitle != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(subtitle!,
+              child: Text(widget.subtitle!,
                   style: TextStyle(fontSize: 12.5, color: T.muted)),
             ),
-          if (tabs != null)
+          if (widget.tabs != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child:
-                  TabRow(tabs: tabs!, index: tabIndex, onChanged: onTabChanged),
+              child: TabRow(
+                  tabs: widget.tabs!,
+                  index: widget.tabIndex,
+                  onChanged: widget.onTabChanged),
             ),
         ],
       ),

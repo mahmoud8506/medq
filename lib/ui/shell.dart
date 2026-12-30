@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../db/dao.dart';
 import '../models.dart';
+import '../page_bar.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'dashboard.dart';
@@ -1158,6 +1159,25 @@ class _AppShellState extends State<AppShell> {
             icon: Icon(Icons.add, size: 18, color: T.indigo),
             visualDensity: VisualDensity.compact,
           ),
+          // The page's own buttons, on this line rather than on a row of
+          // their own underneath it.
+          ValueListenableBuilder<List<PageBarAction>>(
+            valueListenable: pageBarActions,
+            builder: (context, acts, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final a in acts)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 2),
+                    child: ActionTile(a.icon,
+                        tooltip: a.tooltip,
+                        onTap: a.onTap,
+                        active: a.active,
+                        badge: a.badge),
+                  ),
+              ],
+            ),
+          ),
           const SizedBox(width: 8),
           SizedBox(
             width: 300,
@@ -1165,14 +1185,25 @@ class _AppShellState extends State<AppShell> {
               onSubmitted: (v) {
                 s.openSearchAll(v);
               },
-              style: const TextStyle(fontSize: 12.5),
+              style: TextStyle(fontSize: 12.5, color: T.ink),
               decoration: InputDecoration(
+                isDense: true,
+                // filled and a visible border, or the field draws as an empty
+                // white box with nothing in it but the ⌘K chip.
+                filled: true,
+                fillColor: const Color(0xFFF3EADA),
                 hintText: 'Search modules, questions, exams...',
-                prefixIcon: Icon(Icons.search, size: 16, color: T.faint),
+                hintStyle: TextStyle(fontSize: 12.5, color: T.muted),
+                prefixIcon: Icon(Icons.search, size: 16, color: T.muted),
                 prefixIconConstraints:
                     const BoxConstraints(minWidth: 34, minHeight: 34),
-                contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                fillColor: const Color(0xFFF7F1E6),
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(9),
+                    borderSide: BorderSide(color: T.border)),
+                focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(9),
+                    borderSide: BorderSide(color: T.indigo, width: 1.2)),
                 suffixIcon: Container(
                   margin: const EdgeInsets.all(6),
                   padding: const EdgeInsets.symmetric(horizontal: 6),
