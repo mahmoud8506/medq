@@ -1,4 +1,4 @@
-name: MedQ APK 0.3.28
+name: MedQ APK 0.3.29
 
 # This branch already carries the release patches applied to the tree, so the
 # build only has to sign and package it. It runs on the push of the release
@@ -36,7 +36,8 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -qx 'version: 0.3.28+40' pubspec.yaml
+          grep -qx 'version: 0.3.29+41' pubspec.yaml
+          grep -qx "const String appVersion = '0.3.29+41';" lib/version.dart
 
       - name: Set up the release signing key
         env:
@@ -63,20 +64,19 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='40' versionName='0.3.28'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.medq.medq' versionCode='41' versionName='0.3.29'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: medq-build-0.3.28
+          tag_name: medq-build-0.3.29
           target_commitish: ${{ github.sha }}
-          name: MedQ 0.3.28 - questions in a paper, and a menu that stays out of the way
+          name: MedQ 0.3.29 - the practice keeps going, and a report that says where it broke
           body: |
-            - «أضف لامتحان» بقى في كل مكان بيظهر فيه سؤال: محرر السؤال، المعاينة، أسئلة الموضوع، أسئلة الشابتر، نتايج البحث، أسئلة البراكتس الغلط، ونتيجة الامتحان.
-            - السؤال اللي داخل ورقة بقى له إطار نحاسي، والسؤال المعلّم خلفية خفيفة.
-            - خانة البحث وشريط الصفحة اتظبطوا (الفراغ اللي كان في أعلى الصفحة).
-            - القائمة على التابلت والديسكتوب سطر واحد مضغوط بيتقفل لوحده، بترتيب قائمة الموبايل.
+            - البراكتس مبقاش يقفل عند أول إجابة: حفظ المراجعة بقى INSERT OR REPLACE بدل UPSERT، فالأسئلة بتكمل على أي نسخة SQLite.
+            - تقرير الكراش بقى يقول النسخة والجهاز والصفحة وسلسلة الودجت، وفيه زرار Share وكارد في الإعدادات.
+            - زرار End session مبقاش يتقطع في صفحة البراكتس.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
