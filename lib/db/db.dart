@@ -19,6 +19,10 @@ class Db {
   static const dbName = 'medq.db';
   static const schemaVersion = 1;
 
+  /// The SQLite version of the platform that opened the database, empty until
+  /// it is opened.
+  static String sqliteVersion = '';
+
   static Future<Backend> backend() async {
     final existing = _backend;
     if (existing != null) return existing;
@@ -45,6 +49,13 @@ class Db {
       db = await openDatabase(path, version: schemaVersion, onConfigure: _configure, onCreate: _create);
       label = path;
     }
+    // The SQLite this phone runs decides which statements are legal - the
+    // upsert that closed the app needs 3.24 - so the number is kept for the
+    // crash report and for anything that has to check it.
+    try {
+      final v = await db.rawQuery('SELECT sqlite_version() AS v');
+      sqliteVersion = '${v.first['v'] ?? ''}';
+    } catch (_) {}
     final backend = SqfliteBackend(db, label);
     _backend = backend;
     return backend;

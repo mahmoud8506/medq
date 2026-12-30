@@ -873,17 +873,38 @@ class Dao {
   /// a right one pushes it further out (1, 3, 7, 14, 30 days).
   static const _spacedDays = [1, 3, 7, 14, 30];
 
+  /// The streak after an answer: one step further out when it is right, back
+  /// to the start when it is wrong.
+  static int nextStreak(int streak, bool correct) => correct ? streak + 1 : 0;
+
+  /// How many days out an answer puts the question, from the streak it leaves.
+  static int reviewDays(int streak) =>
+      _spacedDays[streak.clamp(0, _spacedDays.length - 1)];
+
+  /// What went wrong the last time the review row could not be written, so the
+  /// page can say so instead of the session closing. Null when it went in.
+  static String? lastReviewError;
+
   static Future<void> recordReview(int questionId, bool correct) async {
     final db = await _db;
     final rows = await db.rawQuery('SELECT streak FROM reviews WHERE question_id = ?', [questionId]);
-    var streak = rows.isEmpty ? 0 : (rows.first['streak'] as num).toInt();
-    streak = correct ? streak + 1 : 0;
-    final days = _spacedDays[streak.clamp(0, _spacedDays.length - 1)];
-    final due = DateTime.now().add(Duration(days: correct ? days : 1)).toIso8601String();
+    final streak = nextStreak(
+        rows.isEmpty ? 0 : (rows.first['streak'] as num).toInt(), correct);
+    final due = DateTime.now()
+        .add(Duration(days: correct ? reviewDays(streak) : 1))
+        .toIso8601String();
+    final now = DateTime.now().toIso8601String();
+    // INSERT OR REPLACE, not "INSERT ... ON CONFLICT ... DO UPDATE". The
+    // upsert needs SQLite 3.24, and the phone's own SQLite can be older: on
+    // 3.22 it is a syntax error at "ON", which closed the app on the first
+    // answer of a practice. INSERT OR REPLACE has existed in every SQLite
+    // there has ever been, and it loses nothing here: the reviews table is
+    // these four columns and all four are written every time. One statement,
+    // so it is atomic without needing a transaction.
     await db.rawQuery(
-      'INSERT INTO reviews(question_id, due_at, streak, updated_at) VALUES(?,?,?,?) '
-      'ON CONFLICT(question_id) DO UPDATE SET due_at = excluded.due_at, streak = excluded.streak, updated_at = excluded.updated_at',
-      [questionId, due, streak, DateTime.now().toIso8601String()],
+      'INSERT OR REPLACE INTO reviews(question_id, due_at, streak, updated_at) '
+      'VALUES(?,?,?,?)',
+      [questionId, due, streak, now],
     );
   }
 
@@ -2959,7 +2980,17 @@ class Dao {
       'is_correct': correct == null ? null : (correct ? 1 : 0),
       'marks_awarded': marks,
     });
-    if (correct != null) await recordReview(questionId, correct);
+    if (correct != null) {
+      // The answer itself is already saved. A review row that cannot be
+      // written must not take the session down with it: it is remembered and
+      // the page says so in a line.
+      try {
+        await recordReview(questionId, correct);
+        lastReviewError = null;
+      } catch (e) {
+        lastReviewError = '$e';
+      }
+    }
   }
 
   // ------------------------------------------------------------- groups

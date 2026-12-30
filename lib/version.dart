@@ -3,4 +3,4 @@
 ///
 /// Kept in step with `version:` in pubspec.yaml by hand, and checked with it in
 /// the release workflow: the two must never drift.
-const String appVersion = '0.3.28+40';
+const String appVersion = '0.3.29+41';

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'db/db.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'ui/save_file.dart';
@@ -68,11 +69,13 @@ class CrashLog {
   /// The build and the device, so a report read later still says where it came
   /// from: the version is the one number every fix is checked against.
   static String _device() {
-    if (kIsWeb) return 'web';
+    final sql = Db.sqliteVersion.trim();
+    final sqlPart = sql.isEmpty ? '' : ' · sqlite $sql';
+    if (kIsWeb) return 'web$sqlPart';
     try {
-      return '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
+      return '${Platform.operatingSystem} ${Platform.operatingSystemVersion}$sqlPart';
     } catch (_) {
-      return 'unknown device';
+      return 'unknown device$sqlPart';
     }
   }
 

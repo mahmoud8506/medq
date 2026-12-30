@@ -306,6 +306,15 @@ class _PracticePageState extends State<PracticePage> {
     final correct = _isCorrect(q, optionIndex);
     if (attemptId != null) {
       await Dao.recordAnswer(attemptId!, q.id, answer: q.options[optionIndex].label, correct: correct, marks: correct ? q.marks : 0);
+      // The answer is saved either way; only the review schedule can fail, and
+      // when it does the session carries on with a line instead of closing.
+      final reviewError = Dao.lastReviewError;
+      if (reviewError != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'The answer is saved, but its review date was not. The next answer will set it.'),
+        ));
+      }
     }
     setState(() => answered = true);
     if (!correctNow) _next();
