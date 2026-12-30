@@ -53,11 +53,32 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   Stats? stats;
 
+  /// The side menu, full width or the icon rail. Null until the stored choice
+  /// is read: then the screen decides, which is the icon rail on a tablet and
+  /// the full menu on a desktop.
+  bool? _rail;
+  static const _railKey = 'side_rail';
+
   @override
   void initState() {
     super.initState();
     AppState.I.addListener(_onState);
     _load();
+    _loadRail();
+  }
+
+  Future<void> _loadRail() async {
+    final v = await Dao.setting(_railKey);
+    if (!mounted) return;
+    setState(() {
+      _rail = v == 'rail' ? true : (v == 'full' ? false : null);
+    });
+  }
+
+  /// His own choice wins from now on, and it is remembered across restarts.
+  Future<void> _setRail(bool rail) async {
+    setState(() => _rail = rail);
+    await Dao.setSetting(_railKey, rail ? 'rail' : 'full');
   }
 
   @override
@@ -98,6 +119,10 @@ class _AppShellState extends State<AppShell> {
       builder: (context, _) {
         return LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth >= 600;
+          // A tablet keeps the menu as a rail of icons so the page has the
+          // width; a desktop has room for the full menu. His own choice, once
+          // he makes one, is used instead.
+          final rail = _rail ?? c.maxWidth < 1000;
           final page = _buildPage();
           if (!wide) {
             // The phone's own back button steps back inside MedQ instead of
@@ -131,7 +156,7 @@ class _AppShellState extends State<AppShell> {
             body: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _sidebar(),
+                _sidebar(rail: rail, onToggle: () => _setRail(!rail)),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -229,7 +254,7 @@ class _AppShellState extends State<AppShell> {
 
   // ---------------------------------------------------------------- sidebar
 
-  Widget _sidebar() {
+  Widget _sidebar({required bool rail, required VoidCallback onToggle}) {
     final s = AppState.I;
     final counts = {
       'modules': stats?.modules,
@@ -238,7 +263,7 @@ class _AppShellState extends State<AppShell> {
       'materials': stats?.materials,
     };
     return Container(
-      width: 236,
+      width: rail ? 68 : 236,
       decoration: BoxDecoration(
         gradient: LinearGradient(
             begin: Alignment.topCenter,
@@ -249,97 +274,128 @@ class _AppShellState extends State<AppShell> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset('assets/icon/medq.png',
-                      width: 34, height: 34, fit: BoxFit.cover),
-                ),
-                const SizedBox(width: 10),
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('MedQ',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2)),
-                    Text('QUESTION BANK',
-                        style: TextStyle(
-                            color: Color(0x8CFFFFFF),
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 1.1)),
-                  ],
-                ),
-              ],
-            ),
+            padding: EdgeInsets.fromLTRB(rail ? 0 : 18, 20, rail ? 0 : 12, 22),
+            child: rail
+                ? Column(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset('assets/icon/medq.png',
+                            width: 32, height: 32, fit: BoxFit.cover),
+                      ),
+                      const SizedBox(height: 10),
+                      _railToggle(rail: true, onToggle: onToggle),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset('assets/icon/medq.png',
+                            width: 34, height: 34, fit: BoxFit.cover),
+                      ),
+                      const SizedBox(width: 10),
+                      const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('MedQ',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2)),
+                          Text('QUESTION BANK',
+                              style: TextStyle(
+                                  color: Color(0x8CFFFFFF),
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 1.1)),
+                        ],
+                      ),
+                      const Spacer(),
+                      _railToggle(rail: false, onToggle: onToggle),
+                    ],
+                  ),
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: rail ? 8 : 12),
               children: [
-                const _SectionLabel('WORKSPACE'),
+                _SectionLabel('WORKSPACE', rail: rail),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.school_outlined, label: 'Semester', index: 14),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.quiz_outlined,
                     label: 'Questions',
                     index: 2,
                     count: counts['questions']),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.assignment_outlined,
                     label: 'Exams',
                     index: 4,
                     count: counts['exams']),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.menu_book_outlined, label: 'Book', index: 20),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.settings_outlined, label: 'Settings', index: 7),
                 const SizedBox(height: 14),
-                const _SectionLabel('MORE'),
+                _SectionLabel('MORE', rail: rail),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.dashboard_outlined, label: 'Overview', index: 21),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.view_module_outlined,
                     label: 'Modules',
                     index: 1,
                     count: counts['modules']),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.play_circle_outline,
                     label: 'Practice',
                     index: 3),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.import_export,
                     label: 'Import & Export',
                     index: 5),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.folder_outlined,
                     label: 'Materials',
                     index: 6,
                     count: counts['materials']),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.event_note_outlined,
                     label: 'Schedule',
                     index: 12),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.search_rounded, label: 'Search', index: 16),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.fact_check_outlined, label: 'Review plan', index: 17),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.summarize_outlined, label: 'This week', index: 19),
                 _NavItem(
+                    rail: rail,
                     icon: Icons.share_outlined, label: 'Share', index: 18),
                 if (AppState.I.isAdmin)
                   _NavItem(
+                    rail: rail,
                       icon: Icons.people_outline,
                       label: 'Users & roles',
                       index: 8),
                 if (AppState.I.isAdmin)
                   _NavItem(
+                    rail: rail,
                       icon: Icons.groups_outlined,
                       label: 'Groups',
                       index: 9),
@@ -439,28 +495,54 @@ class _AppShellState extends State<AppShell> {
                     ),
                   ),
                   const SizedBox(width: 9),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(AppState.I.user?.username ?? 'Sign in',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600)),
-                        Text(AppState.I.user?.roleLabel ?? '',
-                            style: const TextStyle(
-                                color: Color(0x80FFFFFF), fontSize: 9.5)),
-                      ],
+                  if (!rail)
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(AppState.I.user?.username ?? 'Sign in',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600)),
+                          Text(AppState.I.user?.roleLabel ?? '',
+                              style: const TextStyle(
+                                  color: Color(0x80FFFFFF), fontSize: 9.5)),
+                        ],
+                      ),
                     ),
-                  ),
-                  Icon(Icons.keyboard_arrow_down,
-                      size: 16, color: Colors.white.withValues(alpha: 0.5)),
+                  if (!rail)
+                    Icon(Icons.keyboard_arrow_down,
+                        size: 16, color: Colors.white.withValues(alpha: 0.5)),
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The button that folds the menu into its rail of icons and back. It sits
+  /// at the top of the menu in both states, so it is always in the same place.
+  Widget _railToggle({required bool rail, required VoidCallback onToggle}) {
+    return Tooltip(
+      message: rail ? 'Open the menu' : 'Collapse the menu',
+      child: Material(
+        color: rail ? const Color(0x1FFFFFFF) : const Color(0x1FFFFFFF),
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onToggle,
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(
+                rail ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+                size: 18,
+                color: const Color(0xCCFFFFFF)),
+          ),
+        ),
       ),
     );
   }
@@ -1142,9 +1224,20 @@ class _AppShellState extends State<AppShell> {
 
 class _SectionLabel extends StatelessWidget {
   final String text;
-  const _SectionLabel(this.text);
+
+  /// On the rail there is no room for the word: a hairline keeps the groups
+  /// apart instead.
+  final bool rail;
+  const _SectionLabel(this.text, {this.rail = false});
   @override
   Widget build(BuildContext context) {
+    if (rail) {
+      return Container(
+        height: 1,
+        margin: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+        color: const Color(0x1AFFFFFF),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
       child: Text(text,
@@ -1162,17 +1255,22 @@ class _NavItem extends StatelessWidget {
   final String label;
   final int index;
   final int? count;
+
+  /// On the rail the item is the icon alone, with its name in a tooltip and a
+  /// small dot when there is a number behind it.
+  final bool rail;
   const _NavItem(
       {required this.icon,
       required this.label,
       required this.index,
-      this.count});
+      this.count,
+      this.rail = false});
 
   @override
   Widget build(BuildContext context) {
     final s = AppState.I;
     final active = s.nav == index && !s.inEditor;
-    return Padding(
+    final tile = Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
         color: active ? T.sidebarItem : Colors.transparent,
@@ -1180,37 +1278,69 @@ class _NavItem extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(9),
           onTap: () => s.go(index),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(
-              children: [
-                Icon(icon,
-                    size: 16,
-                    color: active ? Colors.white : const Color(0x99FFFFFF)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: active ? Colors.white : const Color(0xB3FFFFFF),
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                    ),
+          child: rail
+              ? SizedBox(
+                  height: 40,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(icon,
+                          size: 18,
+                          color:
+                              active ? Colors.white : const Color(0x99FFFFFF)),
+                      if (count != null && count! > 0)
+                        Positioned(
+                          right: 9,
+                          top: 9,
+                          child: Container(
+                            width: 5,
+                            height: 5,
+                            decoration: const BoxDecoration(
+                                color: Color(0xFFE0C08A),
+                                shape: BoxShape.circle),
+                          ),
+                        ),
+                    ],
+                  ),
+                )
+              : Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  child: Row(
+                    children: [
+                      Icon(icon,
+                          size: 16,
+                          color: active
+                              ? Colors.white
+                              : const Color(0x99FFFFFF)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color:
+                                active ? Colors.white : const Color(0xB3FFFFFF),
+                            fontWeight:
+                                active ? FontWeight.w600 : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (count != null)
+                        Text(formatCount(count!),
+                            style: TextStyle(
+                                fontSize: 10.5,
+                                color: active
+                                    ? Colors.white
+                                    : const Color(0x66FFFFFF),
+                                fontWeight: FontWeight.w600)),
+                    ],
                   ),
                 ),
-                if (count != null)
-                  Text(formatCount(count!),
-                      style: TextStyle(
-                          fontSize: 10.5,
-                          color:
-                              active ? Colors.white : const Color(0x66FFFFFF),
-                          fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ),
         ),
       ),
     );
+    return rail ? Tooltip(message: label, child: tile) : tile;
   }
 }
 
