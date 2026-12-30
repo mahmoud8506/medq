@@ -604,19 +604,36 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
           color: T.indigoSoft, borderRadius: BorderRadius.circular(10)),
-      child: Row(
+      // A Wrap, not a Row: with the actions this bar carries now it would run
+      // off the edge of a phone, and every action has to stay reachable.
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text('${selected.length} selected',
-              style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: T.indigo)),
-          const SizedBox(width: 12),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Text('${selected.length} selected',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: T.indigo)),
+          ),
+          // The one he was looking for: the selected questions go into an
+          // exam or a mock exam, an existing paper or a new one.
+          TextButton.icon(
+            onPressed: _addSelectedToExam,
+            icon: const Icon(Icons.playlist_add, size: 16),
+            label: const Text('Add to an exam'),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+          ),
           TextButton(
               onPressed: () => _changeModule(),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               child: const Text('Change module')),
           TextButton(
               onPressed: () => _changeModule(copy: true),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               child: const Text('Copy to topic')),
           TextButton(
             onPressed: () => _confirmDelete(selected.length, () async {
@@ -625,15 +642,34 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               AppState.I.refresh();
               await _load();
             }),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
             child: Text('Delete', style: TextStyle(color: T.red)),
           ),
-          const Spacer(),
           TextButton(
               onPressed: () => setState(() => selected.clear()),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               child: const Text('Clear selection')),
         ],
       ),
     );
+  }
+
+  /// The selected questions go into a paper. The list reloads after, so the
+  /// mark on each question appears at once instead of on the next visit.
+  Future<void> _addSelectedToExam() async {
+    final ids = selected.toList();
+    final picked = [
+      for (final q in rows ?? const <Question>[])
+        if (ids.contains(q.id)) q
+    ];
+    if (picked.isEmpty) return;
+    final added = await addQuestionsToExamSheet(context, picked);
+    if (!mounted) return;
+    if (added) {
+      setState(() => selected.clear());
+      AppState.I.refresh();
+      await _load();
+    }
   }
 
   Future<void> _confirmDelete(int count, Future<void> Function() run) async {
@@ -958,7 +994,10 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
               // Card actions always sit bottom-right, in the same order.
               CardAction(Icons.playlist_add,
                   tooltip: 'Add to an exam',
-                  onTap: () => addQuestionToExamSheet(context, q)),
+                  onTap: () async {
+                    final added = await addQuestionToExamSheet(context, q);
+                    if (added && mounted) await _load();
+                  }),
               CardAction(Icons.edit_outlined,
                   tooltip: 'Edit question', onTap: () => AppState.I.openQuestion(q.id)),
               CardAction(Icons.delete_outline,

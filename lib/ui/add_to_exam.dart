@@ -6,26 +6,36 @@ import '../state.dart';
 import '../theme.dart';
 import 'system.dart';
 
-/// Puts one question into a paper: an exam or a mock exam, either one that
-/// already exists or a new one made for it. The topic page's Mock exam and
+/// Puts questions into a paper: an exam or a mock exam, either one that
+/// already exists or a new one made for them. The topic page's Mock exam and
 /// Exam blocks are built from what this writes, so a question flagged here
 /// shows up there and on the question itself.
-Future<void> addQuestionToExamSheet(BuildContext context, Question q,
+///
+/// Returns true when at least one question went in, so the page that called it
+/// can reload and show the mark.
+Future<bool> addQuestionsToExamSheet(BuildContext context, List<Question> qs,
     {bool initialMock = false}) async {
-  await showModalBottomSheet<void>(
+  if (qs.isEmpty) return false;
+  final added = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: T.canvas,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
-    builder: (ctx) => _AddToExamSheet(question: q, initialMock: initialMock),
+    builder: (ctx) => _AddToExamSheet(questions: qs, initialMock: initialMock),
   );
+  return added ?? false;
 }
 
+/// One question at a time: the same sheet, with one in it.
+Future<bool> addQuestionToExamSheet(BuildContext context, Question q,
+    {bool initialMock = false}) =>
+    addQuestionsToExamSheet(context, [q], initialMock: initialMock);
+
 class _AddToExamSheet extends StatefulWidget {
-  final Question question;
+  final List<Question> questions;
   final bool initialMock;
-  const _AddToExamSheet({required this.question, this.initialMock = false});
+  const _AddToExamSheet({required this.questions, this.initialMock = false});
 
   @override
   State<_AddToExamSheet> createState() => _AddToExamSheetState();
@@ -65,15 +75,22 @@ class _AddToExamSheetState extends State<_AddToExamSheet> {
   }
 
   Future<void> _addTo(ExamRow paper) async {
-    final added = await Dao.addQuestionToExam(paper.id, widget.question.id);
+    var added = 0;
+    for (final q in widget.questions) {
+      if (await Dao.addQuestionToExam(paper.id, q.id)) added++;
+    }
     if (!mounted) return;
-    Navigator.pop(context);
+    final skipped = widget.questions.length - added;
+    Navigator.pop(context, added > 0);
     AppState.I.refresh();
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(SnackBar(
-      content: Text(added
-          ? 'Added to ${paper.title}'
-          : 'This question is already in ${paper.title}'),
+      content: Text(added == 0
+          ? (widget.questions.length == 1
+              ? 'This question is already in ${paper.title}'
+              : 'All of them are already in ${paper.title}')
+          : '${count(added, 'question')} added to ${paper.title}'
+              '${skipped == 0 ? '' : ' · $skipped already there'}'),
       action: SnackBarAction(
           label: 'Open', onPressed: () => AppState.I.openPaper(paper.id)),
     ));
@@ -90,13 +107,17 @@ class _AddToExamSheetState extends State<_AddToExamSheet> {
       kind: mock ? 'mock' : 'exam',
       status: 'draft',
     );
-    await Dao.addQuestionToExam(id, widget.question.id);
+    for (final q in widget.questions) {
+      await Dao.addQuestionToExam(id, q.id);
+    }
     if (!mounted) return;
-    Navigator.pop(context);
+    Navigator.pop(context, true);
     AppState.I.refresh();
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(SnackBar(
-      content: Text('$title made, with this question in it'),
+      content: Text(widget.questions.length == 1
+          ? '$title made, with this question in it'
+          : '$title made, with ${count(widget.questions.length, 'question')} in it'),
       action:
           SnackBarAction(label: 'Open', onPressed: () => AppState.I.openPaper(id)),
     ));
@@ -127,7 +148,9 @@ class _AddToExamSheetState extends State<_AddToExamSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.question.code ?? 'this question';
+    final name = widget.questions.length == 1
+        ? (widget.questions.first.code ?? 'this question')
+        : count(widget.questions.length, 'question');
     return SafeArea(
       top: false,
       child: Padding(
