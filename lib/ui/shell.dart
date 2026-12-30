@@ -165,11 +165,24 @@ class _AppShellState extends State<AppShell> {
                 // keeps the whole width instead of losing a column to it.
                 _menuStrip(context),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: Stack(
                     children: [
-                      _topBar(),
-                      Expanded(child: page),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _topBar(),
+                          Expanded(child: page),
+                        ],
+                      ),
+                      // A touch anywhere off the strip folds the open section
+                      // shut, so it never sits over the page waiting.
+                      if (_openSection != null)
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() => _openSection = null),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -620,8 +633,16 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  /// The items of the open section, in one row that wraps when the screen is
-  /// narrow. Picking one goes there and folds the menu shut again.
+  /// One chip: a glyph over its name, so a whole section still fits in a row.
+  static const double chipWidth = 88;
+  static const double chipHeight = 56;
+
+  /// The items of the open section: one row of compact chips that scrolls
+  /// sideways, never two, so the open menu costs one row of 56 under the 52 of
+  /// the bar. Picking one goes there and folds the menu shut.
+  ///
+  /// The items, their names, their glyphs and their order are the drawer's
+  /// own list, copied as it stands rather than sorted here.
   Widget _menuPanel(String section) {
     final items = section == 'workspace'
         ? <(IconData, String, int, int?)>[
@@ -646,21 +667,22 @@ class _AppShellState extends State<AppShell> {
             if (AppState.I.isAdmin) (Icons.groups_outlined, 'Groups', 9, null),
           ];
     return Container(
+      height: chipHeight,
       decoration: const BoxDecoration(
           color: Color(0xFF2B1F15),
           border: Border(top: BorderSide(color: Color(0x14FFFFFF)))),
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 150),
-        child: SingleChildScrollView(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (icon, label, index, count) in items)
-                _menuChip(icon: icon, label: label, index: index, count: count),
-            ],
-          ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            for (final (icon, label, index, count) in items)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: _menuChip(
+                    icon: icon, label: label, index: index, count: count),
+              ),
+          ],
         ),
       ),
     );
@@ -673,41 +695,70 @@ class _AppShellState extends State<AppShell> {
       int? count}) {
     final s = AppState.I;
     final active = s.nav == index && !s.inEditor;
-    return Material(
-      color: active ? T.sidebarItem : const Color(0x14FFFFFF),
-      borderRadius: BorderRadius.circular(9),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(9),
-        onTap: () {
-          // Picking anything folds the menu shut: the page is what he wants
-          // next, not the menu.
-          setState(() => _openSection = null);
-          s.go(index);
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+    final ink = active ? Colors.white : const Color(0xCCFFFFFF);
+    return SizedBox(
+      width: chipWidth,
+      height: chipHeight,
+      child: Material(
+        color: active ? T.sidebarItem : const Color(0x14FFFFFF),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () {
+            // Picking anything folds the menu shut: the page is what he wants
+            // next, not the menu.
+            setState(() => _openSection = null);
+            s.go(index);
+          },
+          child: Stack(
             children: [
-              Icon(icon,
-                  size: 15,
-                  color: active ? Colors.white : const Color(0xB3FFFFFF)),
-              const SizedBox(width: 7),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                      color: active ? Colors.white : const Color(0xCCFFFFFF))),
-              if (count != null) ...[
-                const SizedBox(width: 6),
-                Text(formatCount(count),
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: active
-                            ? const Color(0xCCFFFFFF)
-                            : const Color(0x66FFFFFF),
-                        fontWeight: FontWeight.w600)),
-              ],
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon,
+                          size: 17,
+                          color: active
+                              ? Colors.white
+                              : const Color(0xB3FFFFFF)),
+                      const SizedBox(height: 4),
+                      Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 9,
+                              height: 1.1,
+                              fontWeight:
+                                  active ? FontWeight.w700 : FontWeight.w600,
+                              color: ink)),
+                    ],
+                  ),
+                ),
+              ),
+              // The number stays on the chip, small, so it is read without
+              // opening anything else.
+              if (count != null)
+                Positioned(
+                  top: 4,
+                  right: 5,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: T.amber,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(formatCount(count),
+                        style: const TextStyle(
+                            fontSize: 8,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white)),
+                  ),
+                ),
             ],
           ),
         ),
