@@ -32,6 +32,37 @@ Future<bool> addQuestionToExamSheet(BuildContext context, Question q,
     {bool initialMock = false}) =>
     addQuestionsToExamSheet(context, [q], initialMock: initialMock);
 
+/// The "add to an exam" control that sits beside a question wherever a
+/// question is shown: the same sheet, the same "added / already there"
+/// confirmation, and the page reloads so the mark appears at once.
+class AddToExamButton extends StatelessWidget {
+  final Question question;
+  final Future<void> Function()? onAdded;
+  final double size;
+
+  const AddToExamButton({
+    super.key,
+    required this.question,
+    this.onAdded,
+    this.size = 17,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Add to an exam',
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      padding: EdgeInsets.zero,
+      onPressed: () async {
+        final added = await addQuestionToExamSheet(context, question);
+        if (added) await onAdded?.call();
+      },
+      icon: Icon(Icons.playlist_add, size: size, color: T.muted),
+    );
+  }
+}
+
 class _AddToExamSheet extends StatefulWidget {
   final List<Question> questions;
   final bool initialMock;

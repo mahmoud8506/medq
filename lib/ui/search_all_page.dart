@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../db/dao.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'add_to_exam.dart';
 import 'widgets.dart';
 
 /// One word, one place: the questions, the chapter text, the materials and the
@@ -175,6 +176,7 @@ class _SearchAllPageState extends State<SearchAllPage> {
             q.typeLabel,
           ].join(' · '),
           onTap: () => AppState.I.openQuestion(q.id),
+          trailing: AddToExamButton(question: q, onAdded: () => _run(query)),
         ),
     ];
   }
@@ -244,6 +246,7 @@ class _SearchAllPageState extends State<SearchAllPage> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    Widget? trailing,
   }) {
     return InkWell(
       onTap: onTap,
@@ -279,6 +282,7 @@ class _SearchAllPageState extends State<SearchAllPage> {
                 ],
               ),
             ),
+            if (trailing != null) trailing,
             Icon(Icons.chevron_right, size: 16, color: T.faint),
           ],
         ),

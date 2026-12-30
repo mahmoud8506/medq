@@ -8,6 +8,7 @@ import '../flashcard.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'add_to_exam.dart';
 import 'osce_editor.dart';
 import 'medq_dialog.dart';
 import 'question_preview.dart';
@@ -448,6 +449,12 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
     );
   }
 
+  /// Puts the question being edited into an exam or a mock exam.
+  Future<void> _addToExam() async {
+    final added = await addQuestionToExamSheet(context, _previewQuestion());
+    if (added && mounted) await _load();
+  }
+
   /// Opens the question the way a student receives it. It reads the fields as
   /// they stand, so nothing has to be saved first, and closing it changes
   /// nothing in the editor.
@@ -472,6 +479,12 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             title: isNew ? 'New question' : 'Edit question',
             subtitle: '${Pill.type(type).text} · ${_marks.text} mark(s)',
             actions: [
+              // Only a saved question has an id a paper can hold, so the
+              // action is hidden until the new one is saved.
+              if (!isNew)
+                ActionTile(Icons.playlist_add,
+                    tooltip: 'Add to an exam',
+                    onTap: saving ? null : _addToExam),
               ActionTile(Icons.photo_size_select_actual_outlined,
                   tooltip: 'Post card', onTap: saving ? null : _postCard),
               if (!isNew)

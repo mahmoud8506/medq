@@ -6,6 +6,7 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'add_to_exam.dart';
 import 'widgets.dart';
 
 /// Exam mode on a real exam: the exam's own duration counts down, the answers
@@ -366,6 +367,8 @@ class _ExamRunPageState extends State<ExamRunPage> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, color: T.ink, height: 1.4)),
                 ),
+                // After the paper is sat, not while it runs.
+                AddToExamButton(question: questions[i]),
               ],
             ),
           ),

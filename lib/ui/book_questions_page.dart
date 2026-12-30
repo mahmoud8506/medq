@@ -4,6 +4,7 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'add_to_exam.dart';
 import 'system.dart';
 import 'widgets.dart';
 
@@ -89,26 +90,34 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: AppCard(
-                          child: InkWell(
-                            onTap: () => openQuestionFrom(context, q.id),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(q.text,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        fontSize: 13.5,
-                                        height: 1.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: T.ink)),
-                                const SizedBox(height: 4),
-                                Text(
-                                    chapterNames[q.topicId] ?? 'No chapter',
-                                    style: TextStyle(
-                                        fontSize: 11, color: T.muted)),
-                              ],
-                            ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  onTap: () => openQuestionFrom(context, q.id),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(q.text,
+                                          maxLines: 3,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              fontSize: 13.5,
+                                              height: 1.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: T.ink)),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                          chapterNames[q.topicId] ?? 'No chapter',
+                                          style: TextStyle(
+                                              fontSize: 11, color: T.muted)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              AddToExamButton(question: q, onAdded: _load),
+                            ],
                           ),
                         ),
                       ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../theme.dart';
+import 'add_to_exam.dart';
 import 'widgets.dart';
 
 /// The question as a student meets it, opened from the editor before saving.
@@ -90,17 +91,39 @@ class QuestionPreviewDialog extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
       ),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-      child: SizedBox(
-        width: double.infinity,
-        height: 42,
-        child: FilledButton(
-          onPressed: () => Navigator.pop(context),
-          style: FilledButton.styleFrom(
-            backgroundColor: T.indigo,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            height: 42,
+            child: FilledButton(
+              onPressed: () => Navigator.pop(context),
+              style: FilledButton.styleFrom(
+                backgroundColor: T.indigo,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: const Text('Close preview', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            ),
           ),
-          child: const Text('Close preview', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-        ),
+          if (question.id != 0) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              height: 40,
+              child: OutlinedButton.icon(
+                onPressed: () => addQuestionToExamSheet(context, question),
+                icon: Icon(Icons.playlist_add, size: 17, color: T.muted),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: T.border),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                label: Text('Add to an exam',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.inkSoft)),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

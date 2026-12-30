@@ -4,6 +4,7 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'add_to_exam.dart';
 import 'widgets.dart';
 import 'system.dart';
 
@@ -870,6 +871,10 @@ class _PracticePageState extends State<PracticePage> {
                                   const SizedBox(width: 8),
                                   if (q.moduleCode != null)
                                     Text(q.moduleCode!, style: TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
+                                  const Spacer(),
+                                  // Build the next revision paper from what this
+                                  // session got wrong.
+                                  AddToExamButton(question: q),
                                 ],
                               ),
                               const SizedBox(height: 4),

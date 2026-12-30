@@ -4,6 +4,7 @@ import '../db/dao.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'add_to_exam.dart';
 import 'system.dart';
 import 'widgets.dart';
 
@@ -181,6 +182,7 @@ class _TopicQuestionsPageState extends State<TopicQuestionsPage> {
                   ],
                 ),
               ),
+              AddToExamButton(question: q, onAdded: _load),
               Icon(Icons.chevron_right, size: 18, color: T.faint),
             ],
           ),
