@@ -1,3 +1,4 @@
+import '../crash.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -587,6 +588,12 @@ class _SettingsPageState extends State<SettingsPage> {
             title: 'Automatic backups',
             subtitle: 'Copies MedQ keeps by itself, one tap to go back to one',
             child: AutoBackupCard(),
+          ),
+          const SizedBox(height: 16),
+          const AppCard(
+            title: 'Crash report',
+            subtitle: 'What MedQ kept the last time it closed unexpectedly',
+            child: CrashReportCard(),
           ),
           const SizedBox(height: 16),
           const AppCard(

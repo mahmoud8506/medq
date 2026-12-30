@@ -17,7 +17,11 @@ Future<void> main() async {
   await CrashLog.install();
   // If a page ever throws while it builds, show what went wrong instead of
   // Flutter's plain grey box, so the message can be read and reported.
-  ErrorWidget.builder = (details) => Material(
+  ErrorWidget.builder = (details) {
+    // A page that could not be drawn is a crash too: it is written to the
+    // report so it can be read later, not only seen on the screen.
+    CrashLog.recordDetails(details);
+    return Material(
         color: const Color(0xFFF7F2EA),
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -29,6 +33,7 @@ Future<void> main() async {
           ),
         ),
       );
+  };
   try {
     await Db.upgrade();
     await AppState.I.loadTerms();
