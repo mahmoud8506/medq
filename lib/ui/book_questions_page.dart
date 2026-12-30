@@ -26,6 +26,7 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
   bool loading = true;
   List<Question> questions = const [];
   Map<int, String> chapterNames = const {};
+  Map<int, List<(int, String, String)>> papersByQuestion = const {};
 
   @override
   void initState() {
@@ -39,10 +40,12 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
         ? all
         : [for (final q in all) if (q.topicId == widget.topicId) q];
     final topics = await Dao.topics(widget.moduleId);
+    final papers = await Dao.examPapersFor([for (final q in list) q.id]);
     if (!mounted) return;
     setState(() {
       questions = list;
       chapterNames = {for (final t in topics) t.id: t.name};
+      papersByQuestion = papers;
       loading = false;
     });
   }
@@ -90,6 +93,16 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: AppCard(
+                          borderColor: questionFrame(
+                                  inPaper: (papersByQuestion[q.id] ?? const [])
+                                      .isNotEmpty,
+                                  selected: false)
+                              .border,
+                          borderWidth: questionFrame(
+                                  inPaper: (papersByQuestion[q.id] ?? const [])
+                                      .isNotEmpty,
+                                  selected: false)
+                              .width,
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -112,6 +125,19 @@ class _BookQuestionsPageState extends State<BookQuestionsPage> {
                                           chapterNames[q.topicId] ?? 'No chapter',
                                           style: TextStyle(
                                               fontSize: 11, color: T.muted)),
+                                      if ((papersByQuestion[q.id] ?? const [])
+                                          .isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 3),
+                                          child: Text(
+                                              paperMark(papersByQuestion[q.id]!),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: T.indigoDeep)),
+                                        ),
                                     ],
                                   ),
                                 ),

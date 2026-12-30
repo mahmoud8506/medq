@@ -340,6 +340,16 @@ class _TopicHubPageState extends State<TopicHubPage> {
             padding: const EdgeInsets.only(bottom: 8),
             child: AppCard(
               padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+              borderColor: questionFrame(
+                      inPaper: (papersByQuestion[shown[i].id] ?? const [])
+                          .isNotEmpty,
+                      selected: false)
+                  .border,
+              borderWidth: questionFrame(
+                      inPaper: (papersByQuestion[shown[i].id] ?? const [])
+                          .isNotEmpty,
+                      selected: false)
+                  .width,
               child: InkWell(
                 onTap: () => AppState.I.openQuestion(shown[i].id),
                 child: Row(

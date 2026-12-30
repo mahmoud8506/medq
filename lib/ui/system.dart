@@ -56,6 +56,23 @@ String paperMark(List<(int, String, String)> papers) {
   return 'in ${names.take(2).join(' · ')} +${names.length - 2}';
 }
 
+/// How a question is framed wherever it is shown. Three states, and one frame
+/// per question however many papers hold it - the names are written on the
+/// card, not shown by a second colour:
+///  * an ordinary question keeps the pale hairline every card has;
+///  * one that already sits in an exam or a mock exam wears a copper frame,
+///    T.indigoDeep, so it stands out while he scrolls;
+///  * one that is picked is tinted with T.indigoSoft - a working state, not a
+///    property of the question - and keeps the copper frame when it has one.
+({Color border, double width, Color? fill}) questionFrame(
+    {required bool inPaper, required bool selected}) {
+  return (
+    border: inPaper ? T.indigoDeep : (selected ? T.indigo : T.border),
+    width: (inPaper || selected) ? 1.6 : 1,
+    fill: selected ? T.indigoSoft : null,
+  );
+}
+
 /// The 40 dp tile look, for menus and buttons that supply their own child.
 Widget tileVisual(IconData icon, {bool active = false}) {
   return SizedBox(

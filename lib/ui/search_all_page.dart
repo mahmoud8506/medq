@@ -6,6 +6,7 @@ import '../db/dao.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'add_to_exam.dart';
+import 'system.dart';
 import 'widgets.dart';
 
 /// One word, one place: the questions, the chapter text, the materials and the
@@ -25,6 +26,7 @@ class _SearchAllPageState extends State<SearchAllPage> {
   String query = '';
   String? error;
   SearchHits hits = const SearchHits();
+  Map<int, List<(int, String, String)>> papersByQuestion = const {};
 
   @override
   void initState() {
@@ -63,9 +65,11 @@ class _SearchAllPageState extends State<SearchAllPage> {
     });
     try {
       final found = await Dao.searchAll(word);
+      final papers = await Dao.examPapersFor([for (final q in found.questions) q.id]);
       if (!mounted) return;
       setState(() {
         hits = found;
+        papersByQuestion = papers;
         loading = false;
         error = null;
       });
@@ -177,6 +181,9 @@ class _SearchAllPageState extends State<SearchAllPage> {
           ].join(' · '),
           onTap: () => AppState.I.openQuestion(q.id),
           trailing: AddToExamButton(question: q, onAdded: () => _run(query)),
+          paper: (papersByQuestion[q.id] ?? const []).isEmpty
+              ? null
+              : paperMark(papersByQuestion[q.id]!),
         ),
     ];
   }
@@ -247,7 +254,10 @@ class _SearchAllPageState extends State<SearchAllPage> {
     required String subtitle,
     required VoidCallback onTap,
     Widget? trailing,
+    String? paper,
   }) {
+    final inPaper = paper != null;
+    final frame = questionFrame(inPaper: inPaper, selected: false);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
@@ -255,9 +265,9 @@ class _SearchAllPageState extends State<SearchAllPage> {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: frame.fill ?? Colors.white,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: T.border),
+          border: Border.all(color: frame.border, width: frame.width),
         ),
         child: Row(
           children: [
@@ -278,6 +288,17 @@ class _SearchAllPageState extends State<SearchAllPage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11, color: T.muted)),
+                    ),
+                  if (paper != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(paper,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: T.indigoDeep)),
                     ),
                 ],
               ),

@@ -811,12 +811,21 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
 
   Widget _desktopRow(Question q) {
     final sel = selected.contains(q.id);
+    final inPaper = (papersByQuestion[q.id] ?? const []).isNotEmpty;
+    final frame = questionFrame(inPaper: inPaper, selected: sel);
     return InkWell(
       onTap: () => AppState.I.openQuestion(q.id),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: T.borderSoft))),
+            // A table row has no card to frame, so the paper it sits in is a
+            // copper edge down its left side and its name under the question.
+            color: frame.fill,
+            border: Border(
+                left: inPaper
+                    ? BorderSide(color: frame.border, width: 2)
+                    : BorderSide.none,
+                bottom: BorderSide(color: T.borderSoft))),
         child: Row(
           children: [
             SizedBox(
@@ -862,6 +871,17 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                           padding: EdgeInsets.only(right: 6),
                           child: Pill('AR',
                               color: T.teal, bg: T.tealSoft, small: true),
+                        ),
+                      if (inPaper)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Text(paperMark(papersByQuestion[q.id]!),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: T.indigoDeep)),
                         ),
                       Text(
                           '${q.marks.toStringAsFixed(q.marks % 1 == 0 ? 0 : 1)} mark${q.marks == 1 ? '' : 's'}',
@@ -919,13 +939,15 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
 
   Widget _mobileRow(Question q) {
     final sel = selected.contains(q.id);
+    final inPaper = (papersByQuestion[q.id] ?? const []).isNotEmpty;
+    final frame = questionFrame(inPaper: inPaper, selected: sel);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFE),
+        color: frame.fill ?? const Color(0xFFFCFCFE),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: sel ? const Color(0xFFC7CBF8) : T.border),
+        border: Border.all(color: frame.border, width: frame.width),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

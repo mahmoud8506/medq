@@ -23,6 +23,13 @@ class AppCard extends StatelessWidget {
   final EdgeInsets padding;
   final EdgeInsets headerPadding;
 
+  /// The frame this card draws instead of the plain hairline: a question that
+  /// already sits in a paper wears a heavier one, and one that is picked wears
+  /// a tint. Null keeps the ordinary border.
+  final Color? borderColor;
+  final double borderWidth;
+  final Color? fill;
+
   /// On a phone the trailing actions sit on their own row under the title and
   /// subtitle, instead of squeezing the subtitle into a narrow column beside
   /// them. Wide cards keep the actions in the header row.
@@ -40,15 +47,18 @@ class AppCard extends StatelessWidget {
     this.padding = const EdgeInsets.fromLTRB(14, 12, 14, 14),
     this.headerPadding = const EdgeInsets.fromLTRB(14, 12, 14, 0),
     this.stackTrailingWhenNarrow = false,
+    this.borderColor,
+    this.borderWidth = 1,
+    this.fill,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: T.card,
+        color: fill ?? T.card,
         borderRadius: T.cardRadius,
-        border: Border.all(color: T.border),
+        border: Border.all(color: borderColor ?? T.border, width: borderWidth),
         boxShadow: T.cardShadow,
       ),
       child: Column(

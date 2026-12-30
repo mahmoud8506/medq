@@ -22,6 +22,7 @@ class _TopicQuestionsPageState extends State<TopicQuestionsPage> {
   Topic? topic;
   String moduleName = '';
   List<Question>? questions;
+  Map<int, List<(int, String, String)>> papersByQuestion = const {};
   int _tick = 0;
 
   @override
@@ -49,6 +50,7 @@ class _TopicQuestionsPageState extends State<TopicQuestionsPage> {
     final t = await Dao.topic(widget.topicId);
     final list = await Dao.questions(
         QuestionFilter(topicId: widget.topicId, limit: 500));
+    final papers = await Dao.examPapersFor([for (final q in list) q.id]);
     var name = '';
     if (t != null) {
       final mods = await Dao.modules_();
@@ -61,6 +63,7 @@ class _TopicQuestionsPageState extends State<TopicQuestionsPage> {
       topic = t;
       moduleName = name;
       questions = list;
+      papersByQuestion = papers;
     });
   }
 
@@ -144,6 +147,14 @@ class _TopicQuestionsPageState extends State<TopicQuestionsPage> {
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
         padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        borderColor: questionFrame(
+                inPaper: (papersByQuestion[q.id] ?? const []).isNotEmpty,
+                selected: false)
+            .border,
+        borderWidth: questionFrame(
+                inPaper: (papersByQuestion[q.id] ?? const []).isNotEmpty,
+                selected: false)
+            .width,
         child: InkWell(
           onTap: () => AppState.I.openQuestion(q.id),
           child: Row(
