@@ -634,12 +634,34 @@ class _PracticePageState extends State<PracticePage> {
         children: [
           Row(
             children: [
-              Text('Question ${index + 1} of ${questions.length}',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: T.ink)),
-              const SizedBox(width: 12),
-              Pill.type(q.type),
-              const Spacer(),
-              TextButton(onPressed: _reset, child: const Text('End session')),
+              // The count and the type wrap instead of squeezing the button.
+              // Every child of a Row keeps its own width, so when the three of
+              // them added up to more than the row the last one - End session -
+              // was the one painted past the edge and cut off. The button now
+              // keeps its width and the two labels wrap under each other.
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Question ${index + 1} of ${questions.length}',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: T.ink)),
+                    Pill.type(q.type),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: _reset,
+                style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10)),
+                child: const Text('End session'),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -867,11 +889,25 @@ class _PracticePageState extends State<PracticePage> {
                             children: [
                               Row(
                                 children: [
-                                  Pill.type(q.type),
-                                  const SizedBox(width: 8),
-                                  if (q.moduleCode != null)
-                                    Text(q.moduleCode!, style: TextStyle(fontSize: 10.5, color: T.faint, fontWeight: FontWeight.w600)),
-                                  const Spacer(),
+                                  // The same rule as the session header: the
+                                  // labels give way, the button never does.
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Pill.type(q.type),
+                                        if (q.moduleCode != null)
+                                          Text(q.moduleCode!,
+                                              style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  color: T.faint,
+                                                  fontWeight: FontWeight.w600)),
+                                      ],
+                                    ),
+                                  ),
                                   // Build the next revision paper from what this
                                   // session got wrong.
                                   AddToExamButton(question: q),
